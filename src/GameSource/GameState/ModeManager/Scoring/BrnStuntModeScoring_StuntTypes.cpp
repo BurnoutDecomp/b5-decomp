@@ -293,7 +293,7 @@ namespace BrnGameState
                                              const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
     {
         const RaceCarState* lpPlayerRC = lpActiveRaceCarInterface->GetPlayerRaceCarState();
-        CGS_ASSERT_AT(lpPlayerRC != NULL, "lpPlayerRC", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoring.cpp", 896);
+        CGS_ASSERT_AT(lpPlayerRC, "lpPlayerRC", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoring.cpp", 896);
 
         // The drift clock is RaceCarState::mfTimeDrifting (+0x400 of the state the getter returns),
         // the physics' own drifting timer -- NOT mfInProgressDriftTime (+0x428), the

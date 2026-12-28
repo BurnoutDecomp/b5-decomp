@@ -44,11 +44,11 @@ bool PatternGenerator::UpdateHeadlightFlash(u32 luPattern, f32 lfTimeDelta, f32*
     // luPattern >= 0 is vacuous for an unsigned; the X360 emits only the upper-bound guard.
     CGS_ASSERT_AT(luPattern < PatternGenerator::E_HEADLIGHTFLASH_COUNT, "luPattern < E_HEADLIGHTFLASH_COUNT", CGS_ARTIST_ASSERT_FILE, 62);
     CGS_ASSERT_AT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f", CGS_ARTIST_ASSERT_FILE, 63);
-    CGS_ASSERT_AT(lpfUpdatedTime != 0, "lpfUpdatedTime", CGS_ARTIST_ASSERT_FILE, 64);
+    CGS_ASSERT_AT(lpfUpdatedTime, "lpfUpdatedTime", CGS_ARTIST_ASSERT_FILE, 64);
     CGS_ASSERT_AT(*lpfUpdatedTime >= 0.0f, "*lpfUpdatedTime >= 0.0f", CGS_ARTIST_ASSERT_FILE, 65);
-    CGS_ASSERT_AT(lpuUpdatedState != 0, "lpuUpdatedState", CGS_ARTIST_ASSERT_FILE, 66);
+    CGS_ASSERT_AT(lpuUpdatedState, "lpuUpdatedState", CGS_ARTIST_ASSERT_FILE, 66);
     CGS_ASSERT_AT(*lpuUpdatedState <= KU_MAX_STATES_IN_PATTERN, "*lpuUpdatedState <= KU_MAX_STATES_IN_PATTERN", CGS_ARTIST_ASSERT_FILE, 67);
-    CGS_ASSERT_AT(lpbUpdatedHeadlightOff != 0, "lpbUpdatedHeadlightOff", CGS_ARTIST_ASSERT_FILE, 68);
+    CGS_ASSERT_AT(lpbUpdatedHeadlightOff, "lpbUpdatedHeadlightOff", CGS_ARTIST_ASSERT_FILE, 68);
 
     u32 luState = *lpuUpdatedState;
     f32 lfTime  = *lpfUpdatedTime;

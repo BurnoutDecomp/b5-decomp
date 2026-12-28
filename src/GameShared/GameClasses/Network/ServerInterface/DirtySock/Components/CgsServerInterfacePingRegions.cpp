@@ -149,7 +149,7 @@ namespace CgsNetwork
     {
         if (meState == E_STATE_RESOLVING)
         {
-            CGS_ASSERT_AT(mpHostAddress != 0,
+            CGS_ASSERT_AT(mpHostAddress,
                 "mpHostAddress",
                 CGS_ARTIST_FILE, 236 /* ARTIST 0x82889F54 */);
 
@@ -280,7 +280,7 @@ namespace CgsNetwork
             return false;
         }
 
-        CGS_ASSERT_AT(mpHostAddress == 0,
+        CGS_ASSERT_AT(!mpHostAddress,
             "!mpHostAddress", CGS_ARTIST_FILE, 531 /* ARTIST 0x8287CBBC */);
 
         mpHostAddress = ProtoNameAsync(lacHostName, KI_NAME_RESOLVE_TIMEOUT);

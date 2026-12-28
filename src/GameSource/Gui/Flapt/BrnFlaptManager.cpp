@@ -59,10 +59,10 @@ void FlaptManager::Construct(CgsGui::ImRendererSet* lpImRenderers,
                              const RGBA* lpAlternateTextColours,
                              int liNumAlternateColours)
 {
-    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 58);
-    CGS_ASSERT_AT(lpTextRenderer != 0, "lpTextRenderer", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 59);
-    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 60);
-    CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 61);
+    CGS_ASSERT_AT(lpImRenderers, "lpImRenderers", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 58);
+    CGS_ASSERT_AT(lpTextRenderer, "lpTextRenderer", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 59);
+    CGS_ASSERT_AT(lpLanguageManager, "lpLanguageManager", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 60);
+    CGS_ASSERT_AT(lpFonts, "lpFonts", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 61);
 
     mePrepareStage = E_PREPARESTAGE_START;
     meReleaseStage = E_RELEASESTAGE_DONE;
@@ -176,7 +176,7 @@ void FlaptManager::RegisterFlaptFile(FlaptFiles leFile, CgsResource::ResourceHan
 void FlaptManager::SetSoundTriggerHandler(
     MovieClipInstance::SoundTriggerCallback lpCallback, void* lpUserData)
 {
-    CGS_ASSERT_AT(lpCallback != 0, "lpCallback", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 208);
+    CGS_ASSERT_AT(lpCallback, "lpCallback", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 208);
     MovieClipInstance::SetSoundTriggerHandler(lpCallback, lpUserData);
 }
 

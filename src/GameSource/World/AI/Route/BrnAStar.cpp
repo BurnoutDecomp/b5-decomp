@@ -129,7 +129,7 @@ AStarNode* AStarNodePool::ExtractBestOpenNode(u16* lpuBestNodeIndex, f32 lfCostW
 
     // `fcmpu w,0 ; blt -> fire` 0x827677C4/0x827677CC then `fcmpu w,1 ; ble -> skip`
     // 0x827677D8/0x827677DC: an unordered weight skips the assert (FX-AINAN2).
-    CGS_ASSERT_AT(!(lfCostWeight < 0.0f) && !(lfCostWeight > 1.0f),
+    CGS_ASSERT_AT(lfCostWeight >= 0.0f && lfCostWeight <= 1.0f,
                "lfCostWeight >= 0.0f && lfCostWeight <= 1.0f", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 128);
 
     // DWARF locals (:130..:133) at function scope; the node index starts at 0 with the best
@@ -172,7 +172,7 @@ AStarNode* AStarNodePool::ExtractBestOpenNode(u16* lpuBestNodeIndex, f32 lfCostW
                 {
                     const u16 luMovedIndex = mauOpenNodes[muOpenNodeCount];
                     mauOpenNodes[luBestOpenNodeIndex] = luMovedIndex;
-                    CGS_ASSERT_AT(GetNode(luMovedIndex)->IsOpen(),
+                    CGS_ASSERT_AT(GetNode(mauOpenNodes[luBestOpenNodeIndex])->IsOpen(),
                                "GetNode( mauOpenNodes[luBestOpenNodeIndex] )->IsOpen()", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 164);
                 }
             }

@@ -67,7 +67,7 @@ namespace BrnGui
                                        const char* lpcTextFieldName,
                                        TextFieldRef* lpOutTextFieldRef)
     {
-        CGS_ASSERT_AT(lpOutTextFieldRef != 0, "lpOutTextFieldRef", "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.cpp", 111);
+        CGS_ASSERT_AT(lpOutTextFieldRef, "lpOutTextFieldRef", "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.cpp", 111);
 
         MovieClipRef lFoundClip;
         if (lMovieClip.TryFindChildComponentRecursively(lpcComponentName, &lFoundClip))

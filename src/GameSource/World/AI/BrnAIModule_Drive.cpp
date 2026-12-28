@@ -996,7 +996,7 @@ void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffe
     for (s32 liTrafficIndex = 0; liTrafficIndex < liNumTraffic; ++liTrafficIndex)
     {
         const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpTraffic = lpTrafficAIInterface->GetTrafficEntity(liTrafficIndex);
-        CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
+        CGS_ASSERT_AT(lpTraffic, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
         const EActiveRaceCarIndex leActiveRaceCarIndex = lpTraffic->meNearbyRaceCarIndex;
         AIDriver* lpOwnerDriver = GetAIDriver(leActiveRaceCarIndex);
         if (lpOwnerDriver->IsActive())

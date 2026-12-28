@@ -88,15 +88,15 @@ namespace CgsGui
 
     // X360 0x82847190: post-increment the release stage, dev-asserting it never runs past DONE. The assert is the
     // header's line 236 (ARTIST li r5,0xec) with the header's own path.
-    GuiResourceModule::EReleaseStage operator++(GuiResourceModule::EReleaseStage& lreStage, int)
+    GuiResourceModule::EReleaseStage operator++(GuiResourceModule::EReleaseStage& leEnumIndex, int)
     {
-        const GuiResourceModule::EReleaseStage lePrevious = lreStage;
-        lreStage = static_cast<GuiResourceModule::EReleaseStage>(lreStage + 1);
-        CGS_ASSERT_AT(lreStage <= GuiResourceModule::E_RELEASESTAGE_DONE,
+        const GuiResourceModule::EReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<GuiResourceModule::EReleaseStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= GuiResourceModule::E_RELEASESTAGE_DONE,
                       "leEnumIndex <= GuiResourceModule::E_RELEASESTAGE_DONE",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\model\\Resources/CgsGuiResourceModule.h",
                       236);
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // X360 0x8284FC08. Base construct, bind the receiver queue (the X360 inlines

@@ -287,8 +287,8 @@ namespace BrnGui
             {
                 const CgsGui::GuiEventNetworkConnected* lpConnectedEvent =
                     reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);   // DWARF cpp:446
-                CGS_ASSERT_AT(lpConnectedEvent != 0, "lpConnectedEvent", CGS_ARTIST_FILE, 447);   // ARTIST li r5,0x1bf
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 449);      // li r5,0x1c1
+                CGS_ASSERT_AT(lpConnectedEvent, "lpConnectedEvent", CGS_ARTIST_FILE, 447);   // ARTIST li r5,0x1bf
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 449);      // li r5,0x1c1
                 if (lpConnectedEvent->maData[1] != 0 && !mbShowNewsNotification)
                 {
                     mbShowNewsNotification = true;
@@ -405,10 +405,10 @@ namespace BrnGui
                 // both bodied. The console reaches the profile as a GuiCache FAR member --
                 // `addi r31, r31, -0x4788` on cache+0x10000 is cache+0xB878, which is exactly
                 // where GetOptionsDataProfile() points (BrnGuiCache.h:1001/:2116).
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 486);   // cpp:486 (ARTIST li r5,0x1e6)
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 486);   // cpp:486 (ARTIST li r5,0x1e6)
                 OptionsDataProfile* lpOptionsDataProfile =
                     mpGuiCache->GetMenuOptionsData();
-                CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 489);   // cpp:489 (li r5,0x1e9)
+                CGS_ASSERT_AT(lpOptionsDataProfile, "lpOptionsDataProfile", CGS_ARTIST_FILE, 489);   // cpp:489 (li r5,0x1e9)
                 // 825099C8  stw r11, 0x7344(r31) -- the setter, inlined by the console.
                 lpOptionsDataProfile->SetLastPlayedSongIndex(lpTraxEvent->miSongIndex);
                 // 825099CC  bl 0x824F0180
@@ -436,7 +436,7 @@ namespace BrnGui
                 CgsCore::StrCpy(macWorkTextId, 48, lpClassicalChyronEvent->macWorkTextId);
                 DisplayEATraxChange(macComposerTextId, macWorkTextId,
                         "BLANK_TEMP_STRING", true);   // ARTIST 0x82509CD0 reloads the literal at 0x820756D0 (not the empty 0x820046A7)
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 517);   // ARTIST li r5,0x205
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 517);   // ARTIST li r5,0x205
                 mpGuiCache->GetMenuOptionsData()->SetLastPlayedPictureParadiseMusicIndex(lpClassicalChyronEvent->miPieceIndex);
                 break;
             }

@@ -36,7 +36,7 @@ void BrnGameModule::TranslateShowtimeActionToGuiEvent(
         case E_ACTION_SHOWTIME_UPDATE:
         {
             const ShowtimeUpdateAction* lpShowtimeUpdateAction = reinterpret_cast<const ShowtimeUpdateAction*>(lpAction);
-            CGS_ASSERT_AT(lpShowtimeUpdateAction != 0, "lpShowtimeUpdateAction", CGS_ARTIST_FILE, 3976);
+            CGS_ASSERT_AT(lpShowtimeUpdateAction, "lpShowtimeUpdateAction", CGS_ARTIST_FILE, 3976);
             BrnGui::GuiShowtimeScoreUpdate lShowtimeScoreUpdate;
             lShowtimeScoreUpdate.mNetworkPlayerID = lpShowtimeUpdateAction->mNetworkPlayerID;
             lShowtimeScoreUpdate.meActiveRaceCarIndex = lpShowtimeUpdateAction->meActiveRaceCarIndex;
@@ -48,7 +48,7 @@ void BrnGameModule::TranslateShowtimeActionToGuiEvent(
         case E_ACTION_SHOWTIME_MODE_SWITCH:
         {
             const ShowtimeModeSwitchAction* lpShowtimeModeSwitchAction = reinterpret_cast<const ShowtimeModeSwitchAction*>(lpAction);
-            CGS_ASSERT_AT(lpShowtimeModeSwitchAction != 0, "lpShowtimeModeSwitchAction", CGS_ARTIST_FILE, 3992);
+            CGS_ASSERT_AT(lpShowtimeModeSwitchAction, "lpShowtimeModeSwitchAction", CGS_ARTIST_FILE, 3992);
             BrnGui::GuiShowtimeModeSwitch lShowtimeModeSwitch;
             lShowtimeModeSwitch.mNetworkPlayerID = static_cast<s32>(lpShowtimeModeSwitchAction->mNetworkPlayerID);
             lShowtimeModeSwitch.meActiveRaceCarIndex = lpShowtimeModeSwitchAction->meActiveRaceCarIndex;

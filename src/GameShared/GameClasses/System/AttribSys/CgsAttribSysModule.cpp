@@ -34,15 +34,15 @@ namespace
 
 // EPrepareStage post-increment (CgsAttribSysModule.h:230, X360 0x828024C0): step the stage and
 // assert it never advances past E_PREPARESTAGE_DONE.
-AttribSysModule::EPrepareStage operator++(AttribSysModule::EPrepareStage& leStage, int)
+AttribSysModule::EPrepareStage operator++(AttribSysModule::EPrepareStage& leEnumIndex, int)
 {
-    const AttribSysModule::EPrepareStage leOld = leStage;
-    leStage = static_cast<AttribSysModule::EPrepareStage>(leStage + 1);
-    CGS_ASSERT_AT(leStage <= AttribSysModule::E_PREPARESTAGE_DONE,
+    const AttribSysModule::EPrepareStage leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<AttribSysModule::EPrepareStage>(leEnumIndex + 1);
+    CGS_ASSERT_AT(leEnumIndex <= AttribSysModule::E_PREPARESTAGE_DONE,
         "leEnumIndex <= AttribSysModule::E_PREPARESTAGE_DONE",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysModule.h", 230 /* ARTIST 0x828024EC */);
 
-    return leOld;
+    return leOldEnumIndex;
 }
 
 // @ 0x827DD340 -- AttribSysGarbageCollector's scalar deleting destructor. The destructor is

@@ -222,7 +222,7 @@ void ScoringSystem::StopModeTimer(const CgsSystem::Time& lCurrentTime, EActiveRa
     CgsSystem::Time                  lTotalTime(0.0f);
 
     lpCarData = GetCarData(leLocalPlayerActiveRaceCarIndex);
-    CGS_ASSERT_AT(lpCarData != NULL, "lpCarData", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 885);
+    CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 885);
 
     lpCarScore = lpCarData->GetScoreData();
     mTotalTime = lCurrentTime - mStartTime;   // +0x10
@@ -258,7 +258,7 @@ void ScoringSystem::StopModeTimer(const CgsSystem::Time& lCurrentTime, EActiveRa
 
         BrnNetwork::NetworkRounder::RoundDistanceToNetworkAccuracy(&lpCarScore->mfDistanceToFinish);
 
-        CGS_ASSERT_AT(mpCurrentOnlineModeScoring != NULL, "mpCurrentOnlineModeScoring", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 923);
+        CGS_ASSERT_AT(mpCurrentOnlineModeScoring, "mpCurrentOnlineModeScoring", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 923);
         mpCurrentOnlineModeScoring->UpdatePlayerPoints(this, static_cast<s32>(muCarsInCurrentMode));
     }
 

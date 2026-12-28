@@ -128,7 +128,7 @@ namespace BrnGui
     // latch the result in mbResourceLoaded, and return it.
     bool PhotoBoothComponent::EnsureResourcesAreLoaded()
     {
-        CGS_ASSERT_AT(mPhotoResourceToLoad.muId != KU_GUI_RESOURCEID_NUM,
+        CGS_ASSERT_AT(E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId,
             "E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId",
                 CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 341 /* ARTIST 0x824B3520 */);
 
@@ -144,7 +144,7 @@ namespace BrnGui
     // mpGuiCache, zeroes mbResourceLoaded, then makes the (tail) call in that order.
     bool PhotoBoothComponent::EnsureResourcesAreUnloaded()
     {
-        CGS_ASSERT_AT(mPhotoResourceToLoad.muId != KU_GUI_RESOURCEID_NUM,
+        CGS_ASSERT_AT(E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId,
             "E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId",
                 CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 361 /* ARTIST 0x824B35A8 */);
 
@@ -258,7 +258,7 @@ namespace BrnGui
     // state from whether a Live Vision camera is attached.
     void PhotoBoothComponent::OnLoad()
     {
-        CGS_ASSERT_AT(mbResourceLoaded == true, "true == mbResourceLoaded", CGS_ARTIST_FILE, 157);   // cpp:157
+        CGS_ASSERT_AT(true == mbResourceLoaded, "true == mbResourceLoaded", CGS_ARTIST_FILE, 157);   // cpp:157
 
         mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[mPhotoResourceToLoad.muId],
                                        KI_PHOTOBOOTH_APT_LEVEL);
@@ -296,7 +296,7 @@ namespace BrnGui
     // that does that.
     void PhotoBoothComponent::ReleaseResources()
     {
-        CGS_ASSERT_AT(mPhotoResourceToLoad.muId != KU_GUI_RESOURCEID_NUM,
+        CGS_ASSERT_AT(E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId,
                    "E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId", CGS_ARTIST_FILE, 206);   // cpp:206
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 207);                              // cpp:207
 
@@ -478,8 +478,8 @@ namespace BrnGui
         const GuiEventCamPicCompressedPayload* lpCompressedPicEvent =
             reinterpret_cast<const GuiEventCamPicCompressedPayload*>(lpEvent);
 
-        CGS_ASSERT_AT(lpCompressedPicEvent != 0, "lpCompressedPicEvent", CGS_ARTIST_FILE, 486);   // cpp:486
-        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 487);                         // cpp:487
+        CGS_ASSERT_AT(lpCompressedPicEvent, "lpCompressedPicEvent", CGS_ARTIST_FILE, 486);   // cpp:486
+        CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 487);                         // cpp:487
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)            // cpp:489
             *CgsDev::Log::gpDebugPrint << "Cached Picture size: " << static_cast<u32>(sizeof(sacCachedPictureData)) << "\n";
@@ -531,7 +531,7 @@ namespace BrnGui
     //   CACHEDSTILLIMAGE(4)         : keep pushing the cached still at the view.
     void PhotoBoothComponent::SendPlayerPictureEvent()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 533);   // cpp:533
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 533);   // cpp:533
 
         switch (mePhotoState)
         {
@@ -594,7 +594,7 @@ namespace BrnGui
     // waits for them to finish initialising before reporting the flow ready.
     void PhotoBoothComponent::AppendExpectedAptComponents(GuiFlow leFlow)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(NULL != mpGuiCache,
             "NULL != mpGuiCache", KAC_ARTIST_ASSERT_SOURCE, 135 /* ARTIST 0x8241ACE0 */);
         CGS_ASSERT_AT((E_GUIFLOW_FIRST <= leFlow) && (E_GUIFLOW_COUNT > leFlow),
             "(E_GUIFLOW_FIRST <= leFlow) && (E_GUIFLOW_COUNT > leFlow)",

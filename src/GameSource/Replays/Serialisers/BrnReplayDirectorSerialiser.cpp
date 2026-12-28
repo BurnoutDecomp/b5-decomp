@@ -24,7 +24,7 @@ void DirectorSerialiser::Read()
     BaseSerialiser::Lock();
 
     BrnDirector::DirectorSerialiserFrame* lpStatic = GetStaticLayout();
-    CGS_ASSERT_AT(lpStatic != 0,
+    CGS_ASSERT_AT(lpStatic,
         "lpStatic", CGS_ARTIST_FILE, 38 /* ARTIST 0x82650378 */);   // :38 (non-gating)
 
     const EMode leMode = GetMode();
@@ -54,7 +54,7 @@ void DirectorSerialiser::Write()
     BaseSerialiser::Lock();
 
     BrnDirector::DirectorSerialiserFrame* lpStatic = GetStaticLayout();
-    CGS_ASSERT_AT(lpStatic != 0,
+    CGS_ASSERT_AT(lpStatic,
         "lpStatic", CGS_ARTIST_FILE, 69 /* ARTIST 0x82650470 */);   // :69 (non-gating)
 
     if (!mbStaticCameraConstructed)

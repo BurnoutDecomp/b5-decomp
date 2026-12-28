@@ -414,7 +414,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
             {
                 const BrnNetwork::BrnNetworkModuleIO::PlayerResultsData* lpPlayerResultsData =
                     lpResults->GetPlayerResultsData(liIndex);
-                CGS_ASSERT_AT(lpPlayerResultsData != NULL, "lpPlayerResultsData", CGS_ARTIST_FILE, 1158);
+                CGS_ASSERT_AT(lpPlayerResultsData, "lpPlayerResultsData", CGS_ARTIST_FILE, 1158);
 
                 if (lpPlayerResultsData->mbValid)
                 {
@@ -590,7 +590,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR  = 1.35f;   // :49, 0x82020F7C
     void ScoringSystem::DealWithStunt(StuntElementType leStuntElementType, CgsID lStuntElementId, bool lbOnline)
     {
         StuntModeScoring* lpStuntModeScoring = lbOnline ? &mOnlineStuntModeScoring : &mStuntModeScoring;
-        CGS_ASSERT_AT(lpStuntModeScoring != NULL, "lpStuntModeScoring", CGS_ARTIST_FILE, 2528);
+        CGS_ASSERT_AT(lpStuntModeScoring, "lpStuntModeScoring", CGS_ARTIST_FILE, 2528);
 
         lpStuntModeScoring->DealWithStunt(leStuntElementType, lStuntElementId);
     }

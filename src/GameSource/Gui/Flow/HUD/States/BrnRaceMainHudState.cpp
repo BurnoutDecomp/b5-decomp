@@ -231,7 +231,7 @@ namespace BrnGui
         else
             DoMugshot(lpEvent);
 
-        CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 3844 /* ARTIST 0x82475D38 */);
+        CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 3844 /* ARTIST 0x82475D38 */);
         if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpCache->GetGameMode()) &&
             (lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT ||
              lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT))
@@ -1295,7 +1295,7 @@ namespace BrnGui
         {
             // DWARF cpp:2641 / :2649.
             BrnWorld::EDistrict leDistrict = static_cast<BrnWorld::EDistrict>(mpCache->GetEventDestinationDistrict());
-            CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[leGameModeType] != 0,
+            CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[leGameModeType],
                        "KAPC_PRE_EVENT_OVERLAYS[leGameModeType]", CGS_ARTIST_FILE, 2615);
 
             GuiOverlayRequest lOverlayRequest;
@@ -1641,7 +1641,7 @@ namespace BrnGui
 
             // @0x8248051C..0x8248054C: assert the cache, then store the gameplay-HUD gate byte
             // through it REGARDLESS (the assert is non-gating on console).
-            CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 2819);                               // cpp:2819
+            CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 2819);                               // cpp:2819
             mpCache->SetHudMessagingActive(true);                               // stb 1 @cache+0x407C
 
             // @0x82480550..0x82480590: in an event (byte == 1) AND mode 4 (E_MODE_PURSUIT) ->
@@ -1871,7 +1871,7 @@ namespace BrnGui
                 // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
                 // itself (cpp:3641), and ARTIST reads its member straight from the cursor (0x824809D4 lbz).
                 const GuiChallengeStartEvent* lpChallengeEvent = reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent);   // :3641
-                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 3620);               // cpp:3620 (li r5, 0xE24)
+                CGS_ASSERT_AT(lpChallengeEvent, "lpChallengeEvent", CGS_ARTIST_FILE, 3620);               // cpp:3620 (li r5, 0xE24)
                 // @0x824809D4 `lbz r11, 8(r28)` -- the host flag; only a ZERO byte starts the ticker.
                 if (lpChallengeEvent->mbIsLocalHost == false && mbFreeburnChallengeTicker)
                     StartFreeburnChallengeTicker();
@@ -1957,7 +1957,7 @@ namespace BrnGui
             && mpCache->GetTime() > mfOverlayRemovalTime)
         {
             mbOverlayInProgress = false;                                    // @0x82480AE0
-            CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed] != 0,
+            CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed],
                        "KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]", CGS_ARTIST_FILE, 3737);   // cpp:3737 (li r5, 0xE99)
 
             GuiOverlayWaitFinishRequest lWaitFinishRequest;                 // :3762
@@ -2145,7 +2145,7 @@ namespace BrnGui
                         // DWARF cpp:886; ARTIST 0x8247FC3C reads the challenge id with `ld r4, 0(r29)`.
                         const GuiEventShowFreeburnChallenge* lpShowChallengeSelectorEvent =
                             reinterpret_cast<const GuiEventShowFreeburnChallenge*>(lpEvent);
-                        CGS_ASSERT_AT(lpShowChallengeSelectorEvent != 0, "lpShowChallengeSelectorEvent", CGS_ARTIST_FILE, 887);   // cpp:887 (non-gating)
+                        CGS_ASSERT_AT(lpShowChallengeSelectorEvent, "lpShowChallengeSelectorEvent", CGS_ARTIST_FILE, 887);   // cpp:887 (non-gating)
                         mChallengeSelectorComponent.Show();
                         // A zero id selects the first available challenge instead (the PS3 line table calls
                         // SelectAvailableChallenge at :897 ahead of SelectAvailableChallengeByID at :902).
@@ -2243,7 +2243,7 @@ namespace BrnGui
                     // DWARF cpp:1003; ARTIST 0x8247F54C tests the cursor, 0x8247F56C passes it in r4.
                     const GuiEventRoadRuleUpdateTargetScores* lpRRTargetUpdate =
                         reinterpret_cast<const GuiEventRoadRuleUpdateTargetScores*>(lpEvent);
-                    CGS_ASSERT_AT(lpRRTargetUpdate != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 1018);   // cpp:1018 (non-gating)
+                    CGS_ASSERT_AT(lpRRTargetUpdate, "lpRRTargetUpdate", CGS_ARTIST_FILE, 1018);   // cpp:1018 (non-gating)
                     mRoadRuleComponent.HandleRoadRuleTargetUpdate(lpRRTargetUpdate);
                 }
                 break;
@@ -2438,7 +2438,7 @@ namespace BrnGui
                     // DWARF cpp:1287; ARTIST 0x8247F200 tests the cursor, 0x8247F220 reads the show byte at 0(r29).
                     const GuiEventTogglePictureParadise* lpPPToggle =
                         reinterpret_cast<const GuiEventTogglePictureParadise*>(lpEvent);
-                    CGS_ASSERT_AT(lpPPToggle != 0, "lpPPToggle", CGS_ARTIST_FILE, 1301);   // cpp:1301 (non-gating)
+                    CGS_ASSERT_AT(lpPPToggle, "lpPPToggle", CGS_ARTIST_FILE, 1301);   // cpp:1301 (non-gating)
                     if (lpPPToggle->mbShow == true)
                         mIdentAnimator.Run("transIn");
                     else
@@ -2479,7 +2479,7 @@ namespace BrnGui
             {
                 // DWARF cpp:1346; ARTIST 0x8247FC88 reads the host byte at 8(r29).
                 const GuiChallengeStartEvent* lpChallengeEvent = reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 1361);   // cpp:1361 (non-gating)
+                CGS_ASSERT_AT(lpChallengeEvent, "lpChallengeEvent", CGS_ARTIST_FILE, 1361);   // cpp:1361 (non-gating)
                 if (lpChallengeEvent->mbIsLocalHost)
                 {
                     if (mbFreeburnChallengeButtonStart)
@@ -2487,7 +2487,7 @@ namespace BrnGui
                 }
                 else if (mbFreeburnChallengeSelector)
                 {
-                    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1379);   // cpp:1379 (non-gating)
+                    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 1379);   // cpp:1379 (non-gating)
                     mChallengeSelectorComponent.SetAvailableChallenges(mpCache->miTotalNumberPlayers);
                     // The payload opens with the challenge's full 64-bit CgsID.
                     mChallengeSelectorComponent.SelectAvailableChallengeByID(lpChallengeEvent->mChallengeID, false);
@@ -2703,7 +2703,7 @@ namespace BrnGui
     // "transin". The mode word is GuiCache::meGameModeType (X360 cache+40536).
     void RaceMainHudState::SetupEventInfo()
     {
-        CGS_ASSERT_AT(mpCache != 0,
+        CGS_ASSERT_AT(mpCache,
             "mpCache", CGS_ARTIST_FILE, 3804 /* ARTIST 0x82474A94 */);           // cpp:3804 (non-gating)
         CGS_ASSERT_AT(mbEventInfo,
             "mbEventInfo", CGS_ARTIST_FILE, 3805 /* ARTIST 0x82474ABC */);        // cpp:3805 (non-gating)
@@ -2766,7 +2766,7 @@ namespace BrnGui
                 meCurrentEventCountdownState = E_EVENT_COUNTDOWN_STATE_ONE;
                 if (mbPreRaceCountdownRenders)
                     mEventCountdownIcon.SetState("one");
-                CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 3336);   // cpp:3336 (non-gating)
+                CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 3336);   // cpp:3336 (non-gating)
                 mfEventCountdownTimer = mpCache->GetTime();
                 {
                     GuiAudioEvent lAudioTrigger;   // DWARF cpp:3377
@@ -2791,7 +2791,7 @@ namespace BrnGui
                 // retire" -- ConcludeEventCountdown waits for it. Do not "fix" either line.
                 if (mfEventCountdownTimer == 0.0f)
                     mfEventCountdownTimer = mpCache->GetTime() - 1.0f;
-                CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 3369);   // cpp:3369 (non-gating)
+                CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 3369);   // cpp:3369 (non-gating)
                 mfEventCountdownTimer = (mpCache->GetTime() * 2.0f) - mfEventCountdownTimer;
 
                 {
@@ -2830,7 +2830,7 @@ namespace BrnGui
     {
         if (mbPreRaceCountdown && meCurrentEventCountdownState == E_EVENT_COUNTDOWN_STATE_GO)
         {
-            CGS_ASSERT_AT(mpCache != 0,
+            CGS_ASSERT_AT(mpCache,
                 "mpCache", CGS_ARTIST_FILE, 3423 /* ARTIST 0x82474930 */);   // cpp:3423 (non-gating)
             if (mpCache->GetTime() >= mfEventCountdownTimer)
             {

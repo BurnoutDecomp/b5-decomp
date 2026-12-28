@@ -49,7 +49,7 @@ namespace CgsCollision
         const s32 liRequiredMemory = 96 * lu16NumPrimitives;
 
         u8* lpMemory = static_cast<u8*>(lpMalloc->Malloc(liRequiredMemory));
-        CGS_ASSERT_AT(lpMemory != 0,
+        CGS_ASSERT_AT(lpMemory,
             "lpMemory", KAC_ARTIST_ASSERT_FILE, 111 /* ARTIST 0x82814394 */);
         CGS_ASSERT_AT(lpMalloc->GetAlignment() >= 16,
             "lpMalloc->GetAlignment() >= 16", KAC_ARTIST_ASSERT_FILE, 112 /* ARTIST 0x828143BC */);

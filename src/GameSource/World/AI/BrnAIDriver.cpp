@@ -583,7 +583,7 @@ namespace BrnAI
     // ================================================================================
     EBiasMode AIDriver::ChooseAggressiveSteeringFan(AICar* lpPlayerCar)
     {
-        CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 493);   // :493
+        CGS_ASSERT_AT(lpPlayerCar, "lpPlayerCar", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 493);   // :493
 
         // The player is crashing and this car drew an odd opponent index -> pile in.
         if (lpPlayerCar->IsCrashing() && (mpCar->miOpponentIndex % 2) != 0)                    // PS3 :496
@@ -790,7 +790,7 @@ namespace BrnAI
                     CalculateCarControls(lfTimeStep, lPlayerCarPosition, lbDoInRangeCatchup, lpRandom);
                     CgsDev::PerfMonCpu::StopMonitor(miCalculateCarControlsPM);    // ARTIST 0x8279B0B4
 
-                    CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(mfSteeringAngle)), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 823);
+                    CGS_ASSERT_AT(rw::math::vpu::IsValid(mfSteeringAngle), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 823);
                 }
             }
         }
@@ -1721,7 +1721,7 @@ namespace BrnAI
                 break;
         }
 
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(mfSteeringAngle)), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2022);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(mfSteeringAngle), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2022);
     }
 
     // ====================================================================================
@@ -1831,7 +1831,7 @@ namespace BrnAI
 
             // 3. signed planar angle heading -> steering target.
             lfAngleToTarget = FindSignedAngleBetween2DVectors(l2DCarVelocity, mSteeringTargetVector);
-            CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(lfAngleToTarget)), "RwMath::IsValid( lfAngleToTarget )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2127);
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lfAngleToTarget), "RwMath::IsValid( lfAngleToTarget )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2127);
         }
         mfCalculatedSteeringAngle = lfAngleToTarget;             // 0x1D50
 

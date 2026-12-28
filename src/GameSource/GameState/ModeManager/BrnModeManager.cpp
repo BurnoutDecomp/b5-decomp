@@ -129,7 +129,7 @@ CGS_STATIC_ASSERT((offsetof(GameStateModuleIO::FinishedModeAction, mbWonRound) =
 // X360 0x82329890. The car's next-expected checkpoint (clamped to u8 by the X360).
 u8 ModeManager::GetNextLandmarkIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= 0,
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
         "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
             CGS_ARTIST_FILE, 5483 /* ARTIST 0x823298BC */);
 
@@ -144,7 +144,7 @@ u8 ModeManager::GetNextLandmarkIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex) c
 // X360 0x8231E960. Popcount of the car's "remaining" bit set.
 s32 ModeManager::CountCheckpointsRemaining(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= 0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5549);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5549);
     CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
                "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5550);
 
@@ -171,7 +171,7 @@ void ModeManager::MarkCarHittingCheckpoint(u32 luCheckpointIndex, EGlobalRaceCar
         "static_cast<uint32_t>( liCheckpointIndex ) < muNumLandmarks",
             CGS_ARTIST_FILE, 5515 /* ARTIST 0x8231E860 */);
 
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= 0,
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
         "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
             CGS_ARTIST_FILE, 5517 /* ARTIST 0x8231E884 */);
 
@@ -186,7 +186,7 @@ void ModeManager::MarkCarHittingCheckpoint(u32 luCheckpointIndex, EGlobalRaceCar
 // X360 0x8231E8D8. Re-arm the car's checkpoint tracker for the next lap.
 void ModeManager::ResetCheckpointDataForNextLap(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= 0,
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
         "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
             CGS_ARTIST_FILE, 5533 /* ARTIST 0x8231E904 */);
 
@@ -201,7 +201,7 @@ void ModeManager::ResetCheckpointDataForNextLap(EGlobalRaceCarIndex leGlobalRace
 // X360 0x82329910. Process a landmark trigger for the given car.
 bool ModeManager::HasRaceCarHitValidCheckpoint(s16 luLandmarkId, EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= 0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5631);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5631);
     CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
                "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5632);
 
@@ -221,7 +221,7 @@ bool ModeManager::HasRaceCarHitValidCheckpoint(s16 luLandmarkId, EGlobalRaceCarI
 
     const EActiveRaceCarIndex leActiveRaceCarIndex =
         mpGameStateModule->GetLastGlobalRaceCarInterface()->GetActiveRaceCarIndex(leGlobalRaceCarIndex);
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= 0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5650);
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5650);
     CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5651);
 
@@ -283,7 +283,7 @@ bool ModeManager::HasPlayerWon()
 void ModeManager::SetupStuntChallenge()
 {
     StuntModeScoringOnline* lpStuntModeScoring = mScoringSystem.GetOnlineStuntScorer();
-    CGS_ASSERT_AT(lpStuntModeScoring != 0, "lpStuntModeScoring", CGS_ARTIST_FILE, 5584);
+    CGS_ASSERT_AT(lpStuntModeScoring, "lpStuntModeScoring", CGS_ARTIST_FILE, 5584);
     // The reset is the virtual at vtable +0x10 (0x8231EB44..0x8231EB54 `lwz r11,0(r31) ; lwz r11,0x10(r11)
     // ; bctrl`). The object at ss+0x2620 carries the StuntModeScoringOnline vtable 0x820CF9EC (ScoringSystem
     // ctor 0x827E0998), whose +0x10 entry is StuntModeScoringOnline::ClearData 0x82321968.
@@ -298,7 +298,7 @@ void ModeManager::SetupStuntChallenge()
 void ModeManager::EndStuntChallenge()
 {
     StuntModeScoringOnline* lpStuntModeScoring = mScoringSystem.GetOnlineStuntScorer();
-    CGS_ASSERT_AT(lpStuntModeScoring != 0, "lpStuntModeScoring", CGS_ARTIST_FILE, 5609);
+    CGS_ASSERT_AT(lpStuntModeScoring, "lpStuntModeScoring", CGS_ARTIST_FILE, 5609);
     // The same vtable +0x10 reset as SetupStuntChallenge (0x8231212C..0x8231213C) ==
     // StuntModeScoringOnline::ClearData 0x82321968.
     lpStuntModeScoring->ClearData();
@@ -437,7 +437,7 @@ void ModeManager::SendModeResults(GameStateModuleIO::GameActionQueue* lpOutputQu
         lpScoringSystem->GetOnlineStuntScorer()->EndCombo();
     }
 
-    CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 3208);
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 3208);
     const EActiveRaceCarIndex lePlayer = mpGameStateModule->GetPlayerActiveRaceCarIndex();
 
     lAction.meFinishedGameModeType = meCurrentGameModeType;
@@ -481,7 +481,7 @@ void ModeManager::SendModeResults(GameStateModuleIO::GameActionQueue* lpOutputQu
 // X360 0x82329B68. Refresh the cumulative results and latch the final-standings flag.
 void ModeManager::TellGuiToShowOnlineFinalStandings()
 {
-    CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 5747);
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 5747);
 
     // X360 0x82329BC0..0x82329BEC: ScoringSystem::UpdateCumulativeResults(seed, round, final), the arguments read
     // straight off the GameStateModule: its muNetworkGameRandomSeed (`lwzx r4,r11,r9`, +0x32DAC; DWARF
@@ -856,7 +856,7 @@ void ModeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlayerID,
 const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface*
     ModeManager::GetGlobalRaceCarOutputInterface() const
 {
-    CGS_ASSERT(mpGameStateModule != 0, "mpGameStateModule");
+    CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
     return mpGameStateModule->GetLastGlobalRaceCarInterface();
 }
 
@@ -868,7 +868,7 @@ const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface*
 const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
     ModeManager::GetLastActiveRaceCarOutputInterface() const
 {
-    CGS_ASSERT(mpGameStateModule != 0, "mpGameStateModule");
+    CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
     return mpGameStateModule->GetLastActiveRaceCarInterface();
 }
 
@@ -1050,7 +1050,7 @@ u32 ModeManager::GetRoadRageTakedownTarget()
         static_cast<s8>(mpProgressionManager->GetProgressionData()->GetProgressionRankCount() - 1);
     const BrnProgression::ProgressionRankData* lpProgressionRankDataLastRank =
         lpProgressionData->GetProgressionRankData(liLastRankForGameMode);
-    CGS_ASSERT_AT(lpProgressionRankDataLastRank != 0, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 1320);
+    CGS_ASSERT_AT(lpProgressionRankDataLastRank, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 1320);
 
     const f32 lfCurrentRank = mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
     if (lfCurrentRank >= liLastRankForGameMode)
@@ -1061,13 +1061,13 @@ u32 ModeManager::GetRoadRageTakedownTarget()
     const s8 liThisRankForGameMode = mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
     const BrnProgression::ProgressionRankData* lpProgressionRankDataThisRank =
         lpProgressionData->GetProgressionRankData(liThisRankForGameMode);
-    CGS_ASSERT_AT(lpProgressionRankDataThisRank != 0, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 1331);
+    CGS_ASSERT_AT(lpProgressionRankDataThisRank, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 1331);
 
     const s8 liNextRankForGameMode =
         static_cast<s8>(mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE) + 1);
     const BrnProgression::ProgressionRankData* lpProgressionRankDataNextRank =
         lpProgressionData->GetProgressionRankData(liNextRankForGameMode);
-    CGS_ASSERT_AT(lpProgressionRankDataNextRank != 0, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 1335);
+    CGS_ASSERT_AT(lpProgressionRankDataNextRank, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 1335);
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
@@ -1857,7 +1857,7 @@ s32 ModeManager::GetPlayersFinishPosition()
 // override is armed (in which case the console swallows the broadcast entirely).
 void ModeManager::SendFinishedModeAction(GameStateModuleIO::GameActionQueue* lpGameActionQueue)
 {
-    CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 3258);   // BrnModeManager.cpp:3258
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 3258);   // BrnModeManager.cpp:3258
 
     // DWARF local leLocalPlayerRaceCarIndex (BrnModeManager.cpp:3020, declared ahead of
     // lFinishedModeAction :3021). Nothing in the console body reads it; the call stays
@@ -2157,7 +2157,7 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
     SendModeResults(lpOutput->GetGameActionQueue());        // BrnModeManager.cpp:347
     SendFinishedModeAction(lpOutput->GetGameActionQueue()); // this file
 
-    CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 1670);   // :1670
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 1670);   // :1670
 
     // ✅ LANDED 2026-09-10 (was: PARKED CALL, conductor decision #6). Console: `GameStateModule::
     // OnModeFinish(mpGameStateModule, lpOutputBuffer)` @0x82390EE0 -- the module-level end-of-mode
@@ -2186,7 +2186,7 @@ void ModeManager::ShowModeResults(
     CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue != NULL", CGS_ARTIST_FILE, 3297);   // :3297
 
     const ::EActiveRaceCarIndex leLocalPlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-    CGS_ASSERT_AT(leLocalPlayerRaceCarIndex >= 0,
+    CGS_ASSERT_AT(leLocalPlayerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leLocalPlayerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 3302);            // :3302
     CGS_ASSERT_AT(leLocalPlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leLocalPlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 3303);         // :3303
@@ -2195,7 +2195,7 @@ void ModeManager::ShowModeResults(
     // assert tests -- i.e. GetCurrentGameModeParams() != NULL, which for an embedded member is
     // always true. Kept as the console's own diagnostic.
     const GameModeParams* lpGameModeParams = GetCurrentGameModeParams();   // DWARF local, header inline
-    CGS_ASSERT_AT(GetCurrentGameModeParams() != 0, "GetCurrentGameModeParams()", CGS_ARTIST_FILE, 3304);           // :3304
+    CGS_ASSERT_AT(GetCurrentGameModeParams(), "GetCurrentGameModeParams()", CGS_ARTIST_FILE, 3304);           // :3304
 
     // ------------------------------------------------------------------------------------------
     // The 232-byte results record.
@@ -2290,7 +2290,7 @@ void ModeManager::ShowModeResults(
         // reached BY NAME and never by the console's +0x44.
         const BrnProgression::ProgressionData* lpProgressionData =
             mpProgressionManager->GetProgressionData();
-        CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData", CGS_ARTIST_FILE, 3341);   // :3341
+        CGS_ASSERT_AT(lpProgressionData, "lpProgressionData", CGS_ARTIST_FILE, 3341);   // :3341
 
         // The console walks the event-junction table inline (ARTIST 0x82343958..0x82343998: count at
         // ProgressionData+0x1C, base at +0x18, 16-byte stride, entry+0x00 == the id, entry+0x04 ==
@@ -2299,7 +2299,7 @@ void ModeManager::ShowModeResults(
         // at mCurrentGameModeParams+0x44 (`lwz r5,0x44(r24)` / `lwzx r8,r31,0x83C4`), read at each use.
         const BrnProgression::RaceEventData* lpEventData =
             lpProgressionData->FindOfflineEvent(mCurrentGameModeParams.muEventJunctionID);
-        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 3343);   // :3343
+        CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 3343);   // :3343
 
         // record+0xDA == !HasEventBeenWonPreviously(eventId) -- i.e. "this is a first win".
         const bool lbEventHasBeenWonPreviously =
@@ -2357,7 +2357,7 @@ void ModeManager::ShowModeResults(
         lShowModeResultsAction.mfField0C = lfResultTime;
     }
 
-    CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams", CGS_ARTIST_FILE, 3388);   // :3388
+    CGS_ASSERT_AT(lpGameModeParams, "lpGameModeParams", CGS_ARTIST_FILE, 3388);   // :3388
 
     // ---- THE PROGRESSION PAYOFF -----------------------------------------------------------------
     // Console gate: `if (!record[+0xE1] || meCurrentGameModeType == 3)` -- i.e. run the progression
@@ -2409,19 +2409,19 @@ void ModeManager::ShowModeResults(
                         lModeScoreLeaderboardAction.miScore = lShowModeResultsAction.miField08;
                     }
 
-                    CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue", CGS_ARTIST_FILE, 3439);   // :3439
+                    CGS_ASSERT_AT(lpGameActionQueue, "lpGameActionQueue", CGS_ARTIST_FILE, 3439);   // :3439
 
                     // Posted through AddGameAction (action 18, 16 bytes; X360 `li r6,0x10` / `li r5,0x12` @0x82343BB8).
                     lpGameActionQueue->AddGameAction(lModeScoreLeaderboardAction);
 
-                    CGS_ASSERT_AT(mpProgressionManager != 0, "mpProgressionManager", CGS_ARTIST_FILE, 3443);   // :3443
+                    CGS_ASSERT_AT(mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 3443);   // :3443
                     mpProgressionManager->GetProfile()->SetEventScoreToUpload(
                         lModeScoreLeaderboardAction.mEventID, lModeScoreLeaderboardAction.miScore,
                         lModeScoreLeaderboardAction.meGameModeType);
                 }
 
-                CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 3449);            // :3449
-                CGS_ASSERT_AT(mpGameStateModule->GetDeveloperChallengeManager() != 0,
+                CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 3449);            // :3449
+                CGS_ASSERT_AT(mpGameStateModule->GetDeveloperChallengeManager(),
                            "mpGameStateModule->GetDeveloperChallengeManager()", CGS_ARTIST_FILE, 3450);          // :3450
                 mpGameStateModule->GetDeveloperChallengeManager()->OnEventEnd(
                     static_cast<s32>(meCurrentGameModeType),
@@ -2778,7 +2778,7 @@ void ModeManager::StartModeIntro(GameStateModuleIO::GameActionQueue* lpGameActio
                 // the active-index one, folded because it is a header inline.
                 if (mScoringSystem.GetPlayerDisconnected(leRaceCarIndex))
                 {
-                    CGS_ASSERT_AT(mScoringSystem.GetCarData(leRaceCarIndex) != 0,
+                    CGS_ASSERT_AT(mScoringSystem.GetCarData(leRaceCarIndex),
                                "mScoringSystem.GetCarData(leRaceCarIndex)", CGS_ARTIST_FILE, 3101);   // :3101
 
                     // ARTIST 0x8234317C..0x82343190: GetCarData is called again for the test and a
@@ -3122,15 +3122,15 @@ void ModeManager::Construct(GameStateModule*                      lpGameStateMod
     mChallengeManager.Construct(lpGameStateModule, this, lpProgressionManager,
                                 lpRoadRulesManager, lpTriggerQueryManager);
 
-    CGS_ASSERT_AT(lpGameStateModule != 0, "lpGameStateModule", CGS_ARTIST_FILE, 202);      // BrnModeManager.cpp:202
+    CGS_ASSERT_AT(lpGameStateModule, "lpGameStateModule", CGS_ARTIST_FILE, 202);      // BrnModeManager.cpp:202
     mpGameStateModule = lpGameStateModule;                              // +27992
 
-    CGS_ASSERT_AT(lpProgressionManager != 0, "lpProgressionManager", CGS_ARTIST_FILE, 205);// BrnModeManager.cpp:205
+    CGS_ASSERT_AT(lpProgressionManager, "lpProgressionManager", CGS_ARTIST_FILE, 205);// BrnModeManager.cpp:205
     mpProgressionManager = lpProgressionManager;                        // +27996
 
     mpTriggerQueryManager = lpTriggerQueryManager;                      // +28000 (no assert on console)
 
-    CGS_ASSERT_AT(lpNetworkRoundManager != 0, "lpNetworkRoundManager", CGS_ARTIST_FILE, 210); // BrnModeManager.cpp:210
+    CGS_ASSERT_AT(lpNetworkRoundManager, "lpNetworkRoundManager", CGS_ARTIST_FILE, 210); // BrnModeManager.cpp:210
     mpNetworkRoundManager = lpNetworkRoundManager;                      // +28004
 
     // ------------------------------------------------------------------------
@@ -3529,7 +3529,7 @@ void ModeManager::SetOnlineRaceCars(GameModeParams* lpGameModeParams,
     // The console folds GetProgressionManager() into a fixed offset off mpGameStateModule and tests
     // the folded address against null, i.e. this is a plain "the module has a progression manager"
     // guard; the answer is never used.
-    CGS_ASSERT_AT(mpGameStateModule->GetProgressionManager() != 0,
+    CGS_ASSERT_AT(mpGameStateModule->GetProgressionManager(),
         "mpGameStateModule->GetProgressionManager()",
             CGS_ARTIST_FILE, 4334 /* ARTIST 0x82311ED0 */);
 
@@ -3546,7 +3546,7 @@ void ModeManager::SetOnlineRaceCars(GameModeParams* lpGameModeParams,
 
     lpGameModeParams->mLocalNetworkPlayerID = lpStartNetworkGameEvent->mLocalNetworkPlayerID;
 
-    CGS_ASSERT_AT(mpCurrentGameMode != 0,
+    CGS_ASSERT_AT(mpCurrentGameMode,
         "mpCurrentGameMode", CGS_ARTIST_FILE, 4342 /* ARTIST 0x82311F34 */);
     CGS_ASSERT_AT(mpCurrentGameMode->IsOnline(),
         "mpCurrentGameMode->IsOnline()",
@@ -3555,7 +3555,7 @@ void ModeManager::SetOnlineRaceCars(GameModeParams* lpGameModeParams,
 
     const OnlineGameMode* lpCurrentOnlineGameMode =
         static_cast<const OnlineGameMode*>(mpCurrentGameMode);
-    CGS_ASSERT_AT(lpCurrentOnlineGameMode != 0,
+    CGS_ASSERT_AT(lpCurrentOnlineGameMode,
         "lpCurrentOnlineGameMode", CGS_ARTIST_FILE, 4345 /* ARTIST 0x82311F88 */);
 
     for (s32 liRaceCar = 0; liRaceCar < GameStateModuleIO::KI_MAX_RACE_CARS; ++liRaceCar)
@@ -3882,7 +3882,7 @@ void ModeManager::HandleLoadingScreenLoaded(GameStateModuleIO::GameActionQueue* 
     }
 
     CGS_ASSERT_AT(lpGameActionQueue != NULL, "lpActionQueue", CGS_ARTIST_FILE, 1381);
-    CGS_ASSERT_AT(mpNetworkRoundManager != NULL, "mpNetworkRoundManager", CGS_ARTIST_FILE, 1382);
+    CGS_ASSERT_AT(mpNetworkRoundManager, "mpNetworkRoundManager", CGS_ARTIST_FILE, 1382);
 
     // X360 @0x8234B954..0x8234B964: `lwz r10, 0x12C(r11)` / `lwz r11, 0x128(r11)` / `subf r11,r11,r10`
     // / `addi r6, r11, -1` -- miTotalRounds(+300) minus miRoundsRemaining(+296) minus one == the
@@ -3942,9 +3942,7 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     CGS_ASSERT_AT(lpGameModeParams != NULL, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 1163);
     CGS_ASSERT_AT(lpStartGameModeParams != NULL, "lpStartGameModeParams != NULL", CGS_ARTIST_FILE, 1164);
     CGS_ASSERT_AT(lpTriggerData != NULL, "lpTriggerData != NULL", CGS_ARTIST_FILE, 1165);
-    CGS_ASSERT_AT(!mpCurrentGameMode->IsOnline()
-                   || (liCurrentRound >= 0
-                       && static_cast<u32>(liCurrentRound) < KU_MAX_ONLINE_ROUNDS_IN_MODE),
+    CGS_ASSERT_AT(!mpCurrentGameMode->IsOnline() || (liCurrentRound >= 0 && uint32_t(liCurrentRound) < GameStateModuleIO::KU_MAX_ONLINE_ROUNDS_IN_MODE),
                "!mpCurrentGameMode->IsOnline() || (liCurrentRound >= 0 && uint32_t(liCurrentRound) < GameStateModuleIO::KU_MAX_ONLINE_ROUNDS_IN_MODE)", CGS_ARTIST_FILE, 1166);
 
     const bool lbIsRoadRageMode = (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE);
@@ -4046,7 +4044,7 @@ void ModeManager::SetupGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         const s8 liRoadRageRank = mpProgressionManager->GetProgressionRankForGameMode(GameStateModuleIO::E_MODE_ROAD_RAGE);
         const BrnProgression::ProgressionRankData* lpProgressionRankDataRank =
             lpProgressionData->GetProgressionRankData(liRoadRageRank);
-        CGS_ASSERT_AT(lpProgressionRankDataRank != NULL, "lpProgressionRankDataRank", CGS_ARTIST_FILE, 1241);
+        CGS_ASSERT_AT(lpProgressionRankDataRank, "lpProgressionRankDataRank", CGS_ARTIST_FILE, 1241);
 
         mScoringSystem.SetRoadRageDetails(luRoadRageTakedownTarget, lpProgressionRankDataRank->GetRoadRageExtensionTime());
 
@@ -4370,7 +4368,7 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     // hazards H3: slots 6 (E_MODE_ELIMINATOR) and 9 (E_MODE_TRAFFIC_ATTACK) are AUTHORED NULLS.
     // Dispatching into them is a null call and THIS is the assert the console fires. Keep it.
     mpCurrentGameMode = mapGameModes[meCurrentGameModeType];
-    CGS_ASSERT_AT(mpCurrentGameMode != NULL, "mpCurrentGameMode", CGS_ARTIST_FILE, 1075);
+    CGS_ASSERT_AT(mpCurrentGameMode, "mpCurrentGameMode", CGS_ARTIST_FILE, 1075);
 
     // asm 0x8234FDE4..0x8234FDF4. The console's argument is
     // OutputBuffer::GetTriggerManagementInputInterface() (0x8231D758, write-locked, returns
@@ -4555,8 +4553,8 @@ void ModeManager::ExitCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
     if (IsOnlineFreeBurnLobby() &&   // header-inline (modes 15 / 16), ARTIST 0x82350130..0x82350150
         mbAbortedDuringIntro)   // `lbzx r11, r29, 0x94FC` -- see the FLAG below
     {
-        CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 1744);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1745);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 1744);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1745);
 
         GameStateModuleIO::StopModeIntroAction lStopAction;
         lStopAction.meGameMode = meCurrentGameModeType;
@@ -4613,7 +4611,7 @@ void ModeManager::SendModeStopMessages(GameStateModuleIO::GameActionQueue* lpGam
                                        bool                                lbHasAborted,
                                        GameStateModuleIO::EGameModeType    leNewGameMode)
 {
-    CGS_ASSERT_AT(mpNetworkRoundManager != NULL, "mpNetworkRoundManager", CGS_ARTIST_FILE, 3695);   // BrnModeManager.cpp:3695
+    CGS_ASSERT_AT(mpNetworkRoundManager, "mpNetworkRoundManager", CGS_ARTIST_FILE, 3695);   // BrnModeManager.cpp:3695
 
     // ---- the 24-byte action-39 summary (StopModeAction, BrnGameActions.h:1114) --------------
     // Field identities below are new this wave: BrnGameActions.h currently marks +0x08 / +0x10 /
@@ -5961,7 +5959,7 @@ void ModeManager::PlayerFinishedMode(const GameStateModuleIO::PlayerFinishedMode
 
 EActiveRaceCarIndex ModeManager::GetLocalPlayerActiveRaceCarIndex() const
 {
-    CGS_ASSERT_AT(mpGameStateModule != NULL, "mpGameStateModule", CGS_ARTIST_FILE, 5700);
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 5700);
     return mpGameStateModule->GetPlayerActiveRaceCarIndex();
 }
 
@@ -5998,15 +5996,15 @@ void ModeManager::HandleOnlineTeamModes(const GameStateModuleIO::PreWorldInputBu
         return;
     }
 
-    CGS_ASSERT_AT(lpInput != NULL, "lpInput", CGS_ARTIST_FILE, 4383);     // BrnModeManager.cpp:4383
-    CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 4384);   // BrnModeManager.cpp:4384
+    CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 4383);     // BrnModeManager.cpp:4383
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 4384);   // BrnModeManager.cpp:4384
 
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface* lpPlayerStatusInterface =
         lpInput->GetPlayerStatusInterface();
     GameStateModuleIO::GameActionQueue* lpActionQueue = lpOutput->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpPlayerStatusInterface != NULL, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 4388);   // BrnModeManager.cpp:4388
-    CGS_ASSERT_AT(lpActionQueue != NULL, "lpActionQueue", CGS_ARTIST_FILE, 4389);                       // BrnModeManager.cpp:4389
+    CGS_ASSERT_AT(lpPlayerStatusInterface, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 4388);   // BrnModeManager.cpp:4388
+    CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 4389);                       // BrnModeManager.cpp:4389
 
     HandleOnlineTeamTakedowns(lpPlayerStatusInterface, lpTakedownQueue, lpActionQueue);
 
@@ -6357,7 +6355,7 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
             {
                 const BrnNetwork::BrnNetworkModuleIO::PlayerResultsData* lpPlayerResultsData =
                     lpInput->GetNetworkPlayerResultsInterface()->GetPlayerResultsData(liPlayer);
-                CGS_ASSERT_AT(lpPlayerResultsData != NULL, "lpPlayerResultsData", CGS_ARTIST_FILE, 599);
+                CGS_ASSERT_AT(lpPlayerResultsData, "lpPlayerResultsData", CGS_ARTIST_FILE, 599);
 
                 if (lpPlayerResultsData->mbValid && lpPlayerResultsData->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
@@ -6634,7 +6632,7 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpIn
 
             if (mbStuntChallengeActive)
             {
-                CGS_ASSERT_AT(lpStuntModeScoring != NULL, "lpStuntModeScoring", CGS_ARTIST_FILE, 869);
+                CGS_ASSERT_AT(lpStuntModeScoring, "lpStuntModeScoring", CGS_ARTIST_FILE, 869);
                 StuntInfo lStuntInfo;
                 if (lpStuntModeScoring->WasStuntRecentlyPerformed(&lStuntInfo))
                 {
@@ -6656,7 +6654,7 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpIn
             // The by-index skillz lookup walks the scoring table index -> network id first.
             OnlineFreeBurnLobbyMode* lpFreeburnLobbyMode =
                 static_cast<OnlineFreeBurnLobbyMode*>(mpCurrentGameMode);
-            CGS_ASSERT_AT(lpFreeburnLobbyMode != NULL, "lpFreeburnLobbyMode", CGS_ARTIST_FILE, 887);
+            CGS_ASSERT_AT(lpFreeburnLobbyMode, "lpFreeburnLobbyMode", CGS_ARTIST_FILE, 887);
             const ::EActiveRaceCarIndex leLocalPlayerIndex = GetLocalPlayerActiveRaceCarIndex();
             // No DWARF for this arm (the PS3 build predates it), so the dump lists no local here. ARTIST
             // loads the score word (`lwz r28, 0xB4(r1)`, 0x8234AF54) between the player-index call and the
@@ -6818,9 +6816,9 @@ void ModeManager::RemoteRaceCarHitsCheckpoint(BrnNetwork::NetworkPlayerID lNetwo
     }
 
     const ::EActiveRaceCarIndex leRemotePlayersRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(lNetworkPlayerID);
-    CGS_ASSERT_AT(leRemotePlayersRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leRemotePlayersRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leRemotePlayersRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2545);
-    CGS_ASSERT_AT(leRemotePlayersRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leRemotePlayersRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leRemotePlayersRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2546);
 
     CGS_ASSERT_STREAM_AT(liCheckpointIndex < static_cast<s32>(muNumLandmarks),
@@ -6854,13 +6852,13 @@ void ModeManager::HandleBurningHomeRunRunnerSwitch(const GameStateModuleIO::Burn
     const ::EActiveRaceCarIndex leNewActiveRunnerRaceCarIndex =
         mpGameStateModule->GetActiveRaceCarIndex(lpEvent->mNewRunnerPlayerID);
 
-    CGS_ASSERT_AT(leOldRunnerActiveRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leOldRunnerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leOldRunnerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5176);
-    CGS_ASSERT_AT(leOldRunnerActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leOldRunnerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leOldRunnerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5177);
-    CGS_ASSERT_AT(leNewActiveRunnerRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leNewActiveRunnerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leNewActiveRunnerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5179);
-    CGS_ASSERT_AT(leNewActiveRunnerRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leNewActiveRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leNewActiveRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5180);
 
     // The message is streamed (ARTIST 0x8234CAB8..0x8234CAF8: the StrStream over the assert buffer), line 5183.
@@ -6882,13 +6880,13 @@ void ModeManager::HandleBurningHomeRunRunnerSwitch(const GameStateModuleIO::Burn
     const ::EGlobalRaceCarIndex leNewRunnerGlobalRaceCarIndex =
         mpGameStateModule->GetLastGlobalRaceCarInterface()->GetGlobalRaceCarIndex(leNewActiveRunnerRaceCarIndex);
 
-    CGS_ASSERT_AT(leOldRunnerGlobalRaceCarIndex >= ::E_GLOBAL_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leOldRunnerGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
                "leOldRunnerGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5199);
-    CGS_ASSERT_AT(leOldRunnerGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leOldRunnerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
                "leOldRunnerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5200);
-    CGS_ASSERT_AT(leNewRunnerGlobalRaceCarIndex >= ::E_GLOBAL_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leNewRunnerGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
                "leNewRunnerGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5202);
-    CGS_ASSERT_AT(leNewRunnerGlobalRaceCarIndex < ::E_GLOBAL_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leNewRunnerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
                "leNewRunnerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5203);
 
     maCarCheckpointData[leNewRunnerGlobalRaceCarIndex].SetupCheckpoints(static_cast<s32>(muNumLandmarks));
@@ -7013,9 +7011,9 @@ void ModeManager::SetPlayerDisconnected(
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput,
         GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    CGS_ASSERT_AT(lpActionQueue != NULL,
+    CGS_ASSERT_AT(lpActionQueue,
         "lpActionQueue", CGS_ARTIST_FILE, 5273 /* ARTIST 0x8234CD64 */);
-    CGS_ASSERT_AT(lPlayerID != -1,
+    CGS_ASSERT_AT(lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
         "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 5274 /* ARTIST 0x8234CD88 */);
 
 
@@ -7064,7 +7062,7 @@ void ModeManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* lpOutputB
 {
     if (GameStateModuleIO::IsOnlineFreeBurnLobby(meCurrentGameModeType))
     {
-        CGS_ASSERT_AT(mpGameStateModule != NULL, "mpGameStateModule", CGS_ARTIST_FILE, 5324);
+        CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 5324);
 
         if (GameStateModuleIO::IsShowtimeGameMode(meCurrentGameModeType))
         {

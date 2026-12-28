@@ -29,12 +29,12 @@ namespace BrnNetwork
         miNumEncodes   = 0;
         mbRenderImage  = false;
 
-        CGS_ASSERT_AT(lpImageManager != 0,
+        CGS_ASSERT_AT(lpImageManager,
             "lpImageManager",
             CGS_ARTIST_BRNNETWORKIMAGEMANAGERDEBUGCOMPONENT_CPP_FILE, 59 /* ARTIST 0x82586488 */);
         mpImageManager = lpImageManager;
 
-        CGS_ASSERT_AT(lpTextureCompressor != 0,
+        CGS_ASSERT_AT(lpTextureCompressor,
             "lpTextureCompressor",
             CGS_ARTIST_BRNNETWORKIMAGEMANAGERDEBUGCOMPONENT_CPP_FILE, 62 /* ARTIST 0x825864B0 */);
         mpTextureCompressor = lpTextureCompressor;

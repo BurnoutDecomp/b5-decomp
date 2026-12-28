@@ -223,7 +223,7 @@ CGS_STATIC_ASSERT((sizeof(BrnShaderConstantsFrame) == 0x320),
 // X360 0x823F4980.
 inline Matrix44 BrnShaderConstantsFrame::GetViewProjectionMatrix() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 238 /* ARTIST 0x823F49B0 */);
 
     return mViewProjection;
@@ -232,7 +232,7 @@ inline Matrix44 BrnShaderConstantsFrame::GetViewProjectionMatrix() const
 // X360 0x823F4A10: lock-checked, bounds-checked (base @this+0x90, stride 0x40).
 inline Matrix44 BrnShaderConstantsFrame::GetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace) const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 257 /* ARTIST 0x823F4A44 */);
 
     CGS_ASSERT_AT(leFace < BrnGraphics::E_FACE_NUM,
@@ -244,7 +244,7 @@ inline Matrix44 BrnShaderConstantsFrame::GetEnvMapViewProjectionMatrix(BrnGraphi
 // X360 0x823F4AC0.
 inline Vector3 BrnShaderConstantsFrame::GetViewPosition() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 273 /* ARTIST 0x823F4AF0 */);
 
     return mViewPosition;
@@ -253,7 +253,7 @@ inline Vector3 BrnShaderConstantsFrame::GetViewPosition() const
 // X360 0x823F4B30.
 inline Vector3 BrnShaderConstantsFrame::GetEnvMapViewPosition() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 305 /* ARTIST 0x823F4B60 */);
 
     return mEnvMapViewPosition;
@@ -262,7 +262,7 @@ inline Vector3 BrnShaderConstantsFrame::GetEnvMapViewPosition() const
 // X360 0x823F4BA0.
 inline Vector3 BrnShaderConstantsFrame::GetKeyLightDirection() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 320 /* ARTIST 0x823F4BD0 */);
 
     return mKeyLightDirection;
@@ -271,7 +271,7 @@ inline Vector3 BrnShaderConstantsFrame::GetKeyLightDirection() const
 // X360 0x823F4C10.
 inline Vector3 BrnShaderConstantsFrame::GetKeyLightColour() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 334 /* ARTIST 0x823F4C40 */);
 
     return mKeyLightColour;
@@ -280,7 +280,7 @@ inline Vector3 BrnShaderConstantsFrame::GetKeyLightColour() const
 // X360 0x823F4C80.
 inline Vector4 BrnShaderConstantsFrame::GetCloudDarkColour0() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 349 /* ARTIST 0x823F4CB0 */);
 
     return mCloudDarkColour0;
@@ -289,7 +289,7 @@ inline Vector4 BrnShaderConstantsFrame::GetCloudDarkColour0() const
 // X360 0x823F4CF0.
 inline Vector4 BrnShaderConstantsFrame::GetCloudLiteColour0() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 363 /* ARTIST 0x823F4D20 */);
 
     return mCloudLiteColour0;
@@ -298,7 +298,7 @@ inline Vector4 BrnShaderConstantsFrame::GetCloudLiteColour0() const
 // X360 0x823F4D60.
 inline Vector4 BrnShaderConstantsFrame::GetCloudTextureScaleAndOffsets0() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 377 /* ARTIST 0x823F4D90 */);
 
     return mCloudTextureScaleAndOffsets0;
@@ -307,7 +307,7 @@ inline Vector4 BrnShaderConstantsFrame::GetCloudTextureScaleAndOffsets0() const
 // X360 0x823F4DD0.
 inline Vector4 BrnShaderConstantsFrame::GetCloudLayerDensity() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 391 /* ARTIST 0x823F4E00 */);
 
     return mCloudLayerDensity;
@@ -316,7 +316,7 @@ inline Vector4 BrnShaderConstantsFrame::GetCloudLayerDensity() const
 // X360 0x823F4E40.
 inline Vector4 BrnShaderConstantsFrame::GetCloudLayerInvFeather() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 405 /* ARTIST 0x823F4E70 */);
 
     return mCloudLayerInvFeather;
@@ -325,7 +325,7 @@ inline Vector4 BrnShaderConstantsFrame::GetCloudLayerInvFeather() const
 // X360 0x823F4EB0.
 inline Vector4 BrnShaderConstantsFrame::GetCloudLayerOpacity() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 419 /* ARTIST 0x823F4EE0 */);
 
     return mCloudLayerOpacity;
@@ -334,7 +334,7 @@ inline Vector4 BrnShaderConstantsFrame::GetCloudLayerOpacity() const
 // X360 0x823F4F20.
 inline Vector4 BrnShaderConstantsFrame::GetFogScattering() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 433 /* ARTIST 0x823F4F50 */);
 
     return mFogScattering;
@@ -343,7 +343,7 @@ inline Vector4 BrnShaderConstantsFrame::GetFogScattering() const
 // X360 0x823F4F90.
 inline f32 BrnShaderConstantsFrame::GetCloudDistanceCurve() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 447 /* ARTIST 0x823F4FB8 */);
 
     return mfCloudDistanceCurve;
@@ -352,7 +352,7 @@ inline f32 BrnShaderConstantsFrame::GetCloudDistanceCurve() const
 // X360 0x823F4FE8.
 inline Vector4 BrnShaderConstantsFrame::GetTopColourDrk() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 482 /* ARTIST 0x823F5018 */);
 
     return mTopColourDrk;
@@ -361,7 +361,7 @@ inline Vector4 BrnShaderConstantsFrame::GetTopColourDrk() const
 // X360 0x823F5058.
 inline Vector4 BrnShaderConstantsFrame::GetHorColourPow() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 489 /* ARTIST 0x823F5088 */);
 
     return mHorColourPow;
@@ -370,7 +370,7 @@ inline Vector4 BrnShaderConstantsFrame::GetHorColourPow() const
 // X360 0x823F50C8.
 inline Vector4 BrnShaderConstantsFrame::GetSunColourPow() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 496 /* ARTIST 0x823F50F8 */);
 
     return mSunColourPow;
@@ -379,7 +379,7 @@ inline Vector4 BrnShaderConstantsFrame::GetSunColourPow() const
 // X360 0x823F5138.
 inline Vector3 BrnShaderConstantsFrame::GetHorBleedSclPow() const
 {
-    CGS_ASSERT_AT(!mbLockedForWriting,
+    CGS_ASSERT_AT(false == mbLockedForWriting,
         "false == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 503 /* ARTIST 0x823F5168 */);
 
     return mHorBleedSclPow;

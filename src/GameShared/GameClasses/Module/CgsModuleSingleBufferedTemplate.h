@@ -21,42 +21,42 @@ namespace CgsModule
         const TInputBuffer* SafeLockInputForRead()
         {
             const TInputBuffer* lpBuffer = reinterpret_cast<const TInputBuffer*>(LockInputForRead());
-            CGS_ASSERT_AT(lpBuffer, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 55);
+            CGS_ASSERT_AT(lpBuffer != NULL, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 55);
             return lpBuffer;
         }
 
         TOutputBuffer* SafeLockOutputForWrite()
         {
             TOutputBuffer* lpBuffer = reinterpret_cast<TOutputBuffer*>(LockOutputForWrite());
-            CGS_ASSERT_AT(lpBuffer, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 64);
+            CGS_ASSERT_AT(lpBuffer != NULL, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 64);
             return lpBuffer;
         }
 
         TInputBuffer* SafeGetInputStructure() const
         {
             TInputBuffer* lpBuffer = reinterpret_cast<TInputBuffer*>(GetInputStructure());
-            CGS_ASSERT_AT(lpBuffer, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 73);
+            CGS_ASSERT_AT(lpBuffer != NULL, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 73);
             return lpBuffer;
         }
 
         TOutputBuffer* SafeGetOutputStructure() const
         {
             TOutputBuffer* lpBuffer = reinterpret_cast<TOutputBuffer*>(GetOutputStructure());
-            CGS_ASSERT_AT(lpBuffer, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 82);
+            CGS_ASSERT_AT(lpBuffer != NULL, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 82);
             return lpBuffer;
         }
 
         void ClearInputBuffer()
         {
             TInputBuffer* lpBuffer = reinterpret_cast<TInputBuffer*>(GetInputStructure());
-            CGS_ASSERT_AT(lpBuffer, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 91);
+            CGS_ASSERT_AT(lpBuffer != NULL, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 91);
             lpBuffer->Clear();
         }
 
         void ClearOutputBuffer()
         {
             TOutputBuffer* lpBuffer = reinterpret_cast<TOutputBuffer*>(GetOutputStructure());
-            CGS_ASSERT_AT(lpBuffer, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 100);
+            CGS_ASSERT_AT(lpBuffer != NULL, "lpBuffer != NULL", CGS_ARTIST_CGSMODULESINGLEBUFFEREDTEMPLATE_FILE, 100);
             lpBuffer->Clear();
         }
 

@@ -123,11 +123,11 @@ namespace BrnGui
     // EVENTSFOUND state. Only fires for a newly-discovered event.
     void OdometerComponent::HandleJunctionChange(const GuiEventJunctionInfo* lpEvent)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 124);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 124);
 
         if (lpEvent->mbIsNewlyDiscovered)
         {
-            CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 128);
+            CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 128);
 
             const s32 liNumDiscovered = mpProfile->GetGameModeTypeDiscovered(lpEvent->meGameModeType);
             const s32 liNumTotal      = mpProfile->GetGameModeTypeAmount(lpEvent->meGameModeType);
@@ -174,7 +174,7 @@ namespace BrnGui
     // the drive-thrus-found message in, and enter the DRIVETHRUFOUND state.
     void OdometerComponent::HandleDriveThruDiscovered(const GuiEventDriveThruDiscovered* lpEvent)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 175);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 175);
 
         const s32 liNumDiscovered = lpEvent->miNumDiscovered;
         const s32 liNumTotal      = lpEvent->miNumTotal;
@@ -274,8 +274,8 @@ namespace BrnGui
     // streamed assert.
     void OdometerComponent::Update()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 274);
-        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 275);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 274);
+        CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 275);
 
         switch (meOdometerState)
         {
@@ -333,7 +333,7 @@ namespace BrnGui
     void OdometerComponent::TransIn()
     {
         CGS_ASSERT_AT(meOdometerState == E_ODOMETERSTATE_NONE, "meOdometerState == E_ODOMETERSTATE_NONE", CGS_ARTIST_FILE, 342);
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 343);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 343);
 
         mMileageAnimator.Run("transin");
         meOdometerState    = E_ODOMETERSTATE_MILEAGE;
@@ -352,7 +352,7 @@ namespace BrnGui
     // time. An unhandled state trips a streamed assert.
     void OdometerComponent::TransOutActiveText()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 362);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 362);
 
         switch (meOdometerState)
         {

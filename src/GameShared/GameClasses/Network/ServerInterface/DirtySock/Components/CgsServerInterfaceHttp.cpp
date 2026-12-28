@@ -97,7 +97,7 @@ namespace CgsNetwork
         mpServerInterface = lpServerInterface;
         meCurrentAction   = E_ACTION_COUNT;
         mpHttp            = ProtoHttpCreate(KI_PROTO_HTTP_BUFFER_SIZE);
-        CGS_ASSERT_AT(mpHttp != 0,
+        CGS_ASSERT_AT(NULL != mpHttp,
             "NULL != mpHttp", CGS_ARTIST_FILE, 143 /* ARTIST 0x8287AA9C */);
         return true;
     }

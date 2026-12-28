@@ -165,7 +165,7 @@ void PauseScreen::Update()
         case KI_EVENT_GUI_CACHE:
         {
             const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-            CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_BRNPAUSESCREEN_FILE, 132);   // cpp:132
+            CGS_ASSERT_AT(lpCacheEvent->mpCachePointer, "lpCacheEvent->mpCachePointer", CGS_ARTIST_BRNPAUSESCREEN_FILE, 132);   // cpp:132
             // No cache local (DWARF lists lpCacheEvent only): ARTIST reloads mpCachePointer at each use (0x824DA204.. lwz r3,0(r27)).
 
             switch (meSubState)

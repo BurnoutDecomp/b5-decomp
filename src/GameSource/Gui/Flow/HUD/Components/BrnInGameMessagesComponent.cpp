@@ -185,7 +185,7 @@ namespace
     // the trigger frame id, unused here.
     void InGameMessagesComponent::TransitionCompleteCallback(void* lpUserData, u16 /*luArg*/)
     {
-        CGS_ASSERT_AT(lpUserData != NULL,
+        CGS_ASSERT_AT(lpUserData,
             "lpUserData",
                 CGS_ARTIST_FILE, 789 /* ARTIST 0x82411384 */);
 
@@ -267,7 +267,7 @@ namespace
     // is now empty and the other slot is WAITING, flip to it and start its message.
     void InGameMessagesComponent::TerminateMessages()
     {
-        CGS_ASSERT_AT(mpDirector != NULL, "mpDirector", CGS_ARTIST_FILE, 670);
+        CGS_ASSERT_AT(mpDirector, "mpDirector", CGS_ARTIST_FILE, 670);
 
         if (mpInGameMessagesQueue->maeMessageState[0] != E_MESSAGESTATE_NOMESSAGE)
         {
@@ -366,7 +366,7 @@ namespace
     // read from E_MODE_NONE (-1), so the live mode indexes it biased by one.
     void InGameMessagesComponent::SetIcon(const char* lacIconTypeName)
     {
-        CGS_ASSERT_AT(lacIconTypeName != NULL, "NULL != lacIconTypeName", CGS_ARTIST_FILE, 438 /* ARTIST 0x82410E68 */);   // cpp:438
+        CGS_ASSERT_AT(NULL != lacIconTypeName, "NULL != lacIconTypeName", CGS_ARTIST_FILE, 438 /* ARTIST 0x82410E68 */);   // cpp:438
 
         if (std::strcmp("EventSpecific", lacIconTypeName) == 0)
         {

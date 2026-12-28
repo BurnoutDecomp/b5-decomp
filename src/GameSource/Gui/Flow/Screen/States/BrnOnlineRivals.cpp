@@ -129,7 +129,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineRivals::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache",
                 CGS_ARTIST_FILE, 180 /* ARTIST 0x824A0618 */);
 

@@ -189,7 +189,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 190);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 190);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
@@ -242,7 +242,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineNews::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache",
                 CGS_ARTIST_FILE, 287 /* ARTIST 0x824AA448 */);
 
@@ -417,7 +417,7 @@ namespace BrnGui
             {
                 mpGuiCache->GetMenuOptionsData()->SetUnreadNews(false);
 
-                CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 531);
+                CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 531);
                 mpStateInterface->OutputGuiEvent(lAutoSaveEvent);
             }
         }

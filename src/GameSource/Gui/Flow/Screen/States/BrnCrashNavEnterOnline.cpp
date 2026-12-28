@@ -1146,7 +1146,7 @@ namespace BrnGui
     {
         // cpp:1418. Plain (unstreamed) FireAssert on the X360; non-fatal, and the body
         // re-tests the pointer afterwards (@0x824CB018) rather than early-returning.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1418);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1418);
 
         if (mpGuiCache != 0 && !mpGuiCache->GetInEventColouringGate())
         {
@@ -1205,7 +1205,7 @@ namespace BrnGui
     // ================================================================================
     void CrashNavEnterOnlineBase::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 748);   // cpp:748
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 748);   // cpp:748
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -1457,7 +1457,7 @@ namespace BrnGui
         // and meLastError really is at payload+0.
         const CgsGui::GuiEventNetworkDisconnected* lpDisconnectedEvent =   // DWARF local cpp:877
             reinterpret_cast<const CgsGui::GuiEventNetworkDisconnected*>(lpEvent);
-        CGS_ASSERT_AT(lpDisconnectedEvent != 0, "lpDisconnectedEvent", CGS_ARTIST_FILE, 878);   // cpp:878
+        CGS_ASSERT_AT(lpDisconnectedEvent, "lpDisconnectedEvent", CGS_ARTIST_FILE, 878);   // cpp:878
 
         // Two separate equality tests in the asm (beq on 0 then beq on 1 at
         // 0x824D8874..0x824D8880), not an unsigned `< 2` range check.
@@ -1574,7 +1574,7 @@ namespace BrnGui
     // leave the sign-in flow the same way the no-popup disconnect path does.
     void CrashNavEnterOnlineBase::HandleOverlayCompleteEvent(const CgsModule::Event* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 981);   // cpp:981
+        CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 981);   // cpp:981
 
         const GuiOverlayCompletePayload* lpPayload =
             reinterpret_cast<const GuiOverlayCompletePayload*>(lpOverlayCompleteEvent);

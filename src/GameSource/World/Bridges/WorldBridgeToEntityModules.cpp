@@ -43,8 +43,8 @@ void WorldModule::BridgeActionsToPhysicsModule(
     BrnPhysics::PhysicsModuleIO::InputBuffer::GameActionQueueStorage* lpOutQueue =
         lpPhysicsModuleInputBuffer->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 226);     // :226 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 227);   // :227 (non-gating)
+    CGS_ASSERT_AT(lpInQueue, "lpInQueue", CGS_ARTIST_FILE, 226);     // :226 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue, "lpOutQueue", CGS_ARTIST_FILE, 227);   // :227 (non-gating)
 
     // DWARF WorldBridgeToEntityModules.cpp:230 .. :232: three plain locals; GetFirstEvent writes both outputs, so
     // ARTIST stores nothing into them first.
@@ -97,8 +97,8 @@ void WorldModule::BridgeActionsToTrafficModule(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics::GameActionQueueStorage* lpOutQueue =
         lpTrafficModuleInputBuffer->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 111);     // :111 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 112);   // :112 (non-gating)
+    CGS_ASSERT_AT(lpInQueue, "lpInQueue", CGS_ARTIST_FILE, 111);     // :111 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue, "lpOutQueue", CGS_ARTIST_FILE, 112);   // :112 (non-gating)
 
     // The same three plain locals as the physics bridge; GetFirstEvent writes both outputs.
     const CgsModule::Event* lpAction;
@@ -166,8 +166,8 @@ void WorldModule::BridgeActionsToRaceCarModule(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene::GameActionQueue* lpOutQueue =
         lpRaceCarModuleInputBuffer->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 86);     // :86 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 87);   // :87 (non-gating)
+    CGS_ASSERT_AT(lpInQueue, "lpInQueue", CGS_ARTIST_FILE, 86);     // :86 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue, "lpOutQueue", CGS_ARTIST_FILE, 87);   // :87 (non-gating)
 
     // ARTIST 0x827ABFC4: Append runs unguarded after the two non-gating asserts (r3 = lpOutQueue, r4 = lpInQueue).
     lpOutQueue->Append(*lpInQueue);
@@ -198,8 +198,8 @@ void WorldModule::BridgeActionsToWorldModule(
     BrnWorld::WorldEntityIO::InputBuffer_PostPhysics::GameActionQueue* lpOutQueue =
         lpWorldInputBuffer_PostPhysics->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", KAC_ARTIST_ACTIONS_TO_WORLD_FILE, 178);     // :178 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", KAC_ARTIST_ACTIONS_TO_WORLD_FILE, 179);   // :179 (non-gating)
+    CGS_ASSERT_AT(lpInQueue, "lpInQueue", KAC_ARTIST_ACTIONS_TO_WORLD_FILE, 178);     // :178 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue, "lpOutQueue", KAC_ARTIST_ACTIONS_TO_WORLD_FILE, 179);   // :179 (non-gating)
 
     lpOutQueue->Clear();
 

@@ -207,7 +207,7 @@ namespace Deformation
         if (lpInputInterface->ShouldResetPlayerScratches())
         {
             DeformableObject* lpPlayerModel = GetPlayerCarModel();
-            CGS_ASSERT_AT(lpPlayerModel != 0, "lpPlayerModel", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 586);
+            CGS_ASSERT_AT(lpPlayerModel, "lpPlayerModel", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 586);
 
             // Zero every deformation sensor's scratch, then re-blend (crash parity G24-D1,
             // 2026-09-23): 0x82644ED0..0x82644F04 is the inlined DeformableObject::ResetScratching
@@ -278,7 +278,7 @@ namespace Deformation
                 if (lHandlingBodyEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
                 {
                     const u16 lu16RaceCarIndex = lHandlingBodyEntityId.GetEntityIndex();   // :285
-                    CGS_ASSERT_AT(lu16RaceCarIndex < KI_MAX_NUM_RACE_CARS,
+                    CGS_ASSERT_AT(lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars,
                                "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 287);
                     ma8RaceCarToModelIndex[lu16RaceCarIndex] = static_cast<s8>(lModelIndex);
                 }
@@ -291,7 +291,7 @@ namespace Deformation
                     const u16 lu16TrafficGlobalIndex  = lEvent.mGlobalEntityId.GetEntityIndex();    // :296
                     CGS_ASSERT_AT(lu16TrafficPhysicsIndex < KI_MAX_NUM_PHYSICAL_TRAFFIC,
                                "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 298);
-                    CGS_ASSERT_AT(lu16TrafficGlobalIndex < KI_MAX_TOTAL_TRAFFIC,
+                    CGS_ASSERT_AT(lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC,
                                "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 299);
                     ma8TrafficToModelIndex[lu16TrafficPhysicsIndex]      = static_cast<s8>(lModelIndex);
                     ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex] = static_cast<s8>(lModelIndex);
@@ -357,7 +357,7 @@ namespace Deformation
             if (lHandlingBodyEntityId.GetOwner() == KU_ENTITYTYPE_RACECAR)
             {
                 const uint16_t lu16RaceCarIndex = lHandlingBodyEntityId.GetEntityIndex();                   // :379
-                CGS_ASSERT_AT(lu16RaceCarIndex < static_cast<u32>(KI_MAX_NUM_RACE_CARS),
+                CGS_ASSERT_AT(lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars,
                            "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 381);
                 ma8RaceCarToModelIndex[lu16RaceCarIndex] = -1;
             }
@@ -366,7 +366,7 @@ namespace Deformation
                 const uint16_t lu16TrafficPhysicsIndex = lHandlingBodyEntityId.GetEntityIndex();            // :387
                 CGS_ASSERT_AT(lu16TrafficPhysicsIndex < static_cast<u32>(KI_MAX_NUM_PHYSICAL_TRAFFIC),
                            "lu16TrafficPhysicsIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 389);
-                CGS_ASSERT_AT(lu16VehicleGlobalIndex < static_cast<u32>(KI_MAX_TOTAL_TRAFFIC),
+                CGS_ASSERT_AT(lu16VehicleGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC,
                            "lu16VehicleGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 390);
                 ma8TrafficToModelIndex[lu16TrafficPhysicsIndex] = -1;
                 ma8GlobalTrafficToModelIndex[lu16VehicleGlobalIndex] = -1;

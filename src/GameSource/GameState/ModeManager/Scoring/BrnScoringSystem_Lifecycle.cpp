@@ -395,7 +395,7 @@ void ScoringSystem::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface*
     // ---- online half: drive the current online sub-scorer ----
     if (lbOnline)
     {
-        CGS_ASSERT_AT(mpCurrentOnlineModeScoring != NULL, "mpCurrentOnlineModeScoring", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp", 1318);
+        CGS_ASSERT_AT(mpCurrentOnlineModeScoring, "mpCurrentOnlineModeScoring", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp", 1318);
         mpCurrentOnlineModeScoring->Update(this, static_cast<s32>(muCarsInCurrentMode));
         mpCurrentOnlineModeScoring->WriteDataToOutput(lpOnlineOutput);
     }

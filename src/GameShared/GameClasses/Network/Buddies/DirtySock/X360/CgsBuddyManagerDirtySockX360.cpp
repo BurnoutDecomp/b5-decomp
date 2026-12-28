@@ -53,8 +53,8 @@ namespace CgsNetwork
                                      ServerInterface* lpServerInterface)
     {
         miNumberOfInvitesToBeSent = 0;
-        reinterpret_cast<CgsSystem::CgsXOverlapped*>(mInviteOverlapped)->Construct();
-        reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped)->Construct();
+        mInviteOverlapped.Construct();
+        mGamerPicOverlapped.Construct();
         mbSendingInvite = false;
 
         BuddyManagerBase::Construct(lpNetworkManager, lpServerInterface);
@@ -68,8 +68,8 @@ namespace CgsNetwork
     void BuddyManagerX360::Destruct()
     {
         miNumberOfInvitesToBeSent = 0;
-        reinterpret_cast<CgsSystem::CgsXOverlapped*>(mInviteOverlapped)->Construct();
-        reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped)->Construct();
+        mInviteOverlapped.Construct();
+        mGamerPicOverlapped.Construct();
         mbSendingInvite = false;
     }
 
@@ -137,7 +137,7 @@ namespace CgsNetwork
     // =========================================================================
     u32 BuddyManagerX360::ShowProfile(const PlayerName* lpBuddyName)
     {
-        CGS_ASSERT_AT(lpBuddyName->GetPlayerName()[0] != '\0',
+        CGS_ASSERT_AT(!lpBuddyName->IsEmpty(),
             "!lpBuddyName->IsEmpty()",
             CGS_ARTIST_FILE, 862 /* ARTIST 0x82880058 */);
 
@@ -275,7 +275,7 @@ namespace CgsNetwork
     // =========================================================================
     void BuddyManagerX360::SendInvite(const PlayerName* lpBuddyName)
     {
-        CGS_ASSERT_AT(lpBuddyName->GetPlayerName()[0] != '\0',
+        CGS_ASSERT_AT(!lpBuddyName->IsEmpty(),
             "!lpBuddyName->IsEmpty()",
             CGS_ARTIST_FILE, 676 /* ARTIST 0x8287FE24 */);
 
@@ -326,16 +326,16 @@ namespace CgsNetwork
         CGS_ASSERT_AT(mpServerInterface->GetGameComponent(), "mpServerInterface->GetGameComponent()", CGS_ARTIST_FILE, 152);
 
         // Is an overlapped invite op still pending? (997 == pending, 996 == incomplete)
-        const bool lbInviteInFlight = reinterpret_cast<CgsSystem::CgsXOverlapped*>(mInviteOverlapped)->IsOperationInProgress();
+        const bool lbInviteInFlight = mInviteOverlapped.IsOperationInProgress();
 
         // An invite that was in flight has now finished: validate it and clear the flag. ARTIST
         // 0x8288CA5C..0x8288CAA4 (line 161) streams "XOverlapped operation failed: " and the
         // overlapped's result string into the assert message.
         if (mbSendingInvite && !lbInviteInFlight)
         {
-            CGS_ASSERT_STREAM_AT(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0) == 0,
+            CGS_ASSERT_STREAM_AT(mInviteOverlapped.DidOperationCompleteSuccessfully(),
                 "XOverlapped operation failed: "
-                    << CgsSystem::CgsXOverlapped::GetResultString(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped)),
+                    << CgsSystem::CgsXOverlapped::GetResultString(reinterpret_cast<PXOVERLAPPED>(&mInviteOverlapped)),
                 CGS_ARTIST_FILE, 161);
             mbSendingInvite = false;
         }
@@ -362,12 +362,12 @@ namespace CgsNetwork
             const u32 luUserIndex = mpNetworkManager->GetActiveControllerPort();
             const u32 luResult = XInviteSend(luUserIndex,
                                              static_cast<u32>(miNumberOfInvitesToBeSent),
-                                             maInvitesToBeSent, NULL, reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped));
+                                             maInvitesToBeSent, NULL, reinterpret_cast<PXOVERLAPPED>(&mInviteOverlapped));
             if (luResult == 0)
             {
                 // Completed synchronously.
                 miNumberOfInvitesToBeSent = 0;
-                CGS_ASSERT_AT(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(mInviteOverlapped), 0, 0) == 0,
+                CGS_ASSERT_AT(mInviteOverlapped.DidOperationCompleteSuccessfully(),
                            "mInviteOverlapped.DidOperationCompleteSuccessfully()", CGS_ARTIST_FILE, 188);
             }
             else if (luResult == ERROR_IO_PENDING)
@@ -431,7 +431,7 @@ namespace CgsNetwork
             luBatchCount = KI_MAX_PROFILES_PER_REQUEST;
         }
 
-        reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped)->Construct();
+        mGamerPicOverlapped.Construct();
 
         const u32 luUserIndex = mpNetworkManager->GetActiveControllerPort();
 
@@ -444,7 +444,7 @@ namespace CgsNetwork
             KAU_PROFILE_SETTING_IDS,
             &luResultsSize,
             reinterpret_cast<PXUSER_READ_PROFILE_SETTING_RESULT>(&muProfileResultsSettingsLen),
-            reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped));
+            reinterpret_cast<PXOVERLAPPED>(&mGamerPicOverlapped));
         CGS_ASSERT_AT(luResult == ERROR_IO_PENDING,
             "dwRet == ERROR_IO_PENDING",
             CGS_ARTIST_FILE, 426 /* ARTIST 0x8288CCD8 */);
@@ -476,23 +476,17 @@ namespace CgsNetwork
             if (meCurrentStatus != E_BUDDY_ACTION_DOWNLOADING_PIC)
                 return;
 
-            CgsSystem::CgsXOverlapped* lpPictureOperation =
-                reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped);
-            if (lpPictureOperation->IsOperationInProgress())
+            if (mGamerPicOverlapped.IsOperationInProgress())
                 return;
-            PXOVERLAPPED lpOverlapped = reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped);
-            if (XGetOverlappedResult(lpOverlapped, NULL, FALSE) == ERROR_SUCCESS && mpGamerPicKeys != NULL)
+            if (mGamerPicOverlapped.DidOperationCompleteSuccessfully() && mpGamerPicKeys != NULL)
                 static_cast<u8*>(mpGamerPicKeys)[miCurrentProfile] = 1;
             DownloadNextPicture(false);
         }
         else
         {
-            CgsSystem::CgsXOverlapped* lpPictureOperation =
-                reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped);
-            if (lpPictureOperation->IsOperationInProgress())
+            if (mGamerPicOverlapped.IsOperationInProgress())
                 return;
-            PXOVERLAPPED lpOverlapped = reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped);
-            if (XGetOverlappedResult(lpOverlapped, NULL, FALSE) != ERROR_SUCCESS && mpGamerPicKeys != NULL)
+            if (!mGamerPicOverlapped.DidOperationCompleteSuccessfully() && mpGamerPicKeys != NULL)
                 static_cast<u8*>(mpGamerPicKeys)[miCurrentProfile] = 0;
             DownloadNextPicture(true);
         }
@@ -528,7 +522,7 @@ namespace CgsNetwork
         }
 
         meCurrentStatus = E_BUDDY_ACTION_DOWNLOADING_PIC;
-        reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped)->Construct();
+        mGamerPicOverlapped.Construct();
 
         // The destination texture for the current buddy (stride == sizeof NetworkTexture).
         NetworkTexture* lpTexture = mpDownloadTextures + miCurrentProfile;
@@ -548,7 +542,7 @@ namespace CgsNetwork
         // STUCK 97.3: ARTIST sets r6 / r5 / r4 before the `mr r7,r28; mr r8,r30` pair, ours the pair first
         // (no local, argument or statement-order variant moved it).
         const u32 lDwErr = XUserReadGamerPictureByKey(
-            lpPictureKey, FALSE, lpPixels, luPitch, luHeight, reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped));
+            lpPictureKey, FALSE, lpPixels, luPitch, luHeight, reinterpret_cast<PXOVERLAPPED>(&mGamerPicOverlapped));
         CGS_ASSERT_AT(lDwErr == ERROR_IO_PENDING,
             "lDwErr == ERROR_IO_PENDING",
             CGS_ARTIST_FILE, 481 /* ARTIST 0x8288CE20 */);
@@ -565,8 +559,7 @@ namespace CgsNetwork
         if (meCurrentStatus != E_BUDDY_ACTION_IDLE)
         {
             meCurrentStatus = E_BUDDY_ACTION_IDLE;
-            const u32 luResult = XCancelOverlapped(reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped));
-            CGS_ASSERT_AT(luResult == 0,
+            CGS_ASSERT_AT(mGamerPicOverlapped.CancelXOverlapped(),
                 "mGamerPicOverlapped.CancelXOverlapped()", CGS_ARTIST_FILE, 316 /* ARTIST 0x8287FAA0 */);
 
         }

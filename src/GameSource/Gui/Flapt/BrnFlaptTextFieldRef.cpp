@@ -41,9 +41,9 @@ namespace BrnFlapt
 // instance's own persistent buffer).
 void TextFieldRef::SetText(const char* lpacNewText, bool lbAlreadyLocalised)
 {
-    CGS_ASSERT_AT(lpacNewText != 0,
+    CGS_ASSERT_AT(lpacNewText,
         "lpacNewText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 76 /* ARTIST 0x8246CC84 */);
-    CGS_ASSERT_AT(mpTextFieldInst != 0,
+    CGS_ASSERT_AT(mpTextFieldInst,
         "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 77 /* ARTIST 0x8246CCAC */);
 
     static_cast<TextFieldInstance*>(mpTextFieldInst)->ChangeText(
@@ -66,7 +66,7 @@ void TextFieldRef::SetAutoSize(bool lbAutoSize)
 // the link found it the moment JunctionInfoComponent::SetEventNameText mounted.
 void TextFieldRef::ClearText()
 {
-    CGS_ASSERT_AT(mpTextFieldInst != 0,
+    CGS_ASSERT_AT(mpTextFieldInst,
         "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 61 /* ARTIST 0x8246CC00 */);
     static_cast<TextFieldInstance*>(mpTextFieldInst)->ChangeText(
         reinterpret_cast<const CgsUnicode::CgsUtf8*>(""), false);
@@ -255,7 +255,7 @@ bool TextFieldRef::SetLocalisedText(s32 liValue, s32 liFormatType)
 // stands (the X360 never touches the top byte). The w lane is ignored.
 void TextFieldRef::SetColour(Vector4 lv4Colour)
 {
-    CGS_ASSERT_AT(mpTextFieldInst != 0, "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 423);   // cpp:423 (non-gating)
+    CGS_ASSERT_AT(mpTextFieldInst, "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 423);   // cpp:423 (non-gating)
 
     // DWARF (BrnFlaptTextFieldRef.cpp:426..:428) names the three bytes luNewR / luNewG / luNewB (uint8_t) and calls the
     // vector `operator*<VectorAxisX|Y|Z>` and VecFloat::operator float once per channel (the VMX forms, D16).
@@ -288,7 +288,7 @@ void TextFieldRef::SetColour(Vector4 lv4Colour)
 // re-spelled -- no conversion happens on the console either.
 const char* TextFieldRef::GetText() const
 {
-    CGS_ASSERT_AT(mpTextFieldInst != 0,
+    CGS_ASSERT_AT(mpTextFieldInst,
         "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 408 /* ARTIST 0x8246E0E8 */);   // cpp:408 (non-gating)
 
     return reinterpret_cast<const char*>(

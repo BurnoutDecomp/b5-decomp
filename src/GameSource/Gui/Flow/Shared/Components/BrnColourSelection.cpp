@@ -261,7 +261,7 @@ namespace BrnGui
         if (miHighlightedIndex > -1)
         {
             ColourSelectionItem* lpCurrentlySelected = static_cast<ColourSelectionItem*>(GetHighlighted());
-            CGS_ASSERT_AT(lpCurrentlySelected != 0, "lpCurrentlySelected", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 247);   // cpp:247 (li r5,0xF7)
+            CGS_ASSERT_AT(lpCurrentlySelected, "lpCurrentlySelected", CGS_ARTIST_BRNCOLOURSELECTION_FILE, 247);   // cpp:247 (li r5,0xF7)
 
             if (lpCurrentlySelected->mbIsGradient)
             {

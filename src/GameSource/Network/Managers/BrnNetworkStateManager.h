@@ -361,7 +361,7 @@ namespace BrnNetwork {
 
     inline void StateManager::CurrentPlayerXUIDs::GetXUID(s32 liPlayerId, u64* lpXUID)
     {
-        CGS_ASSERT_AT(lpXUID != 0, "lpXUID", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 608);
+        CGS_ASSERT_AT(lpXUID, "lpXUID", CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE, 608);
 
         s32 liSlot;
         for (liSlot = 0; liSlot < KI_NUM_SLOTS; ++liSlot)

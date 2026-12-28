@@ -174,7 +174,7 @@ namespace BrnGui
 // @ 0x82417B40 -----------------------------------------------------------------------
     void EventPanel::AppendExpectedAptComponents(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0,
+        CGS_ASSERT_AT(lpGuiCache,
             "lpGuiCache",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnEventPanel.cpp", 134 /* ARTIST 0x82417B68 */);   // cpp:134
 
@@ -197,7 +197,7 @@ namespace BrnGui
     void EventPanel::SetEventData(u32 luEventId, const void* lpChallengedScores,
                                   const GuiCache* lpGuiCache, bool lbShowPanel)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 163);   // cpp:163
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 163);   // cpp:163
 
         // Same event AND no challenged-score override -> nothing changed.
         if (luEventId == muCurrentEventID && lpChallengedScores == 0)
@@ -236,13 +236,13 @@ namespace BrnGui
         lacScratch[KI_SCRATCH_LEN - 1] = 0;
         maTextfields[E_TEXTFIELD_EVENT_START].SetLocalisedText(lacScratch, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
-        CGS_ASSERT_AT(lpGuiCache->GetWorldDataController() != 0,
+        CGS_ASSERT_AT(lpGuiCache->GetWorldDataController(),
                    "lpGuiCache->GetWorldDataController()", CGS_ARTIST_FILE, 211);   // cpp:211
         const WorldDataController* const lpWorldDataController = lpGuiCache->GetWorldDataController();
 
         const RaceEventData* const lpEventData =
             lpWorldDataController->GetEventInfoFromEventId(luEventId);
-        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 216);           // cpp:216
+        CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 216);           // cpp:216
 
         // The logo artwork is picked straight off the event's mode byte.
         mModeLogo.SetState(static_cast<u32>(lpEventData->GetMode()));
@@ -256,7 +256,7 @@ namespace BrnGui
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
-            CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 229);   // cpp:229
+            CGS_ASSERT_AT(lpEndCheckpoint, "lpEndCheckpoint", CGS_ARTIST_FILE, 229);   // cpp:229
 
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
@@ -277,7 +277,7 @@ namespace BrnGui
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
-            CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 251);   // cpp:251
+            CGS_ASSERT_AT(lpEndCheckpoint, "lpEndCheckpoint", CGS_ARTIST_FILE, 251);   // cpp:251
 
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
@@ -293,7 +293,7 @@ namespace BrnGui
 
         case RaceEventData::E_MODE_ROAD_RAGE:
         {
-            CGS_ASSERT_AT(miCurrentRoadRageRank >= 0, "0 <= miCurrentRoadRageRank", CGS_ARTIST_FILE, 269);   // cpp:269
+            CGS_ASSERT_AT(0 <= miCurrentRoadRageRank, "0 <= miCurrentRoadRageRank", CGS_ARTIST_FILE, 269);   // cpp:269
 
             maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_TAKEDOWNS",
                                                                  CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
@@ -302,7 +302,7 @@ namespace BrnGui
             // target; the target helper resolves it again for itself.
             const ProgressionRankData* lpRankData =
                 lpWorldDataController->GetProgressionData()->GetProgressionRankData(miCurrentRoadRageRank);
-            CGS_ASSERT_AT(lpRankData != 0, "lpRankData", CGS_ARTIST_FILE, 276); // cpp:276
+            CGS_ASSERT_AT(lpRankData, "lpRankData", CGS_ARTIST_FILE, 276); // cpp:276
 
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%d",
                              GetRoadRageTakedownScore(lpWorldDataController));
@@ -317,7 +317,7 @@ namespace BrnGui
 
         case RaceEventData::E_MODE_STUNT_ATTACK:
         {
-            CGS_ASSERT_AT(miCurrentStuntAttackRank >= 0, "0 <= miCurrentStuntAttackRank", CGS_ARTIST_FILE, 297); // cpp:297
+            CGS_ASSERT_AT(0 <= miCurrentStuntAttackRank, "0 <= miCurrentStuntAttackRank", CGS_ARTIST_FILE, 297); // cpp:297
 
             maTextfields[E_TEXTFIELD_GOAL_TITLE].SetLocalisedText("CN_PANEL_EVENTS_SCORE",
                                                                  CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
@@ -346,7 +346,7 @@ namespace BrnGui
 
             const BrnProgression::CheckpointData* const lpEndCheckpoint =
                 lpEventData->GetCheckpointData(lpEventData->GetCheckpointCount() - 1);
-            CGS_ASSERT_AT(lpEndCheckpoint != 0, "lpEndCheckpoint", CGS_ARTIST_FILE, 334);   // cpp:334
+            CGS_ASSERT_AT(lpEndCheckpoint, "lpEndCheckpoint", CGS_ARTIST_FILE, 334);   // cpp:334
 
             lpGuiCache->GetLandmarkInfoFromID(lpEndCheckpoint->GetLandmarkId(), &lDestinationIconInfo);
 
@@ -433,7 +433,7 @@ namespace BrnGui
         const s8 liLastRankForGameMode = static_cast<s8>(lpProgressionData->GetProgressionRankCount() - 1);
         const ProgressionRankData* lpProgressionRankDataLastRank =
             lpProgressionData->GetProgressionRankData(liLastRankForGameMode);
-        CGS_ASSERT_AT(lpProgressionRankDataLastRank != 0, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 516); // cpp:516
+        CGS_ASSERT_AT(lpProgressionRankDataLastRank, "lpProgressionRankDataLastRank", CGS_ARTIST_FILE, 516); // cpp:516
 
         const s32 liCurrentRank = miCurrentRoadRageRank;
 
@@ -444,10 +444,10 @@ namespace BrnGui
         }
 
         const ProgressionRankData* lpProgressionRankDataThisRank = lpProgressionData->GetProgressionRankData(liCurrentRank);
-        CGS_ASSERT_AT(lpProgressionRankDataThisRank != 0, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 526);  // cpp:526
+        CGS_ASSERT_AT(lpProgressionRankDataThisRank, "lpProgressionRankDataThisRank", CGS_ARTIST_FILE, 526);  // cpp:526
 
         const ProgressionRankData* lpProgressionRankDataNextRank = lpProgressionData->GetProgressionRankData(liCurrentRank + 1);
-        CGS_ASSERT_AT(lpProgressionRankDataNextRank != 0, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 529);  // cpp:529
+        CGS_ASSERT_AT(lpProgressionRankDataNextRank, "lpProgressionRankDataNextRank", CGS_ARTIST_FILE, 529);  // cpp:529
 
         const f32 lfTotalNumberOfWinsForThisRank = static_cast<f32>(
             GetRankThresholdForEvent(liCurrentRank, BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE, lpGuiWorldData));

@@ -720,7 +720,7 @@ namespace BrnGui
         // with the console's "lpSkillsManager" assert.
         void SetSkillsManager(const BurnoutSkillsManager* lpSkillsManager)
         {
-            CGS_ASSERT_AT(lpSkillsManager != 0, "lpSkillsManager", CGS_ARTIST_BRNGUICACHE_H_FILE, 2341);
+            CGS_ASSERT_AT(lpSkillsManager, "lpSkillsManager", CGS_ARTIST_BRNGUICACHE_H_FILE, 2341);
             mpSkillsManager = lpSkillsManager;
         }
 
@@ -1137,12 +1137,12 @@ namespace BrnGui
         // are the attestation. Bodied inline here, as the console has them.
         void SetHudMessageController(const BrnResource::HudMessageController* lpController)
         {
-            CGS_ASSERT_AT(lpController != 0, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2405);   // 0x825189A8
+            CGS_ASSERT_AT(lpController, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2405);   // 0x825189A8
             mpHudMessageController = lpController;
         }
         void SetHudMessageDirector(const HudMessageDirector* lpDirector)
         {
-            CGS_ASSERT_AT(lpDirector != 0, "lpDirector", CGS_ARTIST_BRNGUICACHE_H_FILE, 2433);       // BrnGuiCache.h:2433
+            CGS_ASSERT_AT(lpDirector, "lpDirector", CGS_ARTIST_BRNGUICACHE_H_FILE, 2433);       // BrnGuiCache.h:2433
             mpHudMessageDirector = lpDirector;
         }
         // The popup-controller pair. The console inlines the setter into
@@ -1151,7 +1151,7 @@ namespace BrnGui
         // for null before handing it to GuiOverlaysDirector::SetController.
         void SetPopupController(const BrnResource::PopupController* lpController)
         {
-            CGS_ASSERT_AT(lpController != 0, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2461);   // 0x82518A04
+            CGS_ASSERT_AT(lpController, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2461);   // 0x82518A04
             mpPopupController = lpController;
         }
         const BrnResource::PopupController* GetPopupController() const { return mpPopupController; }
@@ -2501,7 +2501,7 @@ namespace BrnGui
     // @ 0x824B30C0 -- E_UNLOCKTYPE_NONE is 0.
     inline s32 GuiCache::GetTrophyCarUnlockType() const
     {
-        CGS_ASSERT_AT(meTrophyCarUnlockType != 0,
+        CGS_ASSERT_AT(BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_NONE != meTrophyCarUnlockType,
             "BrnProgression::TrophyUnlockData::E_UNLOCKTYPE_NONE != meTrophyCarUnlockType",
                 CGS_ARTIST_BRNGUICACHE_H_FILE, 3354 /* ARTIST 0x824B30EC */);
 
@@ -2557,7 +2557,7 @@ namespace BrnGui
     inline const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
         GuiCache::GetOnlinePlayerInfo(BrnNetwork::NetworkPlayerID lPlayerID) const
     {
-        CGS_ASSERT_AT(lPlayerID != -1,
+        CGS_ASSERT_AT(lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_BRNGUICACHE_H_FILE, 3597 /* ARTIST 0x82482764 */);
 
 
@@ -2620,7 +2620,7 @@ namespace BrnGui
     // @ 0x82472D00
     inline const BrnResource::HudMessageController* GuiCache::GetHudMessageController() const
     {
-        CGS_ASSERT_AT(mpHudMessageController != 0,
+        CGS_ASSERT_AT(mpHudMessageController,
             "mpHudMessageController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2418 /* ARTIST 0x82472D28 */);
 
         return mpHudMessageController;
@@ -2643,7 +2643,7 @@ namespace BrnGui
                 CGS_ARTIST_BRNGUICACHE_H_FILE, 4078 /* ARTIST 0x82472E14 */);
 
         // BrnWorld::E_DISTRICT_INVALID == 18 (asm immediate).
-        CGS_ASSERT_AT(mEventDestinationDistrict != 18,
+        CGS_ASSERT_AT(mEventDestinationDistrict != BrnWorld::E_DISTRICT_INVALID,
                    "mEventDestinationDistrict != BrnWorld::E_DISTRICT_INVALID",
                                              CGS_ARTIST_BRNGUICACHE_H_FILE, 4080 /* ARTIST 0x82472E44 */);
         return mEventDestinationDistrict;
@@ -2677,7 +2677,7 @@ namespace BrnGui
     // @ 0x8240F110
     inline WorldDataController* GuiCache::GetWorldDataController() const
     {
-        CGS_ASSERT_AT(mpWorldDataController != 0,
+        CGS_ASSERT_AT(mpWorldDataController,
             "mpWorldDataController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2324 /* ARTIST 0x8240F138 */);
 
         // The X360 stores the controller as a non-const pointer the GUI mutates through;
@@ -2726,14 +2726,14 @@ namespace BrnGui
 
     inline const HudMessageDirector* GuiCache::GetHudMessageDirector() const
     {
-        CGS_ASSERT_AT(mpHudMessageDirector != 0,
+        CGS_ASSERT_AT(mpHudMessageDirector,
             "mpHudMessageDirector", CGS_ARTIST_BRNGUICACHE_H_FILE, 2446 /* ARTIST 0x82472D80 */);
         return mpHudMessageDirector;
     }
 
     inline const FreeburnChallengeManager* GuiCache::GetFreeburnChallengeManager() const
     {
-        CGS_ASSERT_AT(mpChallengeManager != 0,
+        CGS_ASSERT_AT(mpChallengeManager,
             "mpChallengeManager", CGS_ARTIST_BRNGUICACHE_H_FILE, 2390 /* ARTIST 0x8240F190 */);
         return mpChallengeManager;
     }
@@ -3007,7 +3007,7 @@ namespace BrnGui {
     // cache+0x406C). Sole writer of the member the accessor above asserts.
     inline void GuiCache::SetChallengeManager(FreeburnChallengeManager* lpChallengeManager)
     {
-        CGS_ASSERT_AT(lpChallengeManager != 0, "lpChallengeManager", CGS_ARTIST_BRNGUICACHE_H_FILE, 2374);   // BrnGuiCache.h:2374
+        CGS_ASSERT_AT(lpChallengeManager, "lpChallengeManager", CGS_ARTIST_BRNGUICACHE_H_FILE, 2374);   // BrnGuiCache.h:2374
         mpChallengeManager = lpChallengeManager;
     }
 
@@ -3022,12 +3022,12 @@ namespace BrnGui {
     // and the passthrough is a plain forward.
     inline const BrnResource::ChallengeList* GuiCache::GetFreeburnChallengeList() const
     {
-        CGS_ASSERT_AT(mpWorldDataController != 0,
+        CGS_ASSERT_AT(mpWorldDataController,
             "mpWorldDataController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2133 /* ARTIST 0x8240F04C */);
 
         const BrnResource::ChallengeList* lpChallengeList =
             mpWorldDataController->GetFreeburnChallengeList();
-        CGS_ASSERT_AT(lpChallengeList != 0,
+        CGS_ASSERT_AT(lpChallengeList,
             "lpChallengeList", CGS_ARTIST_BRNGUICACHE_H_FILE, 2136 /* ARTIST 0x8240F07C */);
         return lpChallengeList;
     }
@@ -3044,7 +3044,7 @@ namespace BrnGui {
         CGS_ASSERT_AT(liCheckpointIndex >= 0 && liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE,
                       "( liCheckpointIndex >= 0 ) && ( liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE )",
                       CGS_ARTIST_BRNGUICACHE_H_FILE, 4138);
-        CGS_ASSERT_AT(GetOnlineGameModeOptions() != 0, "GetOnlineGameModeOptions()", CGS_ARTIST_BRNGUICACHE_H_FILE, 4139);
+        CGS_ASSERT_AT(GetOnlineGameModeOptions(), "GetOnlineGameModeOptions()", CGS_ARTIST_BRNGUICACHE_H_FILE, 4139);
         CGS_ASSERT_AT(miOnlineRoundIndex >= 0 && static_cast<u32>(miOnlineRoundIndex) < KU_MAX_ONLINE_ROUNDS_IN_MODE,
                       "( GetOnlineRoundIndex() >= 0 ) && ( static_cast<uint32_t>( GetOnlineRoundIndex() ) < "
                       "BrnGameState::GameStateModuleIO::KU_MAX_ONLINE_ROUNDS_IN_MODE )",
@@ -3072,7 +3072,7 @@ namespace BrnGui {
         for (s32 liProfileIndex = 0; liProfileIndex < lpProfile->GetCarCount(); ++liProfileIndex)
         {
             const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(liProfileIndex);
-            CGS_ASSERT_AT(lpProfileCar != 0, "lpProfileCar",
+            CGS_ASSERT_AT(lpProfileCar, "lpProfileCar",
                           "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 5109);
 
             // CarData::mbUnlockSequenceAlreadyShown @+0x0A: 0 == unlock still to be shown.

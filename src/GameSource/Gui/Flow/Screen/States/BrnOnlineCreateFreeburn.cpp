@@ -145,7 +145,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 151);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 151);
                 // A null event still latches (0).
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("DISCONNECT");
@@ -188,7 +188,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineCreateFreeburn::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 221);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 221);
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -256,7 +256,7 @@ namespace BrnGui
     // ================================================================================
     bool OnlineCreateFreeburn::CheckPrivileges()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 376);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 376);
         return mpGuiCache->IsMultiplayerAllowed();
     }
 
@@ -292,7 +292,7 @@ namespace BrnGui
     {
         // Both asserts fire on a null event (the streamed one, then the plain one).
         CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineCreateFreeburn::HandleInGameEvent", CGS_ARTIST_FILE, 337);
-        CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 339);
+        CGS_ASSERT_AT(lpInGameEvent, "lpInGameEvent", CGS_ARTIST_FILE, 339);
 
         GuiOverlayWaitFinishRequest lWaitEnterGame;
         lWaitEnterGame.Construct("CNOnlEntGame");

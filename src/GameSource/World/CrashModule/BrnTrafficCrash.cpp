@@ -10,8 +10,8 @@ namespace BrnWorld
     // DecFIGS confirms four explicit arguments; Hex-Rays invented a double and extra integer.
     void TrafficCrash::Construct(s32 liOwner, u16 luVehicleIndex, f32 lfTimeTillClearup, bool lbNetwork)
     {
-        CGS_ASSERT_AT(liOwner >= 0, "liOwner >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 211);
-        CGS_ASSERT_AT(liOwner < 8, "liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 212);
+        CGS_ASSERT_AT(liOwner >= E_ACTIVE_RACE_CAR_INDEX_0, "liOwner >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 211);
+        CGS_ASSERT_AT(liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT, "liOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 212);
         miOwner = static_cast<s8>(liOwner);
         muVehicleIndex = luVehicleIndex;
         CGS_ASSERT_AT(luVehicleIndex < 600u, "muVehicleIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 216);
@@ -84,7 +84,7 @@ namespace BrnWorld
     void TrafficCrash::OnOwnerDisconnected()
     {
         // ARTIST 0x827CD05C..0x827CD070 expands this diagnostic at line 328.
-        CGS_ASSERT_AT((mxFlags & 4) != 0 || (mxFlags & 2) != 0,
+        CGS_ASSERT_AT(IsConfirmedNetwork() || IsUnconfirmedNetwork(),
                       "IsConfirmedNetwork() || IsUnconfirmedNetwork()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 328);
         mfTimeTillClearup = -1.0f;
         mxFlags |= 1;

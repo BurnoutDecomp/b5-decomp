@@ -109,7 +109,7 @@ namespace BrnNetwork
             *lpeType         = static_cast<ECollectableType>(meType); // lwz +0x30
 
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 109 /* ARTIST 0x8257ED1C */);
             return true;

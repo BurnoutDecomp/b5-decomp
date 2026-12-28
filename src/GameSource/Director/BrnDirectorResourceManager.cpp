@@ -334,9 +334,9 @@ const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventCompletionShots(
 // ----------------------------------------------------------------------------
 const Attrib::RefSpec DirectorResourceManager::GetVehicleInfoRef(CgsID lVehicleId) const
 {
-    CGS_ASSERT_AT(mpVehicleList != NULL, "mpVehicleList", CGS_ARTIST_FILE, 485);
+    CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 485);
     const BrnResource::VehicleListEntry* lpEntry = mpVehicleList->GetVehicleData(lVehicleId);
-    CGS_ASSERT_AT(lpEntry != NULL, "lpEntry", CGS_ARTIST_FILE, 489);
+    CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 489);
     return Attrib::RefSpec(Attrib::Gen::burnoutcarasset::KU_BURNOUTCARASSET_CLASS_KEY,
                            lpEntry->GetAttribCollectionKeyHash());
 }

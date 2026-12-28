@@ -32,8 +32,8 @@ namespace BrnGui
         s32 liIndex;
         char lacItemName[KI_ITEM_NAME_LENGTH];
 
-        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_BRNHELPBAR_FILE, 49);
-        CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_BRNHELPBAR_FILE, 50);
+        CGS_ASSERT_AT(lacName, "lacName", CGS_ARTIST_BRNHELPBAR_FILE, 49);
+        CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_BRNHELPBAR_FILE, 50);
         CGS_ASSERT_AT(liNumItems <= KI_MAX_HELPITEMS, "liNumItems <= KI_MAX_HELPITEMS", CGS_ARTIST_BRNHELPBAR_FILE, 51);
 
         miNumItems = liNumItems;
@@ -68,11 +68,11 @@ namespace BrnGui
     void HelpBar::SetupComponent()
     {
         Animator* lpAnimator = &maAnimators[0];
-        CGS_ASSERT_AT(lpAnimator != 0,
+        CGS_ASSERT_AT(lpAnimator,
             "lpAnimator", CGS_ARTIST_BRNHELPBAR_FILE, 104 /* ARTIST 0x824E259C */);
 
         CgsGui::ObjectController* lpObjectController = lpAnimator->GetObjectController();
-        CGS_ASSERT_AT(lpObjectController != 0,
+        CGS_ASSERT_AT(lpObjectController,
             "lpObjectController", CGS_ARTIST_BRNHELPBAR_FILE, 107 /* ARTIST 0x824E25C4 */);
 
         mBasePosition = lpObjectController->GetPos();
@@ -171,7 +171,7 @@ namespace BrnGui
         for (s32 liItem = 0; liItem < miNumUsedItems; ++liItem)
         {
             CgsGui::ObjectController* lpObjectController = maAnimators[liItem].GetObjectController();
-            CGS_ASSERT_AT(lpObjectController != 0, "lpObjectController", CGS_ARTIST_BRNHELPBAR_FILE, 320);
+            CGS_ASSERT_AT(lpObjectController, "lpObjectController", CGS_ARTIST_BRNHELPBAR_FILE, 320);
 
             lpObjectController->SetObjectVariableBoolean("_visible", true);
             if (liItem != 0)

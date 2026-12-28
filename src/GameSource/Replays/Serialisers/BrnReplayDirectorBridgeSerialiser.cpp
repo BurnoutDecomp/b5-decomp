@@ -38,7 +38,7 @@ void DirectorBridgeSerialiser::Read()
     BaseSerialiser::Lock();
 
     DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-    CGS_ASSERT_AT(lpStatic != 0, "lpStatic", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorBridgeSerialiser.cpp", 149);   // :149 (non-gating)
+    CGS_ASSERT_AT(lpStatic, "lpStatic", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorBridgeSerialiser.cpp", 149);   // :149 (non-gating)
 
     if (!IsStalled() && !IsPreparing() && !IsRestoring())
     {

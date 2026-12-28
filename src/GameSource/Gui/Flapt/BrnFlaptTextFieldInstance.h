@@ -118,7 +118,7 @@ namespace BrnFlapt
     //
     inline void TextFieldInstance::ChangeText(const CgsUnicode::CgsUtf8* lpNewText, bool lbAlreadyLocalised)
     {
-        CGS_ASSERT_AT(lpNewText != 0, "lpNewText", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_H, 120);
+        CGS_ASSERT_AT(lpNewText, "lpNewText", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_H, 120);
         mAptString.SetText(lpNewText, macStringData, lbAlreadyLocalised);
     }
 }

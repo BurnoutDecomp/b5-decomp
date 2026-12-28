@@ -44,7 +44,7 @@ namespace CgsLanguage
         mapStars[3] = "****";
         mapStars[4] = "********";
 
-        CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", KAC_ARTIST_FILE, 114);
+        CGS_ASSERT_AT(lpLanguageManager, "lpLanguageManager", KAC_ARTIST_FILE, 114);
         mpLanguageManager = lpLanguageManager;
 
         // Layout + text style.
@@ -136,7 +136,7 @@ namespace CgsLanguage
             return;
         }
 
-        CGS_ASSERT_AT(mpLanguageManager != 0, "mpLanguageManager", KAC_ARTIST_FILE, 223);
+        CGS_ASSERT_AT(mpLanguageManager, "mpLanguageManager", KAC_ARTIST_FILE, 223);
 
         const f32 lfX = mrPosX;
         f32 lfY = mrPosY;

@@ -413,7 +413,7 @@ namespace BrnGui
             break;
 
         case E_STAGE_FADE_IN:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 363);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 363);
             // Wait until every expected apt component has initialised, then fade the HD composite
             // in (unless already faded) and show/hide the ESRB panel.
             if (!mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
@@ -433,7 +433,7 @@ namespace BrnGui
             break;
 
         case E_STAGE_WAIT_START:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 393);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 393);
             // Hold for the wait-start dwell unless a sign-out is up, then post the
             // GuiEvent<90> command and advance.
             if (mbSignOutPending ||
@@ -447,7 +447,7 @@ namespace BrnGui
             break;
 
         case E_STAGE_PRESTART_OR_IDLE:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 416);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 416);
             // If start was already pressed -- or the cache forces it via *(cache+77578)/
             // *(cache+77579) (0x82477A1C / 0x82477A2C) -- transin the start message and jump
             // to the menu path; otherwise idle until the attract timeout, then play the attract loop.
@@ -462,7 +462,7 @@ namespace BrnGui
                 mpGuiCache->GetTime() > (mfStageStartTime + ATTRACT_DELAY_TIME))
             {
                 // -> begin the attract loop (LABEL_64): play the empty-name apt + reset the idx.
-                CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 430);
+                CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 430);
                 mpStateInterface->PlayAptMovie("", 1);
                 muCurrentAttractMovieIdx = 0;
                 meUpdateStage = E_STAGE_ATTRACT_PREPARE;
@@ -537,7 +537,7 @@ namespace BrnGui
             else if (mbWaitForStartPressed &&
                      mpGuiCache->GetTime() > (mfStageStartTime + ATTRACT_DELAY_TIME))
             {
-                CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 509);
+                CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 509);
                 mpStateInterface->PlayAptMovie("", 1);
                 muCurrentAttractMovieIdx = 0;
                 meUpdateStage = E_STAGE_ATTRACT_PREPARE;

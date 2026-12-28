@@ -716,7 +716,7 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
 // +0x00 is the mode the block was last reset for.
 void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
 {
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNHUDEFFECT_FILE, 542);                  // cpp:542
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", CGS_ARTIST_BRNHUDEFFECT_FILE, 542);                  // cpp:542
 
     // DWARF cpp:526 / :527: each lookup goes through the module's const GetBrnInputStructure (two expansions of
     // its h:440 assert, ARTIST 0x827026C8 / 0x827026F8) and no local holds the buffer.
@@ -845,7 +845,7 @@ void HUDEffect::ProcessUpdate()
 // @ 0x82686858 (DWARF BrnHUDEffect.cpp:351). The type-1 arm compares the whole 64-bit id (`cmpld` 0x82686904).
 bool HUDEffect::IsReTrigger(const BrnGui::GuiAudioEvent* lpAudioEvent) const
 {
-    CGS_ASSERT_AT(lpAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 371);
+    CGS_ASSERT_AT(lpAudioEvent, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 371);
     bool lbResult = false;   // :355
     if (lpAudioEvent->GetComponentType() != 1)
     {
@@ -868,7 +868,7 @@ bool HUDEffect::FindEventMapping(const Attrib::Gen::presentationcomponent& lComp
                                  const BrnGui::GuiAudioEvent* lpAudioEvent,
                                  s32& liSampleOut, u8& lu8MixerOutputOut, u8& lu8ChokeGroupOut)
 {
-    CGS_ASSERT_AT(lpAudioEvent != 0, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 422);
+    CGS_ASSERT_AT(lpAudioEvent, "lpAudioEvent", CGS_ARTIST_BRNHUDEFFECT_FILE, 422);
     CGS_ASSERT_STREAM_AT(lComponent.NumMappings() < KI_MAX_MAPPINGS,
                          "Component reported " << lComponent.NumMappings() << "mappings, which is too many.\n",
                          CGS_ARTIST_BRNHUDEFFECT_FILE, 424);
@@ -955,7 +955,7 @@ s32 HUDEffect::GetFreeVoice(u8 au8ChokeGroup)
 // table, type 2 a pause component, played only while the module is not paused.
 void HUDEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNHUDEFFECT_FILE, 256);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", CGS_ARTIST_BRNHUDEFFECT_FILE, 256);
     CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 5,
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GUIAUDIO_EVENT", CGS_ARTIST_BRNHUDEFFECT_FILE, 257);
 

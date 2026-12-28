@@ -59,7 +59,7 @@ namespace CgsGui
         CGS_ASSERT_STREAM_AT(lpTextRenderer != 0, "Invalid renderer sent to AptRenderHandler::Construct", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 863);
         mpTextRenderer = lpTextRenderer;
 
-        CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 866);
+        CGS_ASSERT_AT(lpFonts, "lpFonts", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 866);
         mpFontCollection = lpFonts;
 
         CGS_ASSERT_STREAM_AT(lpLanguageManager != 0, "Invalid language manager sent to AptRenderHandler::Construct", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 869);
@@ -104,7 +104,7 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     AptIm2dRenderBuffer* AptRenderHandler::GetIm2dRendererType() const
     {
-        CGS_ASSERT_AT(mpImRenderers != 0,
+        CGS_ASSERT_AT(mpImRenderers,
             "mpImRenderers",
                 CGS_ARTIST_FILE, 424 /* ARTIST 0x828467AC */);
 
@@ -117,7 +117,7 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     AptRenderHandler::Im3dRendererType* AptRenderHandler::GetIm3dRendererType() const
     {
-        CGS_ASSERT_AT(mpImRenderers != 0, "mpImRenderers", CGS_ARTIST_FILE, 443 /* ARTIST 0x8285946C */);
+        CGS_ASSERT_AT(mpImRenderers, "mpImRenderers", CGS_ARTIST_FILE, 443 /* ARTIST 0x8285946C */);
 
         return mpImRenderers->mpIm3dRenderBufferMenusAndHud;
     }

@@ -306,7 +306,7 @@ bool StreetManager::LoadStreetData( GameStateModuleIO::OutputBuffer* lpOutput,
             while ( lpEvent != NULL )
             {
                 lpAcquire = static_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
-                CGS_ASSERT_AT( lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 3359 );   // ARTIST 0x8234F7E8
+                CGS_ASSERT_AT( lpAcquire, "lpAcquire", CGS_ARTIST_FILE, 3359 );   // ARTIST 0x8234F7E8
 
                 // X360 `CreateFromHandle(a1 + 7368, v11 + 24)` -- payload +0x18 is the
                 // response's ResourceHandle (DWARF CgsResourceIOEvents.h:816 GetHandle()).
@@ -408,7 +408,7 @@ bool StreetManager::LoadAIData( GameStateModuleIO::OutputBuffer* lpOutput,
 
             const BrnResource::GameDataIO::GameDataEvent* lpAIDataResponse =
                 reinterpret_cast<const BrnResource::GameDataIO::GameDataEvent*>( lpEvent );
-            CGS_ASSERT_AT( lpAIDataResponse->miEventId == 1, "lpAIDataResponse->GetEventId() == 1", CGS_ARTIST_FILE, 3468 );
+            CGS_ASSERT_AT( lpAIDataResponse->GetEventId() == 1, "lpAIDataResponse->GetEventId() == 1", CGS_ARTIST_FILE, 3468 );
 
             // ARTIST 0x8234FA70 binds the received AI-lanes resource before
             // marking the load complete (same native-width handle as Progression).
@@ -1407,7 +1407,7 @@ namespace BrnGameState
 
                     lpPortal           = lpSection->GetPortal( static_cast<u8>( liPortalIndex ) );
                     luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
-                    CGS_ASSERT_AT( luLinkSectionIndex != 0x7FFF, "luLinkSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 1084 );
+                    CGS_ASSERT_AT( luLinkSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX, "luLinkSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 1084 );
 
                     if ( !HasSectionAlreadyBeenWalked( luLinkSectionIndex ) )
                     {
@@ -1823,9 +1823,9 @@ namespace BrnGameState
         if ( lpActiveRaceCarInterface->IsPlayerCarActive() )
         {
             lePlayerActiveRaceCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-            CGS_ASSERT_AT( lePlayerActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+            CGS_ASSERT_AT( lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
                         "lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 561 );
-            CGS_ASSERT_AT( lePlayerActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            CGS_ASSERT_AT( lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                         "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 562 );
 
             luAISectionIndex   = lpActiveRaceCarInterface->GetRaceCarAISection( lePlayerActiveRaceCarIndex );
@@ -2496,9 +2496,9 @@ bool StreetManager::Prepare2( GameStateModuleIO::OutputBuffer* lpOutput,
                               CgsModule::EventReceiverQueue<3072,16>* lpReceiverQueue,
                               const TriggerQueryManager* lpTriggerQueryManager )
 {
-    CGS_ASSERT_AT( lpOutput != NULL,
+    CGS_ASSERT_AT( lpOutput,
         "lpOutput", CGS_ARTIST_FILE, 314 /* ARTIST 0x82350A0C */);
-    CGS_ASSERT_AT( lpReceiverQueue != NULL,
+    CGS_ASSERT_AT( lpReceiverQueue,
         "lpReceiverQueue", CGS_ARTIST_FILE, 315 /* ARTIST 0x82350A30 */);
 
     if ( !LoadStreetData( lpOutput, lpReceiverQueue ) )
@@ -3210,7 +3210,7 @@ namespace BrnGameState
                             lAction.mRoadId = GameStateModuleIO::KI_SAVE_GAME_CHALLENGE_INDEX_ROAD_ID_MAPPING[lChallengeIndex];
 
                             CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 2067 );   // ARTIST 0x82348F44
-                            CGS_ASSERT_AT( lpOutput->GetGameActionQueue() != NULL, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2068 );
+                            CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 2068 );
 
                             lpOutput->GetGameActionQueue()->AddGameAction( lAction );
                         }

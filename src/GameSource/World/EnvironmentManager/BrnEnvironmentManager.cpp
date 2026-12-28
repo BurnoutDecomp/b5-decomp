@@ -1005,7 +1005,7 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lRes, f32 lfCarSpeed,
                 else
                 {
                     CGS_ASSERT_AT( miOverrideNextSeason > 0, "miOverrideNextSeason > 0", CGS_ARTIST_FILE, 1420 );
-                    CGS_ASSERT_AT( miOverrideNextSeason <= static_cast<s32>( mDictionaryPtr.GetMemoryResource()->muSeasonCnt ),
+                    CGS_ASSERT_AT( miOverrideNextSeason <= (int32_t)((const Dictionary*)mDictionaryPtr.GetMemoryResource())->muSeasonCnt,
                                    "miOverrideNextSeason <= (int32_t)((const Dictionary*)mDictionaryPtr.GetMemoryResource())->muSeasonCnt",
                                    CGS_ARTIST_FILE, 1421 );
                     miOverrideCurrentSeason = miOverrideNextSeason;

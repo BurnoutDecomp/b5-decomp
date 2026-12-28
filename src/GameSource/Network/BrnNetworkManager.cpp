@@ -1612,7 +1612,7 @@ namespace BrnNetwork
 
         lpLocalPlayerMenuData = NULL;
 
-        CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 2648);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 2648);
 
         // ARTIST 0x82596078..0x8259608C is GetNextLocalPlayerID's two arms over an invalid seed.
         lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
@@ -1624,7 +1624,7 @@ namespace BrnNetwork
             lpOutput->GetInGamePlayerStatusInterface()->SetLocalPlayerIsHost(GetServerInterface()->GetGameComponent()->IsLocalPlayerHost());
 
             lpLocalPlayerMenuData = static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lLocalPlayerID));
-            CGS_ASSERT_AT(lpLocalPlayerMenuData != NULL, "lpLocalPlayerMenuData", CGS_ARTIST_FILE, 2660);
+            CGS_ASSERT_AT(lpLocalPlayerMenuData, "lpLocalPlayerMenuData", CGS_ARTIST_FILE, 2660);
         }
 
         liPlayerStatusDataIndex = 0;
@@ -1820,7 +1820,7 @@ namespace BrnNetwork
             lGameParams.Prepare();
 
             CgsNetwork::ServerInterfaceGames* lpGamesComponent = GetServerInterface()->GetGameComponent();
-            CGS_ASSERT_AT(lpGamesComponent != NULL, "lpGamesComponent", CGS_ARTIST_FILE, 1617);
+            CGS_ASSERT_AT(lpGamesComponent, "lpGamesComponent", CGS_ARTIST_FILE, 1617);
             lpGamesComponent->GetGameParameters(&lGameParams);
 
             if (!lpGamesComponent->IsGameStarted() &&
@@ -1924,7 +1924,7 @@ namespace BrnNetwork
                 }
                 else
                 {
-                    CGS_ASSERT_AT(GetServerInterface() != NULL, "GetServerInterface()", CGS_ARTIST_FILE, 1753);
+                    CGS_ASSERT_AT(GetServerInterface(), "GetServerInterface()", CGS_ARTIST_FILE, 1753);
                     lDisconnectedEvent.meLastError =
                         GetServerInterface()->GetLastError(CgsNetwork::E_COMPONENTS_CONNECTION);
 
@@ -2075,7 +2075,7 @@ namespace BrnNetwork
             lpNetworkManager->GetTeamSelectionManager()->AddPlayer(lPlayerID);
 
             lpMenuData = static_cast<PlayerMenuData*>(lpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
-            CGS_ASSERT_AT(lpMenuData != NULL, "lpMenuData", CGS_ARTIST_FILE, 2059);
+            CGS_ASSERT_AT(lpMenuData, "lpMenuData", CGS_ARTIST_FILE, 2059);
 
             lPlayerParams.Prepare();
             lpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID,
@@ -2165,10 +2165,10 @@ namespace BrnNetwork
                 CgsNetwork::PlayerName lRemovedPlayerName;
                 const PlayerMenuData* lpPlayerMenuData;
 
-                CGS_ASSERT_AT(lpNetworkManager->GetPlayerManager() != NULL, "lpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2154);
+                CGS_ASSERT_AT(lpNetworkManager->GetPlayerManager(), "lpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2154);
                 lpPlayerMenuData = static_cast<const PlayerMenuData*>(
                     lpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
-                CGS_ASSERT_AT(lpPlayerMenuData != NULL, "lpPlayerMenuData", CGS_ARTIST_FILE, 2156);
+                CGS_ASSERT_AT(lpPlayerMenuData, "lpPlayerMenuData", CGS_ARTIST_FILE, 2156);
 
                 lRemovedPlayerName.Construct(lpPlayerMenuData->macName);
 
@@ -2195,7 +2195,7 @@ namespace BrnNetwork
             NetworkPlayerID lPlayerID;
 
             lPlayerID = static_cast<NetworkPlayerID>(reinterpret_cast<intptr_t>(lpEventData));
-            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2180);
+            CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 2180);
             CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2181);
 
             if (lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() &&
@@ -2215,7 +2215,7 @@ namespace BrnNetwork
             NetworkPlayerID lPlayerID;
 
             lPlayerID = static_cast<NetworkPlayerID>(reinterpret_cast<intptr_t>(lpEventData));
-            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2199);
+            CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 2199);
             CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2200);
 
             if (lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() &&
@@ -2246,7 +2246,7 @@ namespace BrnNetwork
             NetworkPlayerID lPlayerID;
 
             lPlayerID = static_cast<NetworkPlayerID>(reinterpret_cast<intptr_t>(lpEventData));
-            CGS_ASSERT_AT(lpNetworkManager != NULL, "lpNetworkManager", CGS_ARTIST_FILE, 2226);
+            CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 2226);
             CGS_ASSERT_AT(CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID, "CgsNetwork::K_INVALID_PLAYER_ID != lPlayerID", CGS_ARTIST_FILE, 2227);
 
             if (lpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame() &&
@@ -2284,7 +2284,7 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------------
     void BrnNetworkManager::OutputPlayerResultsInfo(BrnNetworkModuleIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 2844);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 2844);
 
         NetworkPlayerID lPlayerID            = CgsNetwork::K_INVALID_PLAYER_ID;
         s32             liPlayerResultsIndex = 0;

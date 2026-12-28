@@ -90,7 +90,7 @@ namespace BrnGui
                                                CgsGui::StateInterface* lpStateInterface,
                                                const void* /*lpcParentName*/)
     {
-        CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 72);
+        CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE, 72);
         // The header-inline base Construct with its own BrnGuiFlaptComponent.h:113 assert
         // (ARTIST 0x8241CBB4).
         BrnFlaptComponent::Construct(lpStateInterface);
@@ -114,7 +114,7 @@ namespace BrnGui
     void FlaptRoadSignIconComponent::Prepare(const char* lacName,
                                              const BrnFlapt::FileRef& lFile)
     {
-        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_FILE, 99);
+        CGS_ASSERT_AT(lacName, "lacName", CGS_ARTIST_FILE, 99);
         BrnFlaptComponent::Prepare(lacName, lFile, NULL);
 
         mPostMovieClip = mAptRef.FindChildMovieClip("SignPole");
@@ -133,7 +133,7 @@ namespace BrnGui
     // make the sign clip visible the first time it is displayed.
     void FlaptRoadSignIconComponent::DisplayRoad(const char* lpcRoadName, bool lbVisible)
     {
-        CGS_ASSERT_AT(lpcRoadName != 0, "NULL != lpcRoadName", CGS_ARTIST_FILE, 198 /* ARTIST 0x82427E94 */);
+        CGS_ASSERT_AT(NULL != lpcRoadName, "NULL != lpcRoadName", CGS_ARTIST_FILE, 198 /* ARTIST 0x82427E94 */);
         CGS_ASSERT_AT(lpcRoadName[0] != '\0', "'\\0' != lpcRoadName[0]", CGS_ARTIST_FILE, 199 /* ARTIST 0x82427EBC */);
 
         if (mAptRef.mpMovieClipInst != 0)
@@ -226,7 +226,7 @@ namespace BrnGui
     // the shared road-icon name table); assert if no road matches.
     ERoadIcon FlaptRoadSignIconComponent::FindRoadFromName(const char* lpIconName)
     {
-        CGS_ASSERT_AT(lpIconName != 0, "lpIconName", CGS_ARTIST_FILE, 314);
+        CGS_ASSERT_AT(lpIconName, "lpIconName", CGS_ARTIST_FILE, 314);
 
         s32 liIcon;   // DWARF cpp:317
         for (liIcon = 0; liIcon < E_ROADICON_COUNT; ++liIcon)

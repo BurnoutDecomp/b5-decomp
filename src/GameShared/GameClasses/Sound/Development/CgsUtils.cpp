@@ -11,8 +11,8 @@ namespace Development
 // DWARF CgsUtils.cpp:219. ARTIST has no copy (nothing calls it, the linker drops it); the statements are the PS3 build's (lines :222..:251).
 void Utils::DrawFreqContent(const f32* lpfBins, s32 liNumBins, f32 lfSampleRate, const PointLabel* lpLabels, s32 liNumLabels)
 {
-    CGS_ASSERT(lpfBins != 0, "lpfBins");                    // :222
-    CGS_ASSERT(lpLabels != 0, "lpLabels");                   // :223
+    CGS_ASSERT(lpfBins, "lpfBins");                    // :222
+    CGS_ASSERT(lpLabels, "lpLabels");                   // :223
     CGS_ASSERT(liNumBins == liNumLabels, "liNumBins == liNumLabels");   // :224
 
     rw::math::vpu::Vector2 lPos;    // :226

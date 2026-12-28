@@ -3093,7 +3093,7 @@ void RaceCarEntityModule::ResetActiveRaceCar(
         const CgsID lModelID = lpActiveRaceCar->GetGlobalRaceCar()->GetModelId();
         const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex( lModelID );
         const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData( lModelID );
-        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1934);
+        CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 1934);
 
         // Only the strength stat is used (lbz 0x9B of the list entry, 0x822F4CB8).
         BrnResource::CarStatsCollection lCarStatsCollection;
@@ -3140,7 +3140,7 @@ EGlobalRaceCarIndex RaceCarEntityModule::SpawnRaceCar(
         const BrnProgression::Rival* lpRival,
         s32 liOpponentIndex )
 {
-    CGS_ASSERT_AT(lpRaceCarAIInterface != 0, "lpRaceCarAIInterface", CGS_ARTIST_FILE, 1969);
+    CGS_ASSERT_AT(lpRaceCarAIInterface, "lpRaceCarAIInterface", CGS_ARTIST_FILE, 1969);
     CGS_ASSERT_AT(rw::math::vpu::IsValid( lTransform ), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE, 1970);
     CGS_ASSERT_AT(leType < E_RACE_CAR_TYPE_COUNT, "leType < E_RACE_CAR_TYPE_COUNT", CGS_ARTIST_FILE, 1971);
     CGS_ASSERT_STREAM_AT(mpVehicleList->IsVehicleInList( lModelId ),
@@ -3347,7 +3347,7 @@ void RaceCarEntityModule::OnRaceCarResourcesLoaded(
     // ARTIST 0x822FEC54..0x822FEC80 has ONE IsAttached assert (BrnActiveRaceCar.h:1089, 0x441): the one inside
     // GetGlobalRaceCar below; the explicit :0x376 copy this body used to carry is not in the binary.
     RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar", CGS_ARTIST_FILE, 2204);                                 // X360 :2204
+    CGS_ASSERT_AT(lpRaceCar, "lpRaceCar", CGS_ARTIST_FILE, 2204);                                 // X360 :2204
 
     const s32 liModelIndex = mpVehicleList->GetVehicleIndex( lpRaceCar->GetModelId() );
     CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 2213);                      // X360 :2213
@@ -4569,12 +4569,12 @@ void RaceCarEntityModule::GenerateDispatchLists(
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 3141);
     lpInput->LockForRead();
     BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobbyShadowRenderer = lpInput->GetBlobbyShadowBuffer();
-    CGS_ASSERT_AT(lpBlobbyShadowRenderer != 0, "lpBlobbyShadowRenderer", CGS_ARTIST_FILE, 3148);
+    CGS_ASSERT_AT(lpBlobbyShadowRenderer, "lpBlobbyShadowRenderer", CGS_ARTIST_FILE, 3148);
     BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface = lpInput->GetCoronaSubmissionInterface();
-    CGS_ASSERT_AT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface", CGS_ARTIST_FILE, 3152);
+    CGS_ASSERT_AT(lpCoronaSubmissionInterface, "lpCoronaSubmissionInterface", CGS_ARTIST_FILE, 3152);
     CgsGraphics::DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
     ShadowMap* lpShadowMap = lpInput->GetShadowMap();
-    CGS_ASSERT_AT(lpShadowMap != 0, "lpShadowMap", CGS_ARTIST_FILE, 3156);
+    CGS_ASSERT_AT(lpShadowMap, "lpShadowMap", CGS_ARTIST_FILE, 3156);
 
     bool lbCulling = gUseVisibleRaceCars;    // :3100
     if (lbCulling)
@@ -5229,7 +5229,7 @@ void RaceCarEntityModule::UpdateBoost(
             if( GetDamagedCarCount() < 5 )
             {
                 ActiveRaceCar* lpVictim = GetActiveRaceCar( lEvent.meVictimIndex );                    // :4410
-                CGS_ASSERT_AT(lpVictim != 0, "lpVictim", CGS_ARTIST_FILE, 4486);
+                CGS_ASSERT_AT(lpVictim, "lpVictim", CGS_ARTIST_FILE, 4486);
                 if( lpVictim->GetGlobalRaceCar()->IsAIDriven() )
                 {
                     lpVictim->RenderDamaged();
@@ -5254,7 +5254,7 @@ void RaceCarEntityModule::UpdateBoost(
     {
         CGS_ASSERT_AT( lpScoringInterface->miNumPlayersInGame > 0,
                        "lpScoringInterface->miNumPlayersInGame > 0", CGS_ARTIST_FILE, 4511 );
-        CGS_ASSERT_AT( lPlayerCarScoreData.GetRacePosition() <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT( (int32_t)lPlayerCarScoreData.muRacePosition <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS,
                        "(int32_t)lPlayerCarScoreData.muRacePosition <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 4512 );
 
         f32 lfPositionRatio =                                                                          // :4433
@@ -6034,7 +6034,7 @@ void RaceCarEntityModule::SendGameEvents(RaceCarEntityModuleIO::OutputBuffer_Pos
 void RaceCarEntityModule::SendStreamerEvents(
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 5156);   // X360 :5156
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 5156);   // X360 :5156
 
     mRaceCarStreamer.AppendGameDataRequests( lpOutput->GetResourceRequestInterface() );
 }
@@ -6528,7 +6528,7 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
 
     if( mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID )
     {
-        CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= 0,
                     "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5533 );
 
         lpPlayerActiveRaceCar = GetPlayerActiveRaceCar();
@@ -6573,7 +6573,7 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
         const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState )
 {
     CGS_ASSERT_AT( liActiveRaceCarIndex >= 0, "liActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5775 );
-    CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT( liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS,
                 "liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 5776 );
     CGS_ASSERT_AT( lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 5777 );
 
@@ -7135,10 +7135,10 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
     ActiveRaceCar* lpPlayerCar;                                                                // :5932
     bool           lbIsControllerActive;                                                       // :5933
 
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 6037);
+    CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 6037);
     lbIsControllerActive = lpInput->GetControllerActive();
 
-    CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= 0,
                 "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 6041);
     lpPlayerCar = GetPlayerActiveRaceCar();
 
@@ -7287,8 +7287,8 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
         switch( meGameModeType )
         {
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
-            CGS_ASSERT_AT( lpInput != 0, "lpInput" , CGS_ARTIST_FILE, 6191);
-            CGS_ASSERT_AT( lpInput->GetScoringInterface() != 0, "lpInput->GetScoringInterface()" , CGS_ARTIST_FILE, 6192);
+            CGS_ASSERT_AT( lpInput, "lpInput" , CGS_ARTIST_FILE, 6191);
+            CGS_ASSERT_AT( lpInput->GetScoringInterface(), "lpInput->GetScoringInterface()" , CGS_ARTIST_FILE, 6192);
 
             // Online-race catch-up: the leader keeps 90% throttle, last place 100%, linearly between.
             if( lpInput->GetScoringInterface()->miNumPlayersInGame > 1 )
@@ -8902,7 +8902,7 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
 
             RemoveAllRaceCars(lpOutput, lbRemovePlayerCar);
 
-            CGS_ASSERT_AT((liLocalPlayerGridPosition > -1) && (liLocalPlayerGridPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+            CGS_ASSERT_AT((liLocalPlayerGridPosition > -1) && (liLocalPlayerGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS),
                           "( liLocalPlayerGridPosition > -1 ) && ( liLocalPlayerGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS )", CGS_ARTIST_FILE, 8266);
 
             AddRaceCarToStartingGridOrFreeburnLobby(lpPFMAction, lpRaceCarAIInterface, lpGameModeParams, lbIsOnlineFreeburnLobby,
@@ -8913,7 +8913,7 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
             {
                 if (liGridPosition != liLocalPlayerGridPosition)
                 {
-                    CGS_ASSERT_AT((liGridPosition > -1) && (liGridPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                    CGS_ASSERT_AT((liGridPosition > -1) && (liGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS),
                                   "( liGridPosition > -1 ) && ( liGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS )", CGS_ARTIST_FILE, 8283);
                     AddRaceCarToStartingGridOrFreeburnLobby(lpPFMAction, lpRaceCarAIInterface, lpGameModeParams, lbIsOnlineFreeburnLobby,
                                                             lbRemovePlayerCar, liGridPosition, lLocalPlayerStartingPosition,
@@ -9161,7 +9161,7 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
     mBoostManager.SetInfiniteBoost(false);
 
     lpPlayerActiveRaceCar = GetPlayerActiveRaceCar();
-    CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 8511);
+    CGS_ASSERT_AT(lpPlayerActiveRaceCar, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 8511);
     lpPlayerActiveRaceCar->GetGlobalRaceCar()->SetInCurrentGameMode(false, true);
     lpPlayerActiveRaceCar->SetInCurrentGameMode(false);
 
@@ -9887,7 +9887,7 @@ void RaceCarEntityModule::AddRivalCar(const BrnGameState::GameStateModuleIO::Add
     }
 
     const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(liCarIndex);               // :9080
-    CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 9253);
+    CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 9253);
 
     // 0x82301B04..0x82301B18: look from the spawn position towards position + heading.
     Matrix44Affine lTransform = BrnDirector::Camera::Utils::CreateLookAt(                                         // :9085

@@ -44,7 +44,7 @@ void NetworkManagerPrepareParams::VersionDisplayPrepareParams::Construct(
         u32 luField_04,
         EServerType leServerType)
 {
-    CGS_ASSERT_AT(lpcServerVersion != 0,
+    CGS_ASSERT_AT(lpcServerVersion,
         "lpcServerVersion", CGS_ARTIST_CGSNETWORKMANAGER_H_FILE, 452 /* ARTIST 0x8258159C */);
     CGS_ASSERT_AT((leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT),
         "(leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT)",
@@ -63,7 +63,7 @@ void NetworkManagerPrepareParams::PlayerManagerPrepareParams::Construct(
         void* lpConnectionFinalisedUserData,
         CgsMemory::HeapMalloc* lpNetworkHeapAllocator)
 {
-    CGS_ASSERT_AT(lpServerInterface != 0,
+    CGS_ASSERT_AT(lpServerInterface,
         "lpServerInterface",
             "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkManager.h", 486 /* ARTIST 0x82581624 */);
 

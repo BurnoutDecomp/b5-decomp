@@ -60,7 +60,7 @@ bool JunkyardInAirEffect::Attach()
 // CarSelectType (ARTIST 0x826B6FBC `lwz r11,0x10(r29)`), not a bool. The assert on the header does not return.
 void JunkyardInAirEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 1037);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 1037);
 
     switch (lpMessageHeader->GetEventId())
     {
@@ -116,7 +116,7 @@ void JunkyardInAirEffect::UpdatePhysicsData(f32 lfTimeStep)
         {
             const BrnPhysics::Vehicle::RaceCarState* lpVehiclePhysicsData =
                 lpInput->GetVehicleInterface().GetPlayerRaceCarState();
-            CGS_ASSERT_AT(lpVehiclePhysicsData != 0, "lpVehiclePhysicsData", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 949);
+            CGS_ASSERT_AT(lpVehiclePhysicsData, "lpVehiclePhysicsData", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 949);
             const BrnPhysics::Vehicle::WheelLite* lWheels = lpVehiclePhysicsData->maWheels;
             u32 luTotalWheelsOnGround = 0;
             for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)

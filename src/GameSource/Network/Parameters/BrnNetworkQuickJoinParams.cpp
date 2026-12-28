@@ -47,7 +47,7 @@ namespace BrnNetwork
 
         maiQuickJoinParams[leParameter] = liValue;
         ++miNumParameters;
-        CGS_ASSERT_AT(miNumParameters <= CgsNetwork::KI_MAX_QUICK_JOIN_PARAMS,
+        CGS_ASSERT_AT(miNumParameters <= 16,
             "miNumParameters <= 16", CGS_ARTIST_FILE, 80 /* ARTIST 0x8258424C */);
     }
 

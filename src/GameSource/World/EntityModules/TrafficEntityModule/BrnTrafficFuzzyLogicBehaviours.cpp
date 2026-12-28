@@ -96,7 +96,7 @@ namespace Fuzzy
         mSwerveDistanceEnvelopes.Construct();
         mSwerveAngleEnvelopes.Construct();
 
-        CGS_ASSERT_AT(lpTweakValues != 0, "lpTweakValues", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 252);
+        CGS_ASSERT_AT(lpTweakValues, "lpTweakValues", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 252);
         mpTweakValues = lpTweakValues;
 
         ResetToDefaults();
@@ -122,7 +122,7 @@ namespace Fuzzy
             const Vector4 lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane,
             const Vector4 lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W) const
     {
-        CGS_ASSERT_AT(lpafOutputs != 0, "lpafOutputs", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 362);
+        CGS_ASSERT_AT(lpafOutputs, "lpafOutputs", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 362);
 
         Vector4 lafRCDistanceScores;
         Vector4 lafRCHeightScores;
@@ -178,8 +178,8 @@ namespace Fuzzy
     // Case-insensitive index of lpcString in the list, or -1.
     s32 _FindStringInList(const char* lpcString, const char** lpacStringList, s32 liNumStrings)
     {
-        CGS_ASSERT_AT(lpcString != 0, "lpcString", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 440);
-        CGS_ASSERT_AT(lpacStringList != 0, "lpacStringList", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 441);
+        CGS_ASSERT_AT(lpcString, "lpcString", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 440);
+        CGS_ASSERT_AT(lpacStringList, "lpacStringList", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 441);
 
         for (s32 liIndex = 0; liIndex < liNumStrings; ++liIndex)
         {
@@ -430,7 +430,7 @@ namespace Fuzzy
     // ---------------------------------------------------------------------------------
     void FuzzyBehaviourLogic::SetConstantValue(s32 liValueIndex, f32 lfValue)
     {
-        CGS_ASSERT_AT(mpTweakValues != 0, "mpTweakValues", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 706);
+        CGS_ASSERT_AT(mpTweakValues, "mpTweakValues", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 706);
         // Jump table 0x827511A4 (PS3 :712, :718, ... :832, one store per case).
         switch (liValueIndex)
         {

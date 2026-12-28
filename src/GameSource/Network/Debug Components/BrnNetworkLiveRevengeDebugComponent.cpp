@@ -195,9 +195,9 @@ namespace BrnNetwork
 
         UnregisterAll(lpDebugComponent);
 
-        CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 252);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 253);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile != 0,
+        CGS_ASSERT_AT(lpDebugComponent, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 252);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 253);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile,
                    "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 254);
 
         liNumberOfRivals =
@@ -214,9 +214,9 @@ namespace BrnNetwork
     {
         LiveRevengeDebugComponent* lpDebugComponent = static_cast<LiveRevengeDebugComponent*>(lpUserData);
 
-        CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 278);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 279);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile != 0,
+        CGS_ASSERT_AT(lpDebugComponent, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 278);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 279);
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile,
                    "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 280);
 
         // The profile is re-read at each use (ARTIST 0x825913F0 reloads mpLiveRevengeManager and its
@@ -240,9 +240,9 @@ namespace BrnNetwork
     {
         LiveRevengeDebugComponent* lpDebugComponent = static_cast<LiveRevengeDebugComponent*>(lpUserData);
 
-        CGS_ASSERT_AT(lpDebugComponent != 0,
+        CGS_ASSERT_AT(lpDebugComponent,
             "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 302 /* ARTIST 0x82585188 */);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0,
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager,
             "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 303 /* ARTIST 0x825851B0 */);
 
 

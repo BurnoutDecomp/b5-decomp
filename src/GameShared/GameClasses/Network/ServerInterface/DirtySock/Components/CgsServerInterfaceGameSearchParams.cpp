@@ -54,7 +54,7 @@ void ServerInterfaceGameSearchParamsBase::SerialiseToString(char* lpcRecord, s32
 
     if (GetData() && GetDataSize())
     {
-        CGS_ASSERT_AT(std::strlen(GetPattern()) < static_cast<u32>(GetPatternLength()),
+        CGS_ASSERT_AT(strlen(GetPattern()) < (size_t)GetPatternLength(),
             "strlen( GetPattern() ) < (size_t)GetPatternLength()", lpcSource, 97);
 
         TagFieldSetStructure(lpcRecord, liRecLen, "CUSTOM",

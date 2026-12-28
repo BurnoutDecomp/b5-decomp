@@ -133,7 +133,7 @@ namespace BrnGui
         // ARTIST multiplies on the FPU, lfs/fmuls), not through the VecFloat operator set.
         uint32_t GetUint32ColourFromVector4(const rw::math::vpu::Vector4* lpv4Colour)
         {
-            CGS_ASSERT_AT(lpv4Colour != 0, "lpv4Colour", CGS_ARTIST_FILE_BRNCOLOURSELECTION_H, 131);   // h:131 (ARTIST 0x824E854C)
+            CGS_ASSERT_AT(lpv4Colour, "lpv4Colour", CGS_ARTIST_FILE_BRNCOLOURSELECTION_H, 131);   // h:131 (ARTIST 0x824E854C)
 
             const uint32_t luRed   = static_cast<uint32_t>(lpv4Colour->GetX().GetFloat() * 255.0f);
             const uint32_t luGreen = static_cast<uint32_t>(lpv4Colour->GetY().GetFloat() * 255.0f);

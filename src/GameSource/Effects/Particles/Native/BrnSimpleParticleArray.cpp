@@ -126,7 +126,7 @@ namespace Native
         const u32 luConsoleSize = luNumParticles * static_cast<u32>(sizeof(CB4Particle));
         mpaParticles = static_cast<CB4Particle*>(
             lpHeapMalloc->Malloc(static_cast<s32>(luConsoleSize), KI_PARTICLE_ALIGNMENT));
-        CGS_ASSERT_AT(mpaParticles != 0,
+        CGS_ASSERT_AT(mpaParticles,
             "mpaParticles",
                 K_SIMPLE_PARTICLE_ASSERT_FILE, 293 /* ARTIST 0x8227ADA4 */);   // BrnSimpleParticleRenderer.cpp:293
 

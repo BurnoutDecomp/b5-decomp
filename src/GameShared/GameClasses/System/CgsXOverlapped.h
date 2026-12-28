@@ -52,6 +52,11 @@ public:
         return luResult == 997u || luResult == 996u;
     }
 
+    // Header inlines too: the buddy manager's asserts name them (ARTIST 0x820EECBC, loaded at 0x8288CB90 behind the
+    // XGetOverlappedResult call at 0x8288CB80; the text of CancelPictureDownload 0x8287FA60 behind XCancelOverlapped).
+    bool DidOperationCompleteSuccessfully() { return XGetOverlappedResult(&mOverlapped, 0, 0) == ERROR_SUCCESS; }
+    bool CancelXOverlapped() { return XCancelOverlapped(&mOverlapped) == ERROR_SUCCESS; }
+
 private:
     XOVERLAPPED mOverlapped;  // 0x00, 28 bytes -- the only member the TU touches
 };

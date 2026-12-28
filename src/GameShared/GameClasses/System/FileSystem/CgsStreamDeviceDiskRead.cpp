@@ -155,7 +155,7 @@ namespace CgsFileSystem
 
 
 
-            CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 183);
+            CGS_ASSERT_AT(mpFileSystem, "mpFileSystem", CGS_ARTIST_FILE, 183);
 
         GetDeviceManager()->Open(macFileName, 1, &StreamDeviceDiskRead::OpenCallback, this, miHighPriority);
 
@@ -976,7 +976,7 @@ namespace CgsFileSystem
 
             if (muCacheId != 0xFFFFFFFFu)
             {
-                CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 1030);
+                CGS_ASSERT_AT(mpFileSystem, "mpFileSystem", CGS_ARTIST_FILE, 1030);
                 mpFileSystem->GetDiskCache()->AddToFileCache(muCacheId, static_cast<s32>(lpStreamBlock->muFilePos),
                                                              mpBuffer + lpStreamBlock->miStreamPos,
                                                              static_cast<s32>(muLastOperationSize), mbIsEndOfFile);   // DecFIGS :1036
@@ -1073,7 +1073,7 @@ namespace CgsFileSystem
         {
             meStatus = E_STATUS_CLOSED;
             if (muCacheId != 0xFFFFFFFFu)
-                CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 1107);
+                CGS_ASSERT_AT(mpFileSystem, "mpFileSystem", CGS_ARTIST_FILE, 1107);
         }
 
         break;

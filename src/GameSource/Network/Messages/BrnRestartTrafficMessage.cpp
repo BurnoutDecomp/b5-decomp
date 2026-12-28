@@ -62,7 +62,7 @@ namespace BrnNetwork
                                                const u16* lpau16ActiveTrafficHulls,
                                                const NetworkPlayerID* lpaPlayerIDsForActiveHulls)
     {
-        CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
             "!CgsNetwork::ReliableMessage::IsMessageValid()",
             CGS_ARTIST_FILE, 85 /* ARTIST 0x8257BC1C */);
 

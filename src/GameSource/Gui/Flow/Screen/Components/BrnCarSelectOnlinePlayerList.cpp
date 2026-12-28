@@ -125,7 +125,7 @@ namespace BrnGui
         // "id not present" arm and the "no entry" arm into the same assert; the committed
         // GetVehicleData(CgsID) overload is exactly that composite and returns null for both.
         const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarId);
-        CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 101);                      // cpp:101
+        CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 101);                      // cpp:101
 
         if (lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
         {

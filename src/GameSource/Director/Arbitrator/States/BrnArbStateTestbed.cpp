@@ -245,7 +245,7 @@ namespace BrnDirector
 
         case E_STATE_GENERIC_UPDATE:
         {
-            CGS_ASSERT_AT(mpCamera != 0, "mpCamera", CGS_ARTIST_FILE, 244);
+            CGS_ASSERT_AT(mpCamera, "mpCamera", CGS_ARTIST_FILE, 244);
 
             GetNonConstCamera() = *mpCamera;
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);

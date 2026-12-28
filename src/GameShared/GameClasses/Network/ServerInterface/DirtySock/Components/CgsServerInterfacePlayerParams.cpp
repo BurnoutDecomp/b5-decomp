@@ -38,7 +38,7 @@ void ServerInterfacePlayerParamsBase::SerialiseFromPlayer(const LobbyApiPlayerT*
 
     // Bounds-check the serialisation pattern, then parse the custom structure blob
     // (held at LobbyApiPlayerT + 0x68) into the structure-interface data buffer.
-    CGS_ASSERT_AT(std::strlen(GetPattern()) < static_cast<u32>(GetPatternLength()),
+    CGS_ASSERT_AT(strlen(GetPattern()) < (size_t) GetPatternLength(),
         "strlen( GetPattern() ) < (size_t) GetPatternLength()",
         CGS_ARTIST_FILE, 88 /* ARTIST 0x8287A0A8 */);
 
@@ -49,7 +49,7 @@ void ServerInterfacePlayerParamsBase::SerialiseFromPlayer(const LobbyApiPlayerT*
 
 void ServerInterfacePlayerParamsBase::SerialiseToString(char* lpcRecord, s32 liRecLen) const
 {
-    CGS_ASSERT_AT(std::strlen(GetPattern()) < static_cast<u32>(GetPatternLength()),
+    CGS_ASSERT_AT(strlen(GetPattern()) < (size_t) GetPatternLength(),
         "strlen( GetPattern() ) < (size_t) GetPatternLength()",
         CGS_ARTIST_FILE, 108 /* ARTIST 0x8287A19C */);
 

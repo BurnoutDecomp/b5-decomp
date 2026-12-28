@@ -554,7 +554,7 @@ namespace BrnGui {
 //   (the X360 reaches it at this+0x7090). The pointer is asserted non-null first.
 inline void MapIconManager::SetRoadRuleBatchData(const GuiEventRoadRuleBatchDataResponse* lpRoadRules)
 {
-    CGS_ASSERT_AT(lpRoadRules != 0,
+    CGS_ASSERT_AT(lpRoadRules,
         "lpRoadRules",
             "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.h", 789 /* ARTIST 0x824B2FAC */);
 

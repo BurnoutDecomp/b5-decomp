@@ -287,9 +287,9 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
             return false;
 
         PassbyState* lpPassbyState = static_cast<PassbyState*>(GetStateBase());
-        CGS_ASSERT_AT(lpPassbyState != 0, "lpPassbyState", BRN_PASSBYEFFECT_CPP_FILE, 190);
+        CGS_ASSERT_AT(lpPassbyState, "lpPassbyState", BRN_PASSBYEFFECT_CPP_FILE, 190);
         PassbyStateManager* lpStateManager = lpPassbyState->GetPassbyStateManager();
-        CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", BRN_PASSBYEFFECT_CPP_FILE, 193);
+        CGS_ASSERT_AT(lpStateManager, "lpStateManager", BRN_PASSBYEFFECT_CPP_FILE, 193);
 
         mVoice.Attach(static_cast<s32>(CgsSound::Playback::Name("~SplicerPlayerVoice::Slot~").GetValue()),
                       lpStateManager->GetSplicerBank());
@@ -317,7 +317,7 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
 const PassbyStateManager::Passby& PassbyEffect::GetPassbyData() const
 {
     const PassbyState* lpState = static_cast<const PassbyState*>(GetStateBase());
-    CGS_ASSERT_AT(lpState != 0, "lpState", BRN_PASSBYEFFECT_CPP_FILE, 616);
+    CGS_ASSERT_AT(lpState, "lpState", BRN_PASSBYEFFECT_CPP_FILE, 616);
     return lpState->GetPassbyData();
 }
 

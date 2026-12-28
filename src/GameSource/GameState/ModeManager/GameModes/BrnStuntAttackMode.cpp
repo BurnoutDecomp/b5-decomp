@@ -169,12 +169,12 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
 {
     // 0x82331EB4..0x82331EE0 -- assert strings verbatim, file/line come from CGS_ASSERT.
     const BrnProgression::RaceEventData* lpEventData = lpStartGameModeParams->GetEventData();   // DWARF :60
-    CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 66);                       // :66
+    CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 66);                       // :66
 
     // The inlined GetProgressionRankData carries its own assert (BrnGameModeParams.h:945, ARTIST 0x82331F00).
     const BrnProgression::ProgressionRankData* lpProgressionRankData =
         lpStartGameModeParams->GetProgressionRankData();
-    CGS_ASSERT_AT(lpProgressionRankData != 0, "lpProgressionRankData", CGS_ARTIST_FILE, 69);                             // :69
+    CGS_ASSERT_AT(lpProgressionRankData, "lpProgressionRankData", CGS_ARTIST_FILE, 69);                             // :69
 
     // 0x82331F40..0x82331F48.
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
@@ -244,9 +244,9 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // evaluates the rank first and only then checks the pointers; kept in that order). The first tests the
     // field itself (`cmplwi`, its text is the member's name), the next two an accessor's value (`cmpwi`,
     // `addic.` for the profile's address).
-    CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager", CGS_ARTIST_FILE, 105);                                          // :105
-    CGS_ASSERT_AT(mpModeManager->GetProgressionManager() != 0, "mpModeManager->GetProgressionManager()", CGS_ARTIST_FILE, 106); // :106
-    CGS_ASSERT_AT(mpModeManager->GetProgressionManager()->GetProfile() != 0, "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 107); // :107
+    CGS_ASSERT_AT(mpModeManager, "mpModeManager", CGS_ARTIST_FILE, 105);                                          // :105
+    CGS_ASSERT_AT(mpModeManager->GetProgressionManager(), "mpModeManager->GetProgressionManager()", CGS_ARTIST_FILE, 106); // :106
+    CGS_ASSERT_AT(mpModeManager->GetProgressionManager()->GetProfile(), "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 107); // :107
 
     // 0x82332110..0x8233215C. If the profile already carries a target-event record for this
     // event, its stored score (TargetEventScore::miScore @+0x20) is the target; otherwise ask the

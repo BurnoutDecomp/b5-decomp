@@ -181,7 +181,7 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
 
     BrnSound::Module::Io::LogicInputBuffer* lpInput =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetBrnInputStructure();
-    CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 207);
+    CGS_ASSERT_AT( lpInput, "lpInput", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 207);
     // X360 only (the PS3 DWARF has no sound serialiser): ARTIST 0x82702F68..0x82702F74 forms the serialiser
     // address (module + 0x13600) once and keeps it in r17 for every replay test below.
     BrnReplays::SoundSerialiser& lrSerialiser =
@@ -221,7 +221,7 @@ void TrafficStateManager::UpdateParams( f32 lfTimeStep )
         if ( !maSlots[luActiveIndex].mbActive )
             continue;
 
-        CGS_ASSERT_AT( maSlots[luActiveIndex].mpAttachedState != 0 && maSlots[luActiveIndex].mpAttachedState->IsAttached(),
+        CGS_ASSERT_AT( (maSlots[ luActiveIndex ].mpAttachedState) && (maSlots[ luActiveIndex ].mpAttachedState->IsAttached()),
                     "( maSlots[ luActiveIndex ].mpAttachedState ) && ( maSlots[ luActiveIndex ].mpAttachedState->IsAttached() )", CGS_ARTIST_BRNTRAFFICSTATEMANAGER_FILE, 251);
 
         u16 luMatchCount = 0;

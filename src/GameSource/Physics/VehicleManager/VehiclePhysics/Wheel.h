@@ -226,7 +226,11 @@ namespace Vehicle
                                  CGS_ARTIST_WHEEL_H_FILE, 412);
             return mPosition;
         }
-        bool IsAttached() const     { return mu8State == 0; }
+        // DWARF Wheel.h:565 / :569 / :594 / :598. A twisted wheel is still attached: the two asserts that print IsAttached()
+        // (ProcessResetEvents 0x82617820, the deformable object's :1767) fail on state 2 only. The drivable flag of
+        // UpdateRaceCarState, which needs state 0, is the third predicate, IsDrivable.
+        bool IsAttached() const     { return mu8State != 2; }
+        bool IsDrivable() const     { return mu8State == 0; }
         bool IsBeingTwisted() const { return mu8State == 1; }
         bool IsDetached() const     { return mu8State == 2; }
         // DWARF Wheel.h:274, header-inline: PhysicalTrafficManager::ResetAboveGroundTestResults 0x825E8960..0x825E89CC and

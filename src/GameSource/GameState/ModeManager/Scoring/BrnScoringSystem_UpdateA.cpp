@@ -244,7 +244,7 @@ static const f32 KF_DIST_TO_FINISH_FUDGE_FACTOR = 1.35f;   // DWARF BrnScoringSy
                                                      s32* lpiScore,
                                                      EActiveRaceCarIndex* lpeRaceCarIndex)
     {
-        CGS_ASSERT_AT(lpiScore != NULL, "lpiScore", CGS_ARTIST_FILE, 1431);
+        CGS_ASSERT_AT(lpiScore, "lpiScore", CGS_ARTIST_FILE, 1431);
         CGS_ASSERT_AT(lpeRaceCarIndex != NULL, "lpeActiveRaceCarIndex", CGS_ARTIST_FILE, 1432);
         // BrnGameState::KI_MAX_CHALLENGES == 64 (BrnGameStateStreetManager.h, not yet homed).
         CGS_ASSERT_AT(lChallenge < 64 && lChallenge >= 0,
@@ -663,8 +663,8 @@ namespace BrnGameState
             {
                 lpAggressorCarData = GetCarData(leAggressor);
                 lpVictimCarData    = GetCarData(leVictim);
-                CGS_ASSERT_AT(lpAggressorCarData != NULL, "lpAggressorCarData", CGS_ARTIST_FILE, 1072);
-                CGS_ASSERT_AT(lpVictimCarData    != NULL, "lpVictimCarData", CGS_ARTIST_FILE, 1073);
+                CGS_ASSERT_AT(lpAggressorCarData, "lpAggressorCarData", CGS_ARTIST_FILE, 1072);
+                CGS_ASSERT_AT(lpVictimCarData, "lpVictimCarData", CGS_ARTIST_FILE, 1073);
 
                 GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
                 GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();
@@ -680,8 +680,8 @@ namespace BrnGameState
             {
                 lpAggressorCarData = GetCarData(leAggressor);
                 lpVictimCarData    = GetCarData(leVictim);
-                CGS_ASSERT_AT(lpAggressorCarData != NULL, "lpAggressorCarData", CGS_ARTIST_FILE, 1087);
-                CGS_ASSERT_AT(lpVictimCarData    != NULL, "lpVictimCarData", CGS_ARTIST_FILE, 1088);
+                CGS_ASSERT_AT(lpAggressorCarData, "lpAggressorCarData", CGS_ARTIST_FILE, 1087);
+                CGS_ASSERT_AT(lpVictimCarData, "lpVictimCarData", CGS_ARTIST_FILE, 1088);
 
                 GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
                 GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();

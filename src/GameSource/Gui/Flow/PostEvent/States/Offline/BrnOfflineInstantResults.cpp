@@ -832,11 +832,10 @@ namespace BrnGui
     // Tick the current substate's dwell down by one frame and report whether it expired.
     bool InstantResultsState::HasSubstateTimedOut()
     {
-        CGS_ASSERT_AT(meActiveSubState > E_ACTIVE_SUBSTATE_EVENT_NONE
-                       && meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
+        CGS_ASSERT_AT((E_ACTIVE_SUBSTATE_EVENT_NONE < meActiveSubState) && (E_ACTIVE_SUBSTATE_EVENT_COUNT > meActiveSubState),
                    "(E_ACTIVE_SUBSTATE_EVENT_NONE < meActiveSubState) && "
                    "(E_ACTIVE_SUBSTATE_EVENT_COUNT > meActiveSubState)", CGS_ARTIST_FILE, 3250);        // cpp:3250
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
+        CGS_ASSERT_AT(E_SUBSTATE_RUNNING == meSubStateState,
                    "E_SUBSTATE_RUNNING == meSubStateState", CGS_ARTIST_FILE, 3251);                     // cpp:3251
         bool lbReturn = false;                                                                             // DWARF cpp:3253
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 3255);                                    // cpp:3255
@@ -1161,7 +1160,7 @@ namespace BrnGui
     // -----------------------------------------------------------------------------------
     void InstantResultsState::UpdateEventResults()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RESULTS,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RESULTS == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_RESULTS == meActiveSubState", CGS_ARTIST_FILE, 1727);            // cpp:1727
 
         // ARTIST 0x824BE26C: unsigned compare against 1, failure arm last: a switch with the streamed failure in default.
@@ -1285,7 +1284,7 @@ namespace BrnGui
     // -----------------------------------------------------------------------------------
     void InstantResultsState::UpdateSecondResultsPage()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RESULTS_TWO,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RESULTS_TWO == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_RESULTS_TWO == meActiveSubState", CGS_ARTIST_FILE, 1814);         // cpp:1814
 
         // ARTIST 0x824BE54C: unsigned compare against 1, failure arm last: a switch with the streamed failure in default.
@@ -1356,7 +1355,7 @@ namespace BrnGui
     // -----------------------------------------------------------------------------------
     void InstantResultsState::UpdateTakePhotoPage()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO == meActiveSubState", CGS_ARTIST_FILE, 1876);          // cpp:1876
 
         // The same unsigned compare against 1 as UpdateRankUp, the streamed failure (stream at 0x824C3CC8, line 2061) in default.
@@ -1519,7 +1518,7 @@ namespace BrnGui
     // -----------------------------------------------------------------------------------
     void InstantResultsState::UpdateRankUp()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT == meActiveSubState", CGS_ARTIST_FILE, 2576);        // cpp:2576
 
         // ARTIST 0x824BE6E8: an unsigned compare against 1 with the failure arm laid out last, i.e. a switch whose
@@ -1551,7 +1550,7 @@ namespace BrnGui
     // -----------------------------------------------------------------------------------
     void InstantResultsState::UpdateLeaving()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_LEAVING,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_LEAVING == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_LEAVING == meActiveSubState", CGS_ARTIST_FILE, 3151);             // cpp:3151
 
         // ARTIST 0x824BE820: as UpdateRankUp, a switch with the streamed failure in the default arm.
@@ -1686,9 +1685,9 @@ namespace BrnGui
                 break;
 
             case 299: // ARTIST 0x824DBAD8: start the new-rivals introduction.
-                CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
+                CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState,
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 901);
-                CGS_ASSERT_AT(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_WAITING,
+                CGS_ASSERT_AT(E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage,
                     "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage", CGS_ARTIST_FILE, 902);
                 if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
                     *CgsDev::Log::gpDebugPrint << "\n\n\n**********Told to start looking at new rivals\n\n\n";
@@ -1696,7 +1695,7 @@ namespace BrnGui
                 break;
 
             case 300: // The next rival's full-width CgsID.
-                CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
+                CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState,
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 913);
                 if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
                     *CgsDev::Log::gpDebugPrint << "\n\n\n**********Told to look at new rival\n\n\n";
@@ -1712,7 +1711,7 @@ namespace BrnGui
                 break;
 
             case 301: // Finish the sequence after any active car reveal.
-                CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
+                CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState,
                     "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 938);
                 if (meNewRivalsPresentationStage != E_NEW_RIVALS_PRESENTATION_SHOWING_RIVAL)
                     meNewRivalsPresentationStage = E_NEW_RIVALS_PRESENTATION_OUTRO_ENDING;
@@ -1955,7 +1954,7 @@ namespace BrnGui
 
         if (std::strcmp(mNewRivalsIcon.GetName(), lpEvent->mpacComponentName) == 0)
         {
-            CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
+            CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState,
                        "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 1088);
                                                                                   // cpp:1088
             switch (meNewRivalsPresentationStage)
@@ -2002,8 +2001,7 @@ namespace BrnGui
 
         if (std::strcmp(mCarUnlockIcon.GetName(), lpEvent->mpacComponentName) == 0)
         {
-            CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK
-                           || meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK,
+            CGS_ASSERT_AT((E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK == meActiveSubState) || (E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK == meActiveSubState),
                        "( E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK == meActiveSubState ) || "
                        "( E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK == meActiveSubState )", CGS_ARTIST_FILE, 1134);
                                                                                   // cpp:1134
@@ -2169,7 +2167,7 @@ namespace BrnGui
     bool InstantResultsState::IsXSCarInUnlockedArray(
         s32 liStartIndex, s32* lpiFoundIndex, CgsID* lpFoundCar)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 3485);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 3485);
         // DWARF locals (BrnGuiScreenUnity dump): liNumCarsUnlocked cpp:3487, liUnlockIndex
         // cpp:3488, lUnlockedCarId cpp:3493, lpVehicleEntry cpp:3494; the entry comes from the
         // header-inline VehicleList::GetVehicleData(CgsID) (h:109; ARTIST 0x824C081C..30).
@@ -2179,7 +2177,7 @@ namespace BrnGui
             const CgsID lUnlockedCarId = mResults.maCarsToUnlockFromSpecialEvent[liUnlockIndex];
             const BrnResource::VehicleListEntry* lpVehicleEntry =
                 mpGuiCache->GetWorldDataController()->GetVehicleList()->GetVehicleData(lUnlockedCarId);
-            CGS_ASSERT_AT(lpVehicleEntry != 0, "lpVehicleEntry", CGS_ARTIST_FILE, 3495);
+            CGS_ASSERT_AT(lpVehicleEntry, "lpVehicleEntry", CGS_ARTIST_FILE, 3495);
             if (lpVehicleEntry->GetLiveryType() == BrnResource::VehicleListEntry::E_LIVERY_TYPE_PATTERN)
             {
                 if (lpiFoundIndex != 0)
@@ -2209,11 +2207,11 @@ namespace BrnGui
             CGS_ASSERT_AT(lbFound, "IsXSCarInUnlockedArray( miCurrentCarUnlockIndex, &miCurrentCarUnlockIndex, &mCarUnlockId )", CGS_ARTIST_FILE, 2327);
             CGS_ASSERT_AT(mCarUnlockId != 0, "Couldn't find an XS (pattern livery) car in the unlocked car list!\n", CGS_ARTIST_FILE, 2330);   // ARTIST 0x824C4DF4: the literal @0x82069340 ends in LF
             mUnlockedXSCarComponent.SetCarInfo(mCarUnlockId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_XS_CAR_ICON);
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2341);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2341);
             const BrnResource::VehicleList* lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2343);
+            CGS_ASSERT_AT(lpVehicleList, "lpVehicleList", CGS_ARTIST_FILE, 2343);
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mCarUnlockId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2345);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 2345);
 
             GuiEventAudioGenericSequence lGenericSequenceEvent;
             lGenericSequenceEvent.mStreamName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
@@ -2279,7 +2277,7 @@ namespace BrnGui
             }
             break;
         case E_CAR_UNLOCK_PRESENTATION_SHOWING_CAR:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2469);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2469);
             mfCarUnlockPresentationTimeRemaining -= mpGuiCache->GetTimeStep();
             if (!(mfCarUnlockPresentationTimeRemaining > 0.0f))
             {
@@ -2293,7 +2291,7 @@ namespace BrnGui
             meCarUnlockPresentationStage = E_CAR_UNLOCK_PRESENTATION_OUTRO;
             break;
         case E_CAR_UNLOCK_PRESENTATION_OUTRO:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2496);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2496);
             mfCarUnlockPresentationTimeRemaining -= mpGuiCache->GetTimeStep();
             if (!(mfCarUnlockPresentationTimeRemaining > 0.0f))
             {
@@ -2340,7 +2338,7 @@ namespace BrnGui
     // ARTIST 0x824C41B0. The free-car award uses resource slot 121 and one car ID.
     void InstantResultsState::UpdateFreeCarUnlock()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK == meActiveSubState", CGS_ARTIST_FILE, 2079);
         switch (meSubStateState)
         {
@@ -2351,11 +2349,11 @@ namespace BrnGui
                        "Couldn't find an free car in the unlocked free car list!\n", CGS_ARTIST_FILE, 2089);
             mPendingFreeCarId = mResults.mNewlyUnlockedFreeCarID;
             mUnlockedFreeCarComponent.SetCarInfo(mPendingFreeCarId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_FREE_CAR_ICON);
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2100);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2100);
             const BrnResource::VehicleList* lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2102);
+            CGS_ASSERT_AT(lpVehicleList, "lpVehicleList", CGS_ARTIST_FILE, 2102);
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingFreeCarId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2104);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 2104);
             GuiEventAudioGenericSequence lGenericSequenceEvent;
             lGenericSequenceEvent.mStreamName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
             mpStateInterface->OutputGuiEvent(lGenericSequenceEvent);
@@ -2394,11 +2392,11 @@ namespace BrnGui
             mCarUnlockManuIcon.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(), mPendingFreeCarId);
             mCarUnlockText.SetLocalisedText(lacCarStringID, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
             mCarUnlockDescText.SetLocalisedText("POSTRACE_NEW_CAR_DESC1", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2185);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2185);
             const BrnResource::VehicleList* lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();
-            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2187);
+            CGS_ASSERT_AT(lpVehicleList, "lpVehicleList", CGS_ARTIST_FILE, 2187);
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingFreeCarId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2189);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 2189);
             GuiEventPostEventFreeCarSequenceStart lFreeCarSequenceStartEvent;
             lFreeCarSequenceStartEvent.mVoiceOver = lpVehicleListEntry->GetAudioData()->GetWonCarVoiceOverKey().GetHashKey();
             mpStateInterface->OutputGuiEvent(lFreeCarSequenceStartEvent);
@@ -2419,7 +2417,7 @@ namespace BrnGui
             }
             break;
         case E_FREE_CAR_UNLOCK_PRESENTATION_SHOWING_CAR:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2224);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2224);
             mfFreeCarPresentationTimeRemaining -= mpGuiCache->GetTimeStep();
             if (!(mfFreeCarPresentationTimeRemaining > 0.0f))
             {
@@ -2433,7 +2431,7 @@ namespace BrnGui
             meFreeCarPresentationStages = E_FREE_CAR_UNLOCK_PRESENTATION_OUTRO;
             break;
         case E_FREE_CAR_UNLOCK_PRESENTATION_OUTRO:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2250);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2250);
             mfFreeCarPresentationTimeRemaining -= mpGuiCache->GetTimeStep();
             if (!(mfFreeCarPresentationTimeRemaining > 0.0f))
             {
@@ -2472,7 +2470,7 @@ namespace BrnGui
     // ARTIST 0x824C4F98. Swap the results movie for the licence upgrade, then resume it.
     void InstantResultsState::UpdateLicense()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE == meActiveSubState", CGS_ARTIST_FILE, 2618);
         switch (meSubStateState)
         {
@@ -2639,22 +2637,22 @@ namespace BrnGui
     // ARTIST0x824C5598. Present the newly unlocked rival, then resume results teardown.
     void InstantResultsState::UpdateShowingRivals()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 2888);
         switch (meSubStateState)
         {
         case E_SUBSTATE_SET_UP_COMPONENTS:
         {
-            CGS_ASSERT_AT(meNewRivalsPresentationStage == E_NEW_RIVALS_PRESENTATION_WAITING,
+            CGS_ASSERT_AT(E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage,
                        "E_NEW_RIVALS_PRESENTATION_WAITING == meNewRivalsPresentationStage", CGS_ARTIST_FILE, 2894);
             mResultsIcon.SetState("Invisible");
             GuiEventPostEventNewRivalSequenceStart lCommencingRivalUnlock;   // DWARF cpp:2907
             mPendingRivalId = mResults.mNewlyUnlockedRivalID;
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2910);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2910);
             const BrnResource::VehicleList* lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();   // DWARF local
-            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_FILE, 2912);
+            CGS_ASSERT_AT(lpVehicleList, "lpVehicleList", CGS_ARTIST_FILE, 2912);
             const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(mPendingRivalId);   // DWARF local
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 2914);
             lCommencingRivalUnlock.mRivalUnlockName = lpVehicleListEntry->GetAudioData()->GetRivalUnlockName();
             lCommencingRivalUnlock.mVoiceOver = lpVehicleListEntry->GetAudioData()->GetRivalReleasedVoiceOverKey().GetHashKey();
             mpStateInterface->OutputGuiEvent(lCommencingRivalUnlock);
@@ -2724,7 +2722,7 @@ namespace BrnGui
             }
             break;
         case E_NEW_RIVALS_PRESENTATION_SHOWING_RIVAL:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 3062);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 3062);
             mfRivalPresentationTimeRemaining -= mpGuiCache->GetTimeStep();
             if (mfRivalPresentationTimeRemaining <= 0.0f)
             {
@@ -2738,7 +2736,7 @@ namespace BrnGui
             meNewRivalsPresentationStage = E_NEW_RIVALS_PRESENTATION_OUTRO;
             break;
         case E_NEW_RIVALS_PRESENTATION_OUTRO:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 3090);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 3090);
             mfRivalPresentationTimeRemaining -= mpGuiCache->GetTimeStep();
             if (mfRivalPresentationTimeRemaining <= 0.0f)
             {

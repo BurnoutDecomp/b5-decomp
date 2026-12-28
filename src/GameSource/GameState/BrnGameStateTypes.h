@@ -91,7 +91,9 @@ enum EStuntType : s32
     E_STUNT_TYPE_CRASH_FINISH     = 12,
     E_STUNT_TYPE_PROP             = 13,
     E_STUNT_TYPE_REVERSE_TAKEOFF  = 14,
-    E_STUNT_TYPE_COUNT            = 15,
+    // ARTIST counts 18 (0x8232D410..0x8232D42C: the assert that prints "leEnumIndex <= E_STUNT_TYPE_COUNT" compares
+    // with 0x12); the PS3 build has 15.
+    E_STUNT_TYPE_COUNT            = 18,
     E_STUNT_TYPE_ERROR_REPETITION = 15,
     E_STUNT_TYPE_ERROR_CRASHED    = 16,
     E_STUNT_TYPE_RATING_GOOD      = 17,
@@ -104,12 +106,12 @@ enum EStuntType : s32
 // Range-guarded postfix increment (BrnGameStateTypes.h:174, "leEnumIndex <= E_STUNT_TYPE_COUNT"), inlined by
 // the stunt scorers' per-type loops (e.g. StuntModeScoringOnline::CalculateChainedMultipliers 0x8232D410..0x8232D42C:
 // `addi r31,r31,1 ; cmpwi r31,0x12 ; ble`, then the assert on line 0xAE). ARTIST's enum counts 18 stunt types here
-// (the loops compare 0x12), so the bound is the literal 18, as in BrnStuntModeScoring_UpdatePass.cpp.
+// (the loops compare 0x12).
 inline EStuntType operator++(EStuntType& leEnumIndex, int)
 {
     const EStuntType leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<EStuntType>(static_cast<s32>(leEnumIndex) + 1);
-    CGS_ASSERT_AT(static_cast<s32>(leEnumIndex) <= 18, "leEnumIndex <= E_STUNT_TYPE_COUNT",
+    CGS_ASSERT_AT(leEnumIndex <= E_STUNT_TYPE_COUNT, "leEnumIndex <= E_STUNT_TYPE_COUNT",
                   "..\\..\\..\\GameSource\\GameState/BrnGameStateTypes.h", 174);
     return leOldEnumIndex;
 }

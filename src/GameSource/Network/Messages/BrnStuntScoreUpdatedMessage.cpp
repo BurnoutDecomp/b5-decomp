@@ -44,7 +44,7 @@ namespace BrnNetwork
 
         CGS_ASSERT_AT(liStuntScore != -1,
             "liStuntScore != -1", CGS_ARTIST_FILE, 142 /* ARTIST 0x8257D1B0 */);
-        CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
             "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 145 /* ARTIST 0x8257D1DC */);
 

@@ -385,7 +385,7 @@ namespace BrnGui
     // ESplashState word leads).
     void InGame::HandleSplashScreenRequests(const CgsModule::Event* lpNetworkSplashEvent)
     {
-        CGS_ASSERT_AT(lpNetworkSplashEvent != 0, "lpNetworkSplashEvent", CGS_ARTIST_FILE, 851);   // cpp:851
+        CGS_ASSERT_AT(lpNetworkSplashEvent, "lpNetworkSplashEvent", CGS_ARTIST_FILE, 851);   // cpp:851
 
         // A switch on the DWARF event's state (ARTIST 0x824D0904: cmplwi 1, blt SHOW, bne out),
         // with the DWARF block locals lOverlayRequest (cpp:858) and lOverlayFinishRequest (cpp:882).
@@ -393,7 +393,7 @@ namespace BrnGui
         {
         case GuiEventNetworkSplashEvent::E_SPLASH_STATE_SHOW:
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 862);                   // cpp:862
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 862);                   // cpp:862
             GuiOverlayRequest lOverlayRequest;
             const BrnGameState::GameStateModuleIO::EGameModeType leGameModeType = mpGuiCache->GetGameMode();
             // X360 bounds: > -1 (E_MODE_NONE) and < 18 (its E_MODE_COUNT -- one mode
@@ -435,7 +435,7 @@ namespace BrnGui
         GuiOverlayRequest lOverlayRequest;
         if (CheckPrivileges(leMainMenuOption))
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 919);   // cpp:919
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 919);   // cpp:919
 
             if ((leMainMenuOption == E_MAIN_MENU_OPTIONS_FREEBURN_PLAY_NOW ||
                  leMainMenuOption == E_MAIN_MENU_OPTIONS_FREEBURN_CUSTOM_MATCH ||
@@ -479,8 +479,8 @@ namespace BrnGui
     // leave method @+8).
     void InGame::HandleOverlayComplete(const GuiOverlayCompleteEvent* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 982);   // cpp:982
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 984);                           // cpp:984
+        CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 982);   // cpp:982
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 984);                           // cpp:984
 
         if (lpOverlayCompleteEvent->mOverlayId == CgsIDCompress("CNOnlStrtQn") &&
             lpOverlayCompleteEvent->meLeaveMethod == GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
@@ -516,7 +516,7 @@ namespace BrnGui
     // it is kept for the DWARF signature.)
     void InGame::PauseGame(bool /*lbUserInstigated*/, bool lbOpenDriverDetails)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache",
                 CGS_ARTIST_FILE, 1038 /* ARTIST 0x824DF018 */);   // cpp:1038
 
@@ -543,7 +543,7 @@ namespace BrnGui
     // the junkyard, and requires every GUI flow layer's apt components initialised.
     bool InGame::PauseAllowed()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1096);   // cpp:1096
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1096);   // cpp:1096
 
         if (CacheFarPauseGateA(mpGuiCache) || CacheIsMugshotActive(mpGuiCache) ||
             CacheIsInputSuppressed(mpGuiCache) || CacheFarPauseGateB(mpGuiCache) ||
@@ -599,7 +599,7 @@ namespace BrnGui
     // news) are always allowed; the join options need the multiplayer privilege.
     bool InGame::CheckPrivileges(EMainMenuOptions leMainMenuOption)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1253 /* ARTIST 0x824B8F34 */);   // cpp:1253
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1253 /* ARTIST 0x824B8F34 */);   // cpp:1253
 
         const bool lbMultiplayerAllowed = mpGuiCache->IsMultiplayerAllowed();
         switch (leMainMenuOption)
@@ -732,7 +732,7 @@ namespace BrnGui
             }
         }
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 275);   // cpp:275
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 275);   // cpp:275
 
         // ---- pass 2: the full dispatch ---------------------------------------------
         liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
@@ -794,7 +794,7 @@ namespace BrnGui
             case 81:   // car select/unlock request (payload word: 1 == go)
                 if (*reinterpret_cast<const s32*>(lpEvent) == 1)
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 378);   // ARTIST 0x824E1548
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 378);   // ARTIST 0x824E1548
                     // GuiCache::mbIsInEvent (the committed accessor named it from its
                     // road-rule consumer).
                     if (!mpGuiCache->GetInEventColouringGate())
@@ -843,8 +843,8 @@ namespace BrnGui
                 break;
 
             case 320:  // online event finished
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 443);                                     // ARTIST 0x824E1DD8
-                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // ARTIST 0x824E1E00
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 443);                                     // ARTIST 0x824E1DD8
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // ARTIST 0x824E1E00
                 mpGuiCache->GetGuiTracker()->ClearTracker();
                 if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
                     SendStateEvent("TO_ST_POST");
@@ -853,8 +853,8 @@ namespace BrnGui
                 break;
 
             case 291:  // offline event finished
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                                     // ARTIST 0x824E18B4
-                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 462);   // ARTIST 0x824E18DC
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 461);                                     // ARTIST 0x824E18B4
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 462);   // ARTIST 0x824E18DC
                 mpGuiCache->GetGuiTracker()->ClearTracker();
                 if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))   // DWARF call
                     SendStateEvent("TO_ST_POST");
@@ -919,7 +919,7 @@ namespace BrnGui
 
             case 44:   // network in-game failed (the DWARF HandleInGameFailedEvent body,
                        // inlined here by the X360 build)
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 568);   // ARTIST 0x824E16A0
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 568);   // ARTIST 0x824E16A0
                 if (mpGuiCache->IsOnline())
                 {
                     GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF cpp:573

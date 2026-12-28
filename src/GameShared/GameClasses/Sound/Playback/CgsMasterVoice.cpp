@@ -13,14 +13,14 @@ MasterVoice::MasterVoice(size_t auClientSize, Factory& arFactory,
                          const VoiceSpec& arVoiceSpec, u32 au32Ident)
     : SubmixVoice(auClientSize, arFactory, arVoiceSpec, au32Ident)
 {
-    CGS_ASSERT_AT(spMasterVoice == 0, "0 == spMasterVoice",
+    CGS_ASSERT_AT(0 == spMasterVoice, "0 == spMasterVoice",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsMasterVoice.h", 85);
     spMasterVoice = this;
 }
 
 MasterVoice& MasterVoice::GetMasterVoice()
 {
-    CGS_ASSERT(spMasterVoice != NULL, "spMasterVoice");
+    CGS_ASSERT(spMasterVoice, "spMasterVoice");
     return *spMasterVoice;
 }
 

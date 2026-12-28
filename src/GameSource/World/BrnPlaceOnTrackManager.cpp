@@ -394,7 +394,7 @@ void PlaceOnTrackManager::PrePhysicsUpdate(
             }
 
             CGS_ASSERT_AT( rw::math::vpu::IsValid( lTransform ), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP, 240 );
-            CGS_ASSERT_AT( rw::math::vpu::IsSimilar( lTransform.GetW(), lResetPosition, rw::math::fpu::SMALL_FLOAT ),
+            CGS_ASSERT_AT( rw::math::vpu::IsSimilar(lTransform.GetW(), lResetPosition),
                            "RwMath::IsSimilar( lTransform.GetW(), lResetPosition )", CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP, 241 );
             CGS_ASSERT_AT( lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f, "lpActiveRaceCar->GetPlaceOnTrackSpeed() >= 0.0f",
                            CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP, 242 );

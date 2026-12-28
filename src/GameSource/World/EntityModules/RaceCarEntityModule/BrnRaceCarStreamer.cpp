@@ -150,8 +150,8 @@ void RaceCarStreamer::AddVehicleData( s32 liActiveRaceCar, CgsID lModelId, CgsID
 
     CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , KAC_ARTIST_ASSERT_SOURCE, 140);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , KAC_ARTIST_ASSERT_SOURCE, 141);
-    CGS_ASSERT_AT( lModelId != 0, "lModelId" , KAC_ARTIST_ASSERT_SOURCE, 142);
-    CGS_ASSERT_AT( lWheelId != 0, "lWheelId" , KAC_ARTIST_ASSERT_SOURCE, 143);
+    CGS_ASSERT_AT( lModelId, "lModelId" , KAC_ARTIST_ASSERT_SOURCE, 142);
+    CGS_ASSERT_AT( lWheelId, "lWheelId" , KAC_ARTIST_ASSERT_SOURCE, 143);
 
     // Re-adding a car to a slot that is already ACTIVE and NOT pending-removal is an error
     // (asm 0x822EBE48: (flags & E_LOADFLAG_ACTIVE) != 0 && (flags & E_LOADFLAG_UNUSED) == 0).

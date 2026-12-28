@@ -63,19 +63,19 @@ namespace CgsGui
         BrnFlapt::FileRef*      GetFlaptFile();
         BrnFlapt::FlaptManager* GetFlaptManager()
         {
-            CGS_ASSERT_AT(mpFlaptManager != 0, "NULL != mpFlaptManager",
+            CGS_ASSERT_AT(NULL != mpFlaptManager, "NULL != mpFlaptManager",
                           "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h", 194);
             return mpFlaptManager;
         }
         BrnGui::GuiCache* GetGuiCache()
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache",
                           "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h", 201);
             return mpGuiCache;
         }
         BrnReplays::GuiModuleSerialiser* GetSerialiser()
         {
-            CGS_ASSERT_AT(mpSerialiser != 0, "mpSerialiser",
+            CGS_ASSERT_AT(mpSerialiser, "mpSerialiser",
                           "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h", 216);
             return mpSerialiser;
         }

@@ -104,7 +104,7 @@ namespace BrnNetwork
         if ((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) != 0)
             return;
 
-        CGS_ASSERT_AT(lpEvent != 0,
+        CGS_ASSERT_AT(lpEvent,
             "lpEvent", CGS_ARTIST_FILE, 95 /* ARTIST 0x8257AFC4 */);
         CGS_ASSERT_AT(liRoundNumber >= KI_MIN_ROUND_NUM,
             "liRoundNumber>=KI_MIN_ROUND_NUM", CGS_ARTIST_FILE, 96 /* ARTIST 0x8257AFE8 */);
@@ -129,10 +129,10 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     bool SelectedRoutesMessage::Retrieve(s32* lpiRoundNumber, Event* lpEvent)
     {
-        CGS_ASSERT_AT(lpiRoundNumber != 0,
+        CGS_ASSERT_AT(lpiRoundNumber,
             "lpiRoundNumber",
             CGS_ARTIST_FILE, 123 /* ARTIST 0x8257E7AC */);
-        CGS_ASSERT_AT(lpEvent != 0,
+        CGS_ASSERT_AT(lpEvent,
             "lpEvent",
             CGS_ARTIST_FILE, 124 /* ARTIST 0x8257E7D0 */);
 
@@ -144,7 +144,7 @@ namespace BrnNetwork
             *lpEvent        = mEvent;               // 44-byte payload copy out (memcpy +0x28, 0x2C)
 
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 135 /* ARTIST 0x8257E82C */);
             return true;

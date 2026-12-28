@@ -110,7 +110,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(leValue < E_STATS_VALUE_COUNT,
             "leValue < E_STATS_VALUE_COUNT", CGS_ARTIST_FILE, 196 /* ARTIST 0x82546A00 */);
 
-        CGS_ASSERT_AT(lpcStat != 0,
+        CGS_ASSERT_AT(lpcStat,
             "lpcStat", CGS_ARTIST_FILE, 197 /* ARTIST 0x82546A24 */);
 
         maiValues[leValue]   = std::atoi(lpcStat);

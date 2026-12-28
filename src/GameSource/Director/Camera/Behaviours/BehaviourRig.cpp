@@ -204,7 +204,7 @@ BehaviourRig::SetupTweaker(Utils::Tweaker& lrTweaker)
 {
     lrTweaker.Construct();
 
-    CGS_ASSERT_AT(mpParameters != NULL, "mpParameters", CGS_ARTIST_FILE, 372);                        // :372
+    CGS_ASSERT_AT(mpParameters, "mpParameters", CGS_ARTIST_FILE, 372);                        // :372
 
     const f32   lfTranslationSpeed = 0.05f;   // 0x820047C8
     Parameters* lpParams           = const_cast<Parameters*>(mpParameters);

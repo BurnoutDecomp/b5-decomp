@@ -70,7 +70,7 @@ namespace CgsGui
     // StateInterface::GetAccessPointers (CgsGuiStateInterface.h:344 assert).
     void GuiComponent::FillAptViewMessage(const char* lpacAptName, const char* lpacViewState, const char* lpacParam, bool lbImmediate)
     {
-        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 72);   // cpp:72 (li r5,0x48)
+        CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 72);   // cpp:72 (li r5,0x48)
         // GetAccessPointers() reproduces the "mpAccessPointers != NULL" assert and the
         // +4 load the X360 inlined here.
         GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();

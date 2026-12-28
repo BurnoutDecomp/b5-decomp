@@ -1373,7 +1373,7 @@ namespace Deformation
         u8 lu8SpecID;
         u8 lu8NumSensors;
 
-        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 848);
+        CGS_ASSERT_AT(mpDeformationSpec, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 848);
 
         GetTransform(lTransform);
         lu8NumSensors = mpDeformationSpec->GetNumDeformationSensors();
@@ -2102,7 +2102,7 @@ namespace Deformation
                 BrnPhysics::Vehicle::Wheel* lpWheel = lRandom.RandomVecFloat() > rw::math::vpu::GetVecFloat_Half()
                     ? lpVehiclePhysics->SimpleVehiclePhysics::GetWheel(BrnPhysics::Vehicle::eFrontLeftWheel)
                     : lpVehiclePhysics->SimpleVehiclePhysics::GetWheel(BrnPhysics::Vehicle::eFrontRightWheel);
-                CGS_ASSERT_AT(!lpWheel->IsDetached(), "lpWheel->IsAttached()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1767);
+                CGS_ASSERT_AT(lpWheel->IsAttached(), "lpWheel->IsAttached()", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 1767);
                 if (!lpWheel->IsDetached())
                 {
                     lpWheel->Twist();
@@ -2643,7 +2643,7 @@ namespace Deformation
             if ( liPartIndex != -1 )
             {
                 // (2) the chosen part must be ATTACHED_IK.
-                CGS_ASSERT_AT(maPartStates[liPartIndex] == KU_PART_STATE_ATTACHED_IK,
+                CGS_ASSERT_AT(maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK,
                               "maPartStates[ liPartIndex ] == E_PART_STATE_ATTACHED_IK", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2291);
 
                 // (3) random joint index in [0, jointCount): RandomUInt(0, n - 1) inlined, its
@@ -3063,7 +3063,7 @@ namespace Deformation
     // ===========================================================================================
     void DeformableObject::GetWheelTagPoints(Vector3* lpaOutWheelTagPoints) const
     {
-        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2733);
+        CGS_ASSERT_AT(mpDeformationSpec, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 2733);
 
         s32 liNumWheels = 4;   // :2735
         s32 liWheel;           // :2736
@@ -4386,7 +4386,7 @@ namespace Deformation
         // per loop. ARTIST builds the inverse transform first (0x8260A028), then asserts the spec (cpp:4202).
         Matrix44Affine lInvCarGraphTrans =
             rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(GetVehiclePhysics()->GetGraphicsVehicleTransform());
-        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4202);
+        CGS_ASSERT_AT(mpDeformationSpec, "mpDeformationSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4202);
 
         u32 luNumLocators = mpDeformationSpec->GetGenericLocators().GetNumLocatorPoints();
         CGS_ASSERT_AT(static_cast<s32>(luNumLocators) <= KI_NUM_GENERIC_LOCATORS,
@@ -4475,7 +4475,7 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::ClearStoredContacts()
     {
-        CGS_ASSERT_AT(mpDeformationSpec != 0, "mpDeformationSpec",
+        CGS_ASSERT_AT(mpDeformationSpec, "mpDeformationSpec",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp",
             4336);
 

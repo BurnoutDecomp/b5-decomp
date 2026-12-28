@@ -59,7 +59,7 @@ namespace BrnGui
                                              const BrnFlapt::FileRef& lFile,
                                              const char* lacParentName)
     {
-        CGS_ASSERT_AT(lacName != 0,
+        CGS_ASSERT_AT(lacName,
             "lacName",
                 CGS_ARTIST_FILE, 76 /* ARTIST 0x8241D08C */);
 
@@ -102,7 +102,7 @@ namespace BrnGui
         CGS_ASSERT_AT((0.0f <= lfNewProportion) && (1.0f >= lfNewProportion),
                    "( 0.0f <= lfNewProportion ) && ( 1.0f >= lfNewProportion )", CGS_ARTIST_FILE, 127);
         CGS_ASSERT_AT(mbSetInterpValues, "mbSetInterpValues", CGS_ARTIST_FILE, 128);
-        CGS_ASSERT_AT(mControlledMovieClip.mpMovieClipInst != 0,
+        CGS_ASSERT_AT(mControlledMovieClip.IsValid(),
                    "mControlledMovieClip.IsValid()", CGS_ARTIST_FILE, 129);
 
         if (lfNewProportion != mfCurrentProportion)

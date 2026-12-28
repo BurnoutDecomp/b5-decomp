@@ -257,7 +257,7 @@ void CollisionEffect::InitWork(CollisionState* lpCollisionState, const OutputCol
 
     T lCrashBin(lOutputCollision.mBinKey, 0);        // cpp:538
     CollisionStateManager* lpStateManager = lpCollisionState->GetCollisionStateManager();   // cpp:540
-    CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", BRN_COLLISIONEFFECT_CPP_FILE, 541);
+    CGS_ASSERT_AT(lpStateManager, "lpStateManager", BRN_COLLISIONEFFECT_CPP_FILE, 541);
 
     // cpp:546 `lSpliceBank`: the bank address (manager + 0x8228 + 12 * type, 0x826EB2A4..0x826EB2B8) is
     // formed before the slot name is hashed, and GetSplicerBank carries no assert (none is emitted inline).

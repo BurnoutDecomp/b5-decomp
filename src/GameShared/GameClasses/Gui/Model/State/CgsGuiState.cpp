@@ -43,7 +43,7 @@ namespace CgsGui
     // then unconditionally clear it (stb 0, 0x20(r31) runs regardless of the branch taken).
     void State::PreUpdate()
     {
-        CGS_ASSERT_AT(!mbStateChangePending,
+        CGS_ASSERT_AT(mbStateChangePending == false,
             "mbStateChangePending == false",
                 "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/State/CgsGuiState.cpp", 104 /* ARTIST 0x828486C8 */);
 

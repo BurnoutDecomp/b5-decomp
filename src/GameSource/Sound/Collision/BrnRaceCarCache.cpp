@@ -53,7 +53,7 @@ namespace Collision
 // ---------------------------------------------------------------------------
 const RaceCarCache::RaceCarCacheNode* RaceCarCache::GetRaceCar( u32 luIndex ) const
 {
-    CGS_ASSERT_AT( luIndex < KU_MAX_NUM_RACE_CARS,
+    CGS_ASSERT_AT( luIndex >= 0 && luIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars,
                 "luIndex >= 0 && luIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",
                 "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionStateManager.h", 144 );
     return &maRaceCars[luIndex];

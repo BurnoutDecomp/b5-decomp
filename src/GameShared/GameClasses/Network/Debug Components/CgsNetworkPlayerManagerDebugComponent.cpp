@@ -221,7 +221,7 @@ namespace CgsNetwork
             if (mpPlayerManager->GetNextRemotePlayerID(&lPlayerID))
             {
                 NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-                CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkPlayerManagerDebugComponent.cpp", 246);
+                CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkPlayerManagerDebugComponent.cpp", 246);
 
                 if (miAverageType == CompressionAndEncryptionUtils::E_AVERAGE_OVER_SECOND)
                 {

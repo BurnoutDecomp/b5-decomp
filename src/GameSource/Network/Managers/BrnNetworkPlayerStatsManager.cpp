@@ -102,7 +102,7 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     const NetworkPlayerStats* NetworkPlayerStatsManager::GetPlayerStatsByName(const char* lpcName)
     {
-        CGS_ASSERT_AT(lpcName != 0,
+        CGS_ASSERT_AT(lpcName,
             "lpcName", CGS_ARTIST_FILE, 597 /* ARTIST 0x82562478 */);
 
         return mPlayerStatsCache.GetPlayerStats(lpcName);
@@ -144,11 +144,11 @@ namespace BrnNetwork
         {
             meCurrentStatus = E_STATS_STATUS_OFFLINE_PROGRESSION;
 
-            CGS_ASSERT_AT(mpServerInterface != 0,
+            CGS_ASSERT_AT(mpServerInterface,
                 "mpServerInterface",
                     CGS_ARTIST_FILE, 1052 /* ARTIST 0x82546C1C */);
 
-            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent(),
                 "mpServerInterface->GetCustomCommandsComponent()",
                     CGS_ARTIST_FILE, 1053 /* ARTIST 0x82546C48 */);
 
@@ -216,12 +216,12 @@ namespace BrnNetwork
     // empty the request queue, reset the scalar state and every per-player update entry.
     void NetworkPlayerStatsManager::Construct(BrnNetworkModule* lpNetworkModule)
     {
-        CGS_ASSERT_AT(lpNetworkModule != 0,
+        CGS_ASSERT_AT(lpNetworkModule,
             "lpNetworkModule",
             CGS_ARTIST_FILE, 60 /* ARTIST 0x82559D58 */);
         mpNetworkModule  = lpNetworkModule;
         mpNetworkManager = lpNetworkModule->GetNetworkManager();
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 63 /* ARTIST 0x82559D8C */);
 
@@ -335,7 +335,7 @@ namespace BrnNetwork
 
     void NetworkPlayerStatsManager::AddEvent(const StatsRequestEvent* lpStatsRequestEvent)
     {
-        CGS_ASSERT_AT(lpStatsRequestEvent != 0,
+        CGS_ASSERT_AT(lpStatsRequestEvent,
             "lpStatsRequestEvent", CGS_ARTIST_FILE, 574 /* ARTIST 0x82552674 */);
         CGS_ASSERT_AT(mEventQueue.GetLength() + 1 < mEventQueue.GetMaxLength(),
             "mEventQueue.GetLength() + 1 < mEventQueue.GetMaxLength()",
@@ -371,7 +371,7 @@ namespace BrnNetwork
     // Queue a stats request for a player known only by name.
     void NetworkPlayerStatsManager::RequestPlayerStats(const char* lpcPlayerName)
     {
-        CGS_ASSERT_AT(lpcPlayerName != 0,
+        CGS_ASSERT_AT(lpcPlayerName,
             "lpcPlayerName", CGS_ARTIST_FILE, 676 /* ARTIST 0x8255275C */);
 
         StatsRequestEvent lEvent;
@@ -524,20 +524,20 @@ namespace BrnNetwork
     void NetworkPlayerStatsManager::UploadFreeBurnLobbyStats(
         const BrnGameState::GameStateModuleIO::OnlineGameResults* lpResults)
     {
-        CGS_ASSERT_AT(lpResults != 0,
+        CGS_ASSERT_AT(lpResults,
             "lpResults", CGS_ARTIST_FILE, 989 /* ARTIST 0x8255F7C4 */);
 
         if (meCurrentStatus == E_STATS_STATUS_IDLE
             && mpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS)
                    == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
         {
-            CGS_ASSERT_AT(mpServerInterface != 0,
+            CGS_ASSERT_AT(mpServerInterface,
                 "mpServerInterface", CGS_ARTIST_FILE, 993 /* ARTIST 0x8255F80C */);
-            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent(),
                 "mpServerInterface->GetCustomCommandsComponent()",
                     CGS_ARTIST_FILE, 994 /* ARTIST 0x8255F838 */);
 
-            CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0,
+            CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager(),
                 "mpNetworkManager->GetLiveRevengeManager()",
                     CGS_ARTIST_FILE, 995 /* ARTIST 0x8255F868 */);
 
@@ -559,14 +559,14 @@ namespace BrnNetwork
     void NetworkPlayerStatsManager::HandleGameResults(
         const BrnGameState::GameStateModuleIO::OnlineGameResults* /*lpResults*/)
     {
-        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 739);
-        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 739);
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
                    "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 740);
 
         if (mpServerInterface->GetConnectionComponent()->IsLoggedIn())
         {
             CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-            CGS_ASSERT_AT(lpPlayerManager != 0, "lpPlayerManager", CGS_ARTIST_FILE, 749);
+            CGS_ASSERT_AT(lpPlayerManager, "lpPlayerManager", CGS_ARTIST_FILE, 749);
 
             NetworkPlayerID lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
             CGS_ASSERT_AT(lpPlayerManager->GetNextLocalPlayerID(&lPlayerID),
@@ -596,15 +596,15 @@ namespace BrnNetwork
     void NetworkPlayerStatsManager::ProcessAfterSimulation(
         const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInput)
     {
-        CGS_ASSERT_AT(lpInput != 0,
+        CGS_ASSERT_AT(lpInput,
             "lpInput",
             CGS_ARTIST_FILE, 873 /* ARTIST 0x8255F5F8 */);
-        CGS_ASSERT_AT(lpInput->GetStatsInputInterface() != 0,
+        CGS_ASSERT_AT(lpInput->GetStatsInputInterface(),
             "lpInput->GetStatsInputInterface()",
             CGS_ARTIST_FILE, 874 /* ARTIST 0x8255F624 */);
         CopyEvents(lpInput->GetStatsInputInterface()->GetStatsInputQueue());
 
-        CGS_ASSERT_AT(lpInput->GetNetworkEventQueue() != 0,
+        CGS_ASSERT_AT(lpInput->GetNetworkEventQueue(),
             "lpInput->GetNetworkEventQueue()",
             CGS_ARTIST_FILE, 884 /* ARTIST 0x8255F664 */);
 
@@ -630,20 +630,20 @@ namespace BrnNetwork
     // view-download -> view-select -> stats-download -> results.
     void NetworkPlayerStatsManager::ProcessBeforeSimulation(BrnNetworkModuleIO::OutputBuffer* lpOutputBuffer)
     {
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 278);
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 278);
         CGS_ASSERT_STREAM_AT(meCurrentStatus != E_STATS_STATUS_UNPREPARED,
                    "Trying to use the stats manager before it's prepared", CGS_ARTIST_FILE, 281);
 
         ValidateQueueAndPostGettingStatsEvents(lpOutputBuffer);
 
-        CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 285);
-        CGS_ASSERT_AT(mpNetworkManager->GetStateManager() != 0, "mpNetworkManager->GetStateManager()", CGS_ARTIST_FILE, 286);
+        CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 285);
+        CGS_ASSERT_AT(mpNetworkManager->GetStateManager(), "mpNetworkManager->GetStateManager()", CGS_ARTIST_FILE, 286);
         if (!mpNetworkManager->GetStateManager()->IsIdle())
         {
             return;
         }
 
-        CGS_ASSERT_AT(mpServerInterfacePlayerInfo != 0, "mpServerInterfacePlayerInfo", CGS_ARTIST_FILE, 293);
+        CGS_ASSERT_AT(mpServerInterfacePlayerInfo, "mpServerInterfacePlayerInfo", CGS_ARTIST_FILE, 293);
 
         switch (meCurrentStatus)
         {
@@ -708,8 +708,8 @@ namespace BrnNetwork
         {
             bool lbFinished = false;
 
-            CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 374);
-            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 374);
+            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent(),
                        "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 375);
 
             ServerInterfaceCustomCommands* lpCustomCommands = mpServerInterface->GetCustomCommandsComponent();
@@ -748,7 +748,7 @@ namespace BrnNetwork
     void NetworkPlayerStatsManager::CopyEvents(
         const BrnNetworkModuleIO::StatsInputInterface::StatsInputQueue* lpStatsEventQueue)
     {
-        CGS_ASSERT_AT(lpStatsEventQueue != 0, "lpStatsEventQueue", CGS_ARTIST_FILE, 428);
+        CGS_ASSERT_AT(lpStatsEventQueue, "lpStatsEventQueue", CGS_ARTIST_FILE, 428);
 
         for (s32 liEventIndex = 0; liEventIndex < lpStatsEventQueue->GetLength(); ++liEventIndex)
         {
@@ -759,8 +759,8 @@ namespace BrnNetwork
     // Hand the record just downloaded for the current request to the game.
     void NetworkPlayerStatsManager::CopyResultsToOutputBuffer(BrnNetworkModuleIO::OutputBuffer* lpOutputBuffer)
     {
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 810);
-        CGS_ASSERT_AT(lpOutputBuffer->GetStatsOutputInterface() != 0,
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 810);
+        CGS_ASSERT_AT(lpOutputBuffer->GetStatsOutputInterface(),
                    "lpOutputBuffer->GetStatsOutputInterface()", CGS_ARTIST_FILE, 811);
 
         NetworkPlayerStats* lpStats = mPlayerStatsCache.GetPlayerStats(mCurrentEventBeingProcessed.GetName());
@@ -775,10 +775,10 @@ namespace BrnNetwork
     {
         const s32 liNumberOfEvents = mEventQueue.GetLength();
 
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 211);
-        CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 216);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 217);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent() != 0,
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 211);
+        CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 216);
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 217);
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent(),
                    "mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()", CGS_ARTIST_FILE, 218);
 
         const f32 lfTimeTillStatsExpire =
@@ -807,7 +807,7 @@ namespace BrnNetwork
             {
                 lpStats->SetPlayerID(lEvent.GetPlayerID());
 
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 250);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 250);
                 const Time lExpiryTime(lfTimeTillStatsExpire);
                 // The flag is compared with true: ARTIST 0x82562098 tests the byte at +0x80 with
                 // `cmplwi r11,1` (a plain bool test gives `cmplwi r11,0`); BrnNetworkManager.cpp:1526
@@ -883,7 +883,7 @@ namespace BrnNetwork
     // A server-interface component failed: log its error, clear it and drop back to idle.
     bool NetworkPlayerStatsManager::CheckForAndHandleServerErrors(CgsNetwork::EComponents leComponent)
     {
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 450 /* ARTIST 0x82546B10 */);
 
@@ -910,13 +910,13 @@ namespace BrnNetwork
     {
         PlayerInfoData lPlayerInfo;
 
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 833 /* ARTIST 0x8255F440 */);
-        CGS_ASSERT_AT(mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
             CGS_ARTIST_FILE, 834 /* ARTIST 0x8255F46C */);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 835 /* ARTIST 0x8255F494 */);
         CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
@@ -939,7 +939,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lPlayerInfo.Prepare(),
             "lPlayerInfo.Prepare()",
             CGS_ARTIST_FILE, 852 /* ARTIST 0x8255F550 */);
-        CGS_ASSERT_AT(mpServerInterfacePlayerInfo != 0,
+        CGS_ASSERT_AT(mpServerInterfacePlayerInfo,
             "mpServerInterfacePlayerInfo",
             CGS_ARTIST_FILE, 854 /* ARTIST 0x8255F578 */);
         mpServerInterfacePlayerInfo->GetLocalPlayerInfo(&lPlayerInfo);
@@ -958,7 +958,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lPlayerInfo.Prepare(),
             "lPlayerInfo.Prepare()",
             CGS_ARTIST_FILE, 969 /* ARTIST 0x8255F740 */);
-        CGS_ASSERT_AT(mpServerInterfacePlayerInfo != 0,
+        CGS_ASSERT_AT(mpServerInterfacePlayerInfo,
             "mpServerInterfacePlayerInfo",
             CGS_ARTIST_FILE, 971 /* ARTIST 0x8255F768 */);
         mpServerInterfacePlayerInfo->GetLocalPlayerInfo(&lPlayerInfo);
@@ -1008,7 +1008,7 @@ namespace BrnNetwork
             if (lAggressorID != CgsNetwork::K_INVALID_PLAYER_ID && lAggressorID == lLocalPlayerID)
             {
                 NetworkPlayerStats* lpLocalPlayersStats = mPlayerStatsCache.GetPlayerStats(lLocalPlayerID);
-                CGS_ASSERT_AT(lpLocalPlayersStats != 0,
+                CGS_ASSERT_AT(lpLocalPlayersStats,
                     "lpLocalPlayersStats",
                     CGS_ARTIST_FILE, 1313 /* ARTIST 0x82552BC0 */);
                 if (lpLocalPlayersStats != 0)
@@ -1038,7 +1038,7 @@ namespace BrnNetwork
                 && mpNetworkManager->GetPlayerManager()->IsPlayerTurnToSendRoundRobinMessage(maStatsUpdateEntry[liEntryIndex].mPlayerID, true, 0))
             {
                 const NetworkPlayerStats* lpLocalPlayerStats = GetLocalPlayerStats();
-                CGS_ASSERT_AT(lpLocalPlayerStats != 0,
+                CGS_ASSERT_AT(lpLocalPlayerStats,
                     "lpLocalPlayerStats",
                     CGS_ARTIST_FILE, 1156 /* ARTIST 0x8255A280 */);
 

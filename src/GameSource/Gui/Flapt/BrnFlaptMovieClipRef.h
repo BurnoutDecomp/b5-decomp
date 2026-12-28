@@ -57,7 +57,7 @@ namespace BrnFlapt
         // line 217 of this header under the baked absolute path (FindChildMovieClip 0x8246B9FC).
         void Construct(BrnFlapt::MovieClipInstance* lpMovieClipInst, CgsGraphics::Im2dTransform* lpTransform)
         {
-            CGS_ASSERT_AT(lpMovieClipInst != 0, "lpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 217);
+            CGS_ASSERT_AT(lpMovieClipInst, "lpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 217);
             mpMovieClipInst = lpMovieClipInst;
             mpTransform = lpTransform;
         }
@@ -74,7 +74,7 @@ namespace BrnFlapt
         // (sret modeled, per the module house style, as a written-into buffer).
         void ResetTimeline()
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h", 272);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h", 272);
             mpMovieClipInst->ResetTimeline();
         }
         MovieClipRef FindChildMovieClip(const char* lpcName) const;
@@ -132,7 +132,7 @@ namespace BrnFlapt
         // ARTIST 0x8241DFC0.
         void SetPosition(const rw::math::vpu::Vector2 lPosition)
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 288);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 288);
             CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 289);
             mpTransform->mOriginXYZ.Set(lPosition.GetX(), lPosition.GetY(),
                                         rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero());
@@ -141,7 +141,7 @@ namespace BrnFlapt
         // ARTIST 0x8241E228.
         void SetPositionY(const VecFloat lPositionY)
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 343);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 343);
             CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 344);
             mpTransform->mOriginXYZ.Set(VecFloat(mpTransform->mOriginXYZ.GetX()), lPositionY,
                                         rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero());
@@ -150,8 +150,8 @@ namespace BrnFlapt
         // ARTIST 0x8241E0D0: a flat colour. Both alpha lanes are kept.
         void SetColour(const rw::math::vpu::Vector4 lv4RGBAColour)
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 304);
-            CGS_ASSERT_AT(mpTransform != 0, "mpTransform", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 305);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 304);
+            CGS_ASSERT_AT(mpTransform, "mpTransform", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 305);
             mpTransform->mColourScale.SetX(VecFloat(0.0f));
             mpTransform->mColourScale.SetY(VecFloat(0.0f));
             mpTransform->mColourScale.SetZ(VecFloat(0.0f));
@@ -163,7 +163,7 @@ namespace BrnFlapt
         // ARTIST 0x8241E340.
         rw::math::vpu::Vector2 GetPosition() const
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 358);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 358);
             CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 359);
             rw::math::vpu::Vector2 lPosition(mpTransform->mOriginXYZ.GetX(), mpTransform->mOriginXYZ.GetY());
             return lPosition;
@@ -172,7 +172,7 @@ namespace BrnFlapt
         // ARTIST 0x827DD618: right = (cos, sin), up = (-sin, cos).
         void SetRotation(const f32 lfRotation)
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "NULL != mpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 497);
+            CGS_ASSERT_AT(NULL != mpMovieClipInst, "NULL != mpMovieClipInst", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 497);
             CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h", 498);
             f32 lfCosRotation = rw::math::vpu::Cos(VecFloat(lfRotation));
             f32 lfSinRotation = rw::math::vpu::Sin(VecFloat(lfRotation));
@@ -182,7 +182,7 @@ namespace BrnFlapt
         // ARTIST 0x82428518: both basis directions are normalised, then scaled.
         void SetSizeScale(const rw::math::vpu::Vector2 lv2NewSizeScale)
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 434);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 434);
             CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 435);
             rw::math::vpu::Vector2 lXAxis(mpTransform->mRightUp.GetX(), mpTransform->mRightUp.GetY());
             rw::math::vpu::Vector2 lYAxis(mpTransform->mRightUp.GetZ(), mpTransform->mRightUp.GetW());
@@ -196,7 +196,7 @@ namespace BrnFlapt
         // ARTIST 0x8240E588.
         void SetColourScale(const rw::math::vpu::Vector4 lv4NewColourScale)
         {
-            CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 394);
+            CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 394);
             CGS_ASSERT_STREAM_AT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip", CGS_ARTIST_BRNFLAPTMOVIECLIPREF_H_FILE, 395);
             mpTransform->mColourScale = lv4NewColourScale;
         }

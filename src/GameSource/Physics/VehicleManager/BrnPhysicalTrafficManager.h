@@ -865,7 +865,7 @@ public:
     // PhysicalTrafficVehicle::IsSimple's (BrnPhysicalTrafficVehicle.h:382, 0x825B4ABC).
     SimpleVehiclePhysics* GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId)
     {
-        CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+        CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
                       CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 893);
         const u16 lu16TrafficIndex = lPhysicsVehicleId.GetEntityIndex();

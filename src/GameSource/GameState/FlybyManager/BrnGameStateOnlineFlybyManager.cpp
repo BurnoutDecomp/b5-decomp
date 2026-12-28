@@ -670,7 +670,7 @@ void OnlineFlybyManager::CalculateOnlineRivals()
 
     for (liPlayerIndex = 0; liPlayerIndex < liNumberOfRivalsToShow; ++liPlayerIndex)
     {
-        CGS_ASSERT_AT(laRivalRatings[liPlayerIndex].mPlayerID != GetGameStateModule()->GetLocalPlayerNetworkID(),
+        CGS_ASSERT_AT(laRivalRatings[liPlayerIndex].mPlayerID != GetLocalPlayerNetworkID(),
                       "laRivalRatings[liPlayerIndex].mPlayerID != GetLocalPlayerNetworkID()", CGS_ARTIST_FILE, 400);   // :400
         CGS_ASSERT_AT(laRivalRatings[liPlayerIndex].miRivalWeighting != -1,
                       "laRivalRatings[liPlayerIndex].miRivalWeighting != -1", CGS_ARTIST_FILE, 401);                   // :401

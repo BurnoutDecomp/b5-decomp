@@ -449,7 +449,7 @@ namespace BrnGui
     // GuiCache event (type 64) and latch its carried cache pointer into mpGuiCache.
     void OnlineScoreboards::UpdateGetCache()
     {
-        CGS_ASSERT_AT(mpGuiCache == NULL, "NULL == mpGuiCache", CGS_ARTIST_FILE, 473 /* ARTIST 0x82491818 */);   // cpp:473 (the cache must still be unset here)
+        CGS_ASSERT_AT(NULL == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 473 /* ARTIST 0x82491818 */);   // cpp:473 (the cache must still be unset here)
 
         // The same event walk every state's GetCache stage uses (OnlineMarkMan::UpdateGetCache is exact in it): the cache
         // event (id 64, DWARF GuiEventCache) carries the pointer, the assert is non-fatal and the store follows it.
@@ -462,13 +462,13 @@ namespace BrnGui
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
                 const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != NULL, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 483 /* ARTIST 0x82491888 */);   // cpp:483
+                CGS_ASSERT_AT(NULL != lpCacheEvent->mpCachePointer, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 483 /* ARTIST 0x82491888 */);   // cpp:483
                 mpGuiCache = lpCacheEvent->mpCachePointer;
                 break;
             }
         }
 
-        CGS_ASSERT_AT(mpGuiCache != NULL, "NULL != mpGuiCache", CGS_ARTIST_FILE, 492 /* ARTIST 0x824918B8 */);   // cpp:492
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 492 /* ARTIST 0x824918B8 */);   // cpp:492
     }
 }
 
@@ -521,8 +521,8 @@ namespace BrnGui
         // expansion (lbz / lbz / cmpwi / subf, 0x82486834..0x82486854), not a hand loop.
         const RoadSortData* lpRoadData1 = static_cast<const RoadSortData*>(lpData1);
         const RoadSortData* lpRoadData2 = static_cast<const RoadSortData*>(lpData2);
-        CGS_ASSERT_AT(lpRoadData1 != 0, "lpRoadData1", CGS_ARTIST_FILE, 173 /* ARTIST 0x82486800 */);
-        CGS_ASSERT_AT(lpRoadData2 != 0, "lpRoadData2", CGS_ARTIST_FILE, 174 /* ARTIST 0x82486824 */);
+        CGS_ASSERT_AT(lpRoadData1, "lpRoadData1", CGS_ARTIST_FILE, 173 /* ARTIST 0x82486800 */);
+        CGS_ASSERT_AT(lpRoadData2, "lpRoadData2", CGS_ARTIST_FILE, 174 /* ARTIST 0x82486824 */);
 
         return strcmp(lpRoadData1->lacRoadString, lpRoadData2->lacRoadString);
     }
@@ -1020,7 +1020,7 @@ namespace BrnGui
             switch (liEventId)
             {
                 case KI_EVENT_NETWORK_DISCONNECTED:
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 614);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 614);
 
                     // Latch the error the disconnect popup will show. The committed GuiCache
                     // inline IS the X360's store here (the event's leading word, or 0 when no
@@ -1113,7 +1113,7 @@ namespace BrnGui
                             std::memcpy(mCurrentTargetScorePlayerName.macName,
                                         lpTargetScoreResponse->macPlayerName,
                                         sizeof(mCurrentTargetScorePlayerName.macName));
-                            CGS_ASSERT_AT(mCurrentTargetScorePlayerName.macName[0] != 0,
+                            CGS_ASSERT_AT(!mCurrentTargetScorePlayerName.IsEmpty(),
                                        "!mCurrentTargetScorePlayerName.IsEmpty()", CGS_ARTIST_FILE, 711);
                         }
 
@@ -1131,7 +1131,7 @@ namespace BrnGui
                     std::memcpy(mCurrentTargetScorePlayerName.macName,
                                 lpDldChallengeable->macPlayerName,
                                 sizeof(mCurrentTargetScorePlayerName.macName));
-                    CGS_ASSERT_AT(mCurrentTargetScorePlayerName.macName[0] != 0,
+                    CGS_ASSERT_AT(!mCurrentTargetScorePlayerName.IsEmpty(),
                                "!mCurrentTargetScorePlayerName.IsEmpty()", CGS_ARTIST_FILE, 730);
 
                     mTable.SetTargetGamertag(mCurrentTargetScorePlayerName.macName);

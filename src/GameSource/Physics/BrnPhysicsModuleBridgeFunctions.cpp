@@ -475,10 +475,10 @@ namespace BrnPhysics
         {
             const InAddPotentialContact* lpContactEvent = &lpContactQueue->GetEvent(liContactIndex);
 
-            CGS_ASSERT_AT(GetIdOwner(lpContactEvent->mIDA) < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH), "lpContactEvent->mIDA.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 570);   // :570
+            CGS_ASSERT_AT(lpContactEvent->mIDA.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT, "lpContactEvent->mIDA.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 570);   // :570
             laiContactCounts[GetIdOwner(lpContactEvent->mIDA)]++;
 
-            CGS_ASSERT_AT(GetIdOwner(lpContactEvent->mIDB) < static_cast<u32>(KI_X360_ENTITYTYPE_HISTOGRAM_WIDTH), "lpContactEvent->mIDB.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 573);   // :573
+            CGS_ASSERT_AT(lpContactEvent->mIDB.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT, "lpContactEvent->mIDB.GetEntityIDOwner() < BrnWorld::E_ENTITYTYPE_COUNT", KAC_BRIDGE_FUNCTIONS_FILE, 573);   // :573
             laiContactCounts[GetIdOwner(lpContactEvent->mIDB)]++;
         }
 

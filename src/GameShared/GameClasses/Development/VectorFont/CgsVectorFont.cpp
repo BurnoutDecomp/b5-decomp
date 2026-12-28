@@ -117,7 +117,7 @@ namespace CgsDev
         {
             Vector3 l3DPos1(lPosition1.GetX(), lPosition1.GetY(), 0.0f);
             Vector3 l3DPos2(lPosition2.GetX(), lPosition2.GetY(), 0.0f);
-            CGS_ASSERT_AT(mp3DRenderer != 0, "mp3DRenderer", CGS_ARTIST_CGSVECTORFONT_FILE, 219);
+            CGS_ASSERT_AT(mp3DRenderer, "mp3DRenderer", CGS_ARTIST_CGSVECTORFONT_FILE, 219);
             mp3DRenderer->Draw2DLineForVectorFont(l3DPos1, l3DPos2, lColourRGBA);
         }
     }

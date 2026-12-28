@@ -103,7 +103,7 @@ namespace BrnDirector
             while (lpEvent != 0)
             {
                 lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 95);
+                CGS_ASSERT_AT(lpAcquire, "lpAcquire", CGS_ARTIST_FILE, 95);
 
                 lResourceHandle = lpAcquire->GetHandle();
                 mpTriggerData   = lResourceHandle;

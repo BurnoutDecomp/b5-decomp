@@ -158,7 +158,7 @@ namespace BrnGame
         s32                      liEventType;
 
         lpNetworkEventQueue = lpNetworkOutput->GetNetworkEventQueue();
-        CGS_ASSERT_AT(lpNetworkEventQueue != 0, "lpNetworkEventQueue", CGS_ARTIST_FILE, 465);
+        CGS_ASSERT_AT(lpNetworkEventQueue, "lpNetworkEventQueue", CGS_ARTIST_FILE, 465);
 
         liEventType = lpNetworkEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
@@ -170,7 +170,7 @@ namespace BrnGame
                     const NetIO::NetworkPlayerDisconnectedEvent* lpPlayerDisconnectedEvent =
                         static_cast<const NetIO::NetworkPlayerDisconnectedEvent*>(lpEvent);
                     GsIO::RemotePlayerDisconnectedEvent lPlayerDisconnectedEvent;
-                    CGS_ASSERT_AT(lpPlayerDisconnectedEvent != 0, "lpPlayerDisconnectedEvent", CGS_ARTIST_FILE, 482);
+                    CGS_ASSERT_AT(lpPlayerDisconnectedEvent, "lpPlayerDisconnectedEvent", CGS_ARTIST_FILE, 482);
                     if (lpPlayerDisconnectedEvent->GetDisconnectStatus() ==
                         NetIO::NetworkPlayerDisconnectedEvent::E_DISCONNECT_STATUS_DISCONNECTED)
                     {
@@ -185,7 +185,7 @@ namespace BrnGame
                     GsIO::RequestInviteEvent lRequestInviteEvent;
                     const NetIO::NetworkOutInviteRequest* lpInviteRequestEvent =
                         static_cast<const NetIO::NetworkOutInviteRequest*>(lpEvent);
-                    CGS_ASSERT_AT(lpInviteRequestEvent != 0, "lpInviteRequestEvent", CGS_ARTIST_FILE, 502);
+                    CGS_ASSERT_AT(lpInviteRequestEvent, "lpInviteRequestEvent", CGS_ARTIST_FILE, 502);
                     lRequestInviteEvent.mInviteParams = lpInviteRequestEvent->mInviteParams;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lRequestInviteEvent);
                     break;
@@ -196,11 +196,11 @@ namespace BrnGame
                     GsIO::OnlineGameParamsChanged lParamsChangedEvent;
                     const NetIO::NetworkOutGameParamsChanged* lpNetworkEvent =
                         static_cast<const NetIO::NetworkOutGameParamsChanged*>(lpEvent);
-                    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 516);
+                    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 516);
                     lParamsChangedEvent.mbIsRanked = lpNetworkEvent->mbRanked;
                     lParamsChangedEvent.meGameMode = static_cast<GsIO::EGameModeType>(lpNetworkEvent->meGameMode);
-                    CGS_ASSERT_AT(lpGameStateInput != 0, "lpGameStateInput", CGS_ARTIST_FILE, 521);
-                    CGS_ASSERT_AT(lpGameStateInput->GetGameEventQueue() != 0, "lpGameStateInput->GetGameEventQueue()", CGS_ARTIST_FILE, 522);
+                    CGS_ASSERT_AT(lpGameStateInput, "lpGameStateInput", CGS_ARTIST_FILE, 521);
+                    CGS_ASSERT_AT(lpGameStateInput->GetGameEventQueue(), "lpGameStateInput->GetGameEventQueue()", CGS_ARTIST_FILE, 522);
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lParamsChangedEvent);
                     break;
                 }
@@ -217,7 +217,7 @@ namespace BrnGame
                     GsIO::OnlineGameLaunchedEvent lLaunchedEvent;
                     const NetIO::NetworkOutLaunchedEvent* lpLaunchedEvent =
                         static_cast<const NetIO::NetworkOutLaunchedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpLaunchedEvent != 0, "lpLaunchedEvent", CGS_ARTIST_FILE, 540);
+                    CGS_ASSERT_AT(lpLaunchedEvent, "lpLaunchedEvent", CGS_ARTIST_FILE, 540);
                     lLaunchedEvent.mbSuccessfulLaunch = lpLaunchedEvent->mbSuccessfulLaunch;
                     lLaunchedEvent.miVehicleClassLimit = lpLaunchedEvent->miVehicleClassLimit;
                     lLaunchedEvent.mbHostChoiceCarAndNotHost = lpLaunchedEvent->mbHostChoiceCarAndNotHost;
@@ -268,7 +268,7 @@ namespace BrnGame
                     GsIO::OnlineRoadRulesPersonalBestRecvEvent lRoadRulesPBEvent;
                     const NetIO::NetworkOutRecvRoadRulesPBEvent* lpRoadRulesPersonalBest =
                         static_cast<const NetIO::NetworkOutRecvRoadRulesPBEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpRoadRulesPersonalBest != 0, "lpRoadRulesPersonalBest", CGS_ARTIST_FILE, 602);
+                    CGS_ASSERT_AT(lpRoadRulesPersonalBest, "lpRoadRulesPersonalBest", CGS_ARTIST_FILE, 602);
                     CgsCore::MemCpy(&lRoadRulesPBEvent.mPersonalBestScore, &lpRoadRulesPersonalBest->mPersonalBestScore, sizeof(lRoadRulesPBEvent.mPersonalBestScore));
                     lRoadRulesPBEvent.mPersonalBestPlayerID = lpRoadRulesPersonalBest->mPersonalBestPlayerID;
                     lRoadRulesPBEvent.mPersonalBestChallengeIndex = lpRoadRulesPersonalBest->mPersonalBestChallengeIndex;
@@ -282,7 +282,7 @@ namespace BrnGame
                     GsIO::OnlineRoadRulesUploadedEvent lRoadRulesUploadedEvent;
                     const NetIO::NetworkOutRecvRoadRulesUploadedEvent* lpRoadRulesUploadedEvent =
                         static_cast<const NetIO::NetworkOutRecvRoadRulesUploadedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpRoadRulesUploadedEvent != 0, "lpRoadRulesUploadedEvent", CGS_ARTIST_FILE, 624);
+                    CGS_ASSERT_AT(lpRoadRulesUploadedEvent, "lpRoadRulesUploadedEvent", CGS_ARTIST_FILE, 624);
                     lRoadRulesUploadedEvent.mStartUploadIndex = lpRoadRulesUploadedEvent->mStartUploadIndex;
                     lRoadRulesUploadedEvent.mEndUploadIndex = lpRoadRulesUploadedEvent->mEndUploadIndex;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lRoadRulesUploadedEvent);
@@ -294,7 +294,7 @@ namespace BrnGame
                     GsIO::OnlineRoadRulesDownloadedEvent lRoadRulesDownloadedEvent;
                     const NetIO::NetworkOutRoadRulesDownloadedEvent* lpRoadRulesDownloadedEvent =
                         static_cast<const NetIO::NetworkOutRoadRulesDownloadedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpRoadRulesDownloadedEvent != 0, "lpRoadRulesDownloadedEvent", CGS_ARTIST_FILE, 642);
+                    CGS_ASSERT_AT(lpRoadRulesDownloadedEvent, "lpRoadRulesDownloadedEvent", CGS_ARTIST_FILE, 642);
                     lRoadRulesDownloadedEvent.muTimestampOfDownload = lpRoadRulesDownloadedEvent->muTimestampOfDownload;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lRoadRulesDownloadedEvent);
                     break;
@@ -317,7 +317,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutLocalPlayerConnected* lpPlayerConnectedEvent =
                         static_cast<const NetIO::NetworkOutLocalPlayerConnected*>(lpEvent);
-                    CGS_ASSERT_AT(lpPlayerConnectedEvent != 0, "lpPlayerConnectedEvent", CGS_ARTIST_FILE, 674);
+                    CGS_ASSERT_AT(lpPlayerConnectedEvent, "lpPlayerConnectedEvent", CGS_ARTIST_FILE, 674);
                     GsIO::LocalPlayerConnectedEvent lPlayerConnectedEvent;
                     lPlayerConnectedEvent.mNetworkPlayerID = lpPlayerConnectedEvent->mPlayerID;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lPlayerConnectedEvent);
@@ -329,7 +329,7 @@ namespace BrnGame
                     GsIO::OnlineNetworkPlayerCollectableEvent lNetworkPlayerCollectableEvent;
                     const NetIO::NetworkOutNetworkPlayerCollectableEvent* lpCollectableEvent =
                         static_cast<const NetIO::NetworkOutNetworkPlayerCollectableEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpCollectableEvent != 0, "lpCollectableEvent", CGS_ARTIST_FILE, 687);
+                    CGS_ASSERT_AT(lpCollectableEvent, "lpCollectableEvent", CGS_ARTIST_FILE, 687);
                     lNetworkPlayerCollectableEvent.mID = lpCollectableEvent->mID;
                     lNetworkPlayerCollectableEvent.meType = lpCollectableEvent->meType;
                     lNetworkPlayerCollectableEvent.mNetworkPlayerID = lpCollectableEvent->mNetworkPlayerID;
@@ -349,7 +349,7 @@ namespace BrnGame
                     BrnGameState::OnlineImageReceivedEvent lImageReceievedEvent;
                     const NetIO::NetworkOutImageReceivedEvent* lpImageReceivedEvent =
                         static_cast<const NetIO::NetworkOutImageReceivedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpImageReceivedEvent != 0, "lpImageReceivedEvent", CGS_ARTIST_FILE, 710);
+                    CGS_ASSERT_AT(lpImageReceivedEvent, "lpImageReceivedEvent", CGS_ARTIST_FILE, 710);
                     lImageReceievedEvent.miCaptureCarWord = lpImageReceivedEvent->meImageSenderRaceCarIndex;
                     lImageReceievedEvent.meImageType = lpImageReceivedEvent->meReceivedImageType;
                     lImageReceievedEvent.mImageId = lpImageReceivedEvent->mRoadID;
@@ -362,7 +362,7 @@ namespace BrnGame
                     BrnGameState::ImageToSaveEvent lImageToSaveEvent;
                     const NetIO::NetworkOutMugshotToSaveEvent* lpMugshotToSaveEvent =
                         static_cast<const NetIO::NetworkOutMugshotToSaveEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpMugshotToSaveEvent != 0, "lpMugshotToSaveEvent", CGS_ARTIST_FILE, 728);
+                    CGS_ASSERT_AT(lpMugshotToSaveEvent, "lpMugshotToSaveEvent", CGS_ARTIST_FILE, 728);
                     lImageToSaveEvent.meImageType = lpMugshotToSaveEvent->meImageGalleryType;
                     lImageToSaveEvent.mUniquePlayerID = lpMugshotToSaveEvent->mUniquePlayerID;
                     lImageToSaveEvent.mpTexture = lpMugshotToSaveEvent->mpTexture;
@@ -375,7 +375,7 @@ namespace BrnGame
                     GsIO::BurningHomeRunSwitchRunnerEvent lGameStateSwitchRunnerEvent;
                     const NetIO::NetworkOutSwitchBurningHomeRunRunner* lpNetworkSwitchRunnerEvent =
                         static_cast<const NetIO::NetworkOutSwitchBurningHomeRunRunner*>(lpEvent);
-                    CGS_ASSERT_AT(lpNetworkSwitchRunnerEvent != 0, "lpNetworkSwitchRunnerEvent", CGS_ARTIST_FILE, 744);
+                    CGS_ASSERT_AT(lpNetworkSwitchRunnerEvent, "lpNetworkSwitchRunnerEvent", CGS_ARTIST_FILE, 744);
                     lGameStateSwitchRunnerEvent.mNewRunnerPlayerID = lpNetworkSwitchRunnerEvent->mNewRunnerID;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lGameStateSwitchRunnerEvent);
                     break;
@@ -386,7 +386,7 @@ namespace BrnGame
                     GsIO::OnlineRoadRulesConnectInfoEvent lRoadRulesConnectEvent;
                     const NetIO::NetworkOutRoadRulesConnectedOnlineEvent* lpNetworkRRConnectEvent =
                         static_cast<const NetIO::NetworkOutRoadRulesConnectedOnlineEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpNetworkRRConnectEvent != 0, "lpNetworkRRConnectEvent", CGS_ARTIST_FILE, 759);
+                    CGS_ASSERT_AT(lpNetworkRRConnectEvent, "lpNetworkRRConnectEvent", CGS_ARTIST_FILE, 759);
                     lRoadRulesConnectEvent.muLastRoadRulesResetTime = lpNetworkRRConnectEvent->muLastRoadRulesResetTime;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lRoadRulesConnectEvent);
                     break;
@@ -397,7 +397,7 @@ namespace BrnGame
                     GsIO::NewRemoteBurnoutSkillzEvent lGamestateSkillzEvent;
                     const NetIO::NetworkOutBurnoutSkillzChanged* lpBurnoutSkillzNetworkEvent =
                         static_cast<const NetIO::NetworkOutBurnoutSkillzChanged*>(lpEvent);
-                    CGS_ASSERT_AT(lpBurnoutSkillzNetworkEvent != 0, "lpBurnoutSkillzNetworkEvent", CGS_ARTIST_FILE, 774);
+                    CGS_ASSERT_AT(lpBurnoutSkillzNetworkEvent, "lpBurnoutSkillzNetworkEvent", CGS_ARTIST_FILE, 774);
                     lGamestateSkillzEvent.mPlayerID = lpBurnoutSkillzNetworkEvent->mPlayerID;
                     lGamestateSkillzEvent.mNewSkillzData = lpBurnoutSkillzNetworkEvent->mNewSkillzData;
                     lGamestateSkillzEvent.mbInitialData = lpBurnoutSkillzNetworkEvent->mbInitialData;
@@ -410,7 +410,7 @@ namespace BrnGame
                     GsIO::ShowtimeUpdateEvent lShowtimeUpdateEvent;
                     const NetIO::NetworkOutShowtimeUpdate* lpShowtimeUpdateNetworkEvent =
                         static_cast<const NetIO::NetworkOutShowtimeUpdate*>(lpEvent);
-                    CGS_ASSERT_AT(lpShowtimeUpdateNetworkEvent != 0, "lpShowtimeUpdateNetworkEvent", CGS_ARTIST_FILE, 790);
+                    CGS_ASSERT_AT(lpShowtimeUpdateNetworkEvent, "lpShowtimeUpdateNetworkEvent", CGS_ARTIST_FILE, 790);
                     lShowtimeUpdateEvent.mPlayerID = lpShowtimeUpdateNetworkEvent->mPlayerID;
                     lShowtimeUpdateEvent.miShowtimeScore = lpShowtimeUpdateNetworkEvent->miShowtimeScore;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lShowtimeUpdateEvent);
@@ -422,7 +422,7 @@ namespace BrnGame
                     GsIO::ShowtimeModeSwitchEvent lShowtimeModeSwitchEvent;
                     const NetIO::NetworkOutShowtimeSwitch* lpShowtimeModeSwitchNetworkEvent =
                         static_cast<const NetIO::NetworkOutShowtimeSwitch*>(lpEvent);
-                    CGS_ASSERT_AT(lpShowtimeModeSwitchNetworkEvent != 0, "lpShowtimeModeSwitchNetworkEvent", CGS_ARTIST_FILE, 806);
+                    CGS_ASSERT_AT(lpShowtimeModeSwitchNetworkEvent, "lpShowtimeModeSwitchNetworkEvent", CGS_ARTIST_FILE, 806);
                     lShowtimeModeSwitchEvent.mPlayerID = lpShowtimeModeSwitchNetworkEvent->mPlayerID;
                     lShowtimeModeSwitchEvent.miFinalScore = lpShowtimeModeSwitchNetworkEvent->miFinalShowtimeScore;
                     lShowtimeModeSwitchEvent.mbEnteringShowtime = lpShowtimeModeSwitchNetworkEvent->mbEnteringShowtime;
@@ -434,7 +434,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutFreeburnChallenge* lpFreeburnChallengeNetworkEvent =
                         static_cast<const NetIO::NetworkOutFreeburnChallenge*>(lpEvent);
-                    CGS_ASSERT_AT(lpFreeburnChallengeNetworkEvent != 0, "lpFreeburnChallengeNetworkEvent", CGS_ARTIST_FILE, 821);
+                    CGS_ASSERT_AT(lpFreeburnChallengeNetworkEvent, "lpFreeburnChallengeNetworkEvent", CGS_ARTIST_FILE, 821);
                     // EChallengeEventType: SELECTED (0), TRIGGERED (1), ACTION_SUCCESS (2), RESET (3), reset every action (4).
                     if (lpFreeburnChallengeNetworkEvent->meEventType == 0)
                     {
@@ -484,7 +484,7 @@ namespace BrnGame
                     GsIO::OnlineNewHostEvent lGameStateNewHostEvent;
                     const NetIO::NetworkOutHostChangedEvent* lpNetworkNewHostEvent =
                         static_cast<const NetIO::NetworkOutHostChangedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpNetworkNewHostEvent != 0, "lpNetworkNewHostEvent", CGS_ARTIST_FILE, 878);
+                    CGS_ASSERT_AT(lpNetworkNewHostEvent, "lpNetworkNewHostEvent", CGS_ARTIST_FILE, 878);
                     lGameStateNewHostEvent.mbIsLocalPlayerNowHost = lpNetworkNewHostEvent->mbIsLocalPlayerNowHost;
                     lGameStateNewHostEvent.mbIsFirstHost = lpNetworkNewHostEvent->mbIsFirstHost;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lGameStateNewHostEvent);
@@ -496,7 +496,7 @@ namespace BrnGame
                     BrnGameState::OnlineImageCaptureAbortedEvent lAbortDisplayEvent;
                     const NetIO::NetworkOutAbortImageCaptureEvent* lpAbortCaptureEvent =
                         static_cast<const NetIO::NetworkOutAbortImageCaptureEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpAbortCaptureEvent != 0, "lpAbortCaptureEvent", CGS_ARTIST_FILE, 893);
+                    CGS_ASSERT_AT(lpAbortCaptureEvent, "lpAbortCaptureEvent", CGS_ARTIST_FILE, 893);
                     lAbortDisplayEvent.mbAbortCaptureMachine = lpAbortCaptureEvent->mbCapture;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lAbortDisplayEvent);
                     break;
@@ -507,7 +507,7 @@ namespace BrnGame
                     GsIO::FburnChallengeSuccessUpdateEvent lFburnChallengeSuccessUpdateEvent;
                     const NetIO::NetworkOutFburnChallengeSuccessUpdateEvent* lpFburnChallengeSuccessUpdateEvent =
                         static_cast<const NetIO::NetworkOutFburnChallengeSuccessUpdateEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpFburnChallengeSuccessUpdateEvent != 0, "lpFburnChallengeSuccessUpdateEvent", CGS_ARTIST_FILE, 908);
+                    CGS_ASSERT_AT(lpFburnChallengeSuccessUpdateEvent, "lpFburnChallengeSuccessUpdateEvent", CGS_ARTIST_FILE, 908);
                     lFburnChallengeSuccessUpdateEvent.mChallengeSuccessUpdate = lpFburnChallengeSuccessUpdateEvent->mChallengeSuccessUpdate;
                     lFburnChallengeSuccessUpdateEvent.meActiveRaceCarIndex = lpFburnChallengeSuccessUpdateEvent->meActiveRaceCarIndex;
                     lFburnChallengeSuccessUpdateEvent.miChallengeUpdateFrame = lpFburnChallengeSuccessUpdateEvent->miChallengeUpdateFrame;
@@ -521,7 +521,7 @@ namespace BrnGame
                     GsIO::FburnChallengeSuccessEvent lFburnChallengeSuccessEvent;
                     const NetIO::NetworkOutFburnChallengeSuccessEvent* lpFburnChallengeSuccessEvent =
                         static_cast<const NetIO::NetworkOutFburnChallengeSuccessEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpFburnChallengeSuccessEvent != 0, "lpFburnChallengeSuccessEvent", CGS_ARTIST_FILE, 927);
+                    CGS_ASSERT_AT(lpFburnChallengeSuccessEvent, "lpFburnChallengeSuccessEvent", CGS_ARTIST_FILE, 927);
                     lFburnChallengeSuccessEvent.miChallengeUpdateFrame = lpFburnChallengeSuccessEvent->miFramesSinceNetworkStart;
                     CgsCore::MemCpy(lFburnChallengeSuccessEvent.mafActionScores, lpFburnChallengeSuccessEvent->mafActionScores, sizeof(lFburnChallengeSuccessEvent.mafActionScores));
                     CgsCore::MemCpy(lFburnChallengeSuccessEvent.mabSuccessfulActions, lpFburnChallengeSuccessEvent->mabSuccessfulActions, sizeof(lFburnChallengeSuccessEvent.mabSuccessfulActions));
@@ -536,7 +536,7 @@ namespace BrnGame
                     GsIO::ActiveFburnChallengeEvent lActiveFBurnChallengeEvent;
                     const NetIO::NetworkOutActiveFburnChallengeEvent* lpActiveFreeburnChallengeEvent =
                         static_cast<const NetIO::NetworkOutActiveFburnChallengeEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent != 0, "lpActiveFreeburnChallengeEvent", CGS_ARTIST_FILE, 955);
+                    CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent, "lpActiveFreeburnChallengeEvent", CGS_ARTIST_FILE, 955);
                     lActiveFBurnChallengeEvent.mChallengeID = lpActiveFreeburnChallengeEvent->mChallengeID;
                     lActiveFBurnChallengeEvent.miNumPlayersInChallenge = lpActiveFreeburnChallengeEvent->miNumPlayersInChallenge;
                     CgsCore::MemCpy(lActiveFBurnChallengeEvent.maePlayersInChallengeARCI, lpActiveFreeburnChallengeEvent->maePlayersInChallengeARCI,
@@ -549,7 +549,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutRemotePlayerHitCheckpoint* lpNetworkCheckpointEvent =
                         static_cast<const NetIO::NetworkOutRemotePlayerHitCheckpoint*>(lpEvent);
-                    CGS_ASSERT_AT(lpNetworkCheckpointEvent != 0, "lpNetworkCheckpointEvent", CGS_ARTIST_FILE, 975);
+                    CGS_ASSERT_AT(lpNetworkCheckpointEvent, "lpNetworkCheckpointEvent", CGS_ARTIST_FILE, 975);
                     GsIO::RemotePlayerTriggeredCheckpoint lGameStateCheckpointEvent;
                     lGameStateCheckpointEvent.miCheckpointIndex = lpNetworkCheckpointEvent->miCheckpointIndex;
                     lGameStateCheckpointEvent.mNetworkPlayerID = lpNetworkCheckpointEvent->mNetworkPlayerID;
@@ -561,7 +561,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutStuntScoreUpdatedEvent* lpNetworkStuntScoreUpdatedEvent =
                         static_cast<const NetIO::NetworkOutStuntScoreUpdatedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpNetworkStuntScoreUpdatedEvent != 0, "lpNetworkStuntScoreUpdatedEvent", CGS_ARTIST_FILE, 990);
+                    CGS_ASSERT_AT(lpNetworkStuntScoreUpdatedEvent, "lpNetworkStuntScoreUpdatedEvent", CGS_ARTIST_FILE, 990);
                     GsIO::StuntScoreUpdatedEvent lStuntScoreUpdatedEvent;
                     lStuntScoreUpdatedEvent.miStuntScore = lpNetworkStuntScoreUpdatedEvent->miStuntScore;
                     lStuntScoreUpdatedEvent.mNetworkPlayerID = lpNetworkStuntScoreUpdatedEvent->mNetworkPlayerID;
@@ -573,7 +573,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutRivalCount* lpNetworkRivalCountEvent =
                         static_cast<const NetIO::NetworkOutRivalCount*>(lpEvent);
-                    CGS_ASSERT_AT(lpNetworkRivalCountEvent != 0, "lpNetworkRivalCountEvent", CGS_ARTIST_FILE, 1005);
+                    CGS_ASSERT_AT(lpNetworkRivalCountEvent, "lpNetworkRivalCountEvent", CGS_ARTIST_FILE, 1005);
                     GsIO::OnlineRivalCount lOnlineRivalCountEvent;
                     lOnlineRivalCountEvent.miRivalCount = lpNetworkRivalCountEvent->miNumberOfRivals;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lOnlineRivalCountEvent);
@@ -599,7 +599,7 @@ namespace BrnGame
                     GsIO::BuddyRemovedEvent lBuddyRemovedEvent;
                     const NetIO::NetworkOutBuddyRemovedEvent* lpBuddyRemovedEvent =
                         static_cast<const NetIO::NetworkOutBuddyRemovedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpBuddyRemovedEvent != 0, "lpBuddyRemovedEvent", CGS_ARTIST_FILE, 1036);
+                    CGS_ASSERT_AT(lpBuddyRemovedEvent, "lpBuddyRemovedEvent", CGS_ARTIST_FILE, 1036);
                     lBuddyRemovedEvent.mRemovedBuddyName = lpBuddyRemovedEvent->mRemovedBuddyName;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lBuddyRemovedEvent);
                     break;
@@ -610,7 +610,7 @@ namespace BrnGame
                     GsIO::InstantFreeburnEvent lInstantFreeburnEvent;
                     const NetIO::NetworkOutInstantFreeburnEvent* lpInstantFreeburnEvent =
                         static_cast<const NetIO::NetworkOutInstantFreeburnEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpInstantFreeburnEvent != 0, "lpInstantFreeburnEvent", CGS_ARTIST_FILE, 1053);
+                    CGS_ASSERT_AT(lpInstantFreeburnEvent, "lpInstantFreeburnEvent", CGS_ARTIST_FILE, 1053);
                     lInstantFreeburnEvent.mbIsDoingInstantFreeburn = lpInstantFreeburnEvent->mbIsDoingInstantFreeburn;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lInstantFreeburnEvent);
                     break;
@@ -621,7 +621,7 @@ namespace BrnGame
                     GsIO::TargetEventScoreEvent lTargetEventScore;
                     const NetIO::NetworkOutTargetScoreEvent* lpTargetScoreEvent =
                         static_cast<const NetIO::NetworkOutTargetScoreEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpTargetScoreEvent != 0, "lpTargetScoreEvent", CGS_ARTIST_FILE, 1068);
+                    CGS_ASSERT_AT(lpTargetScoreEvent, "lpTargetScoreEvent", CGS_ARTIST_FILE, 1068);
                     lTargetEventScore.mHead = reinterpret_cast<const GsIO::TargetEventScore::OpaqueHead&>(lpTargetScoreEvent->mPlayerID);
                     lTargetEventScore.mEventId = lpTargetScoreEvent->mScoreboardSlot;
                     lTargetEventScore.miScore = lpTargetScoreEvent->miValue;
@@ -635,7 +635,7 @@ namespace BrnGame
                     GsIO::DldScoreboardEvent lDldScoreboardEvent;
                     const NetIO::NetworkOutDldChallengeableEvent* lpDldChallengeableEvent =
                         static_cast<const NetIO::NetworkOutDldChallengeableEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpDldChallengeableEvent != 0, "lpDldChallengeableEvent", CGS_ARTIST_FILE, 1088);
+                    CGS_ASSERT_AT(lpDldChallengeableEvent, "lpDldChallengeableEvent", CGS_ARTIST_FILE, 1088);
                     lDldScoreboardEvent.mEventId = lpDldChallengeableEvent->mID;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lDldScoreboardEvent);
                     break;
@@ -646,7 +646,7 @@ namespace BrnGame
                     GsIO::UploadedModeScoresEvent lUploadedModeScoresEvent;
                     const NetIO::NetworkOutUploadedModeScoresEvent* lpUploadedModeScoresEvent =
                         static_cast<const NetIO::NetworkOutUploadedModeScoresEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpUploadedModeScoresEvent != 0, "lpUploadedModeScoresEvent", CGS_ARTIST_FILE, 1105);
+                    CGS_ASSERT_AT(lpUploadedModeScoresEvent, "lpUploadedModeScoresEvent", CGS_ARTIST_FILE, 1105);
                     lUploadedModeScoresEvent.maEventIds = lpUploadedModeScoresEvent->maUploadedModeScores;
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lUploadedModeScoresEvent);
                     break;
@@ -657,7 +657,7 @@ namespace BrnGame
                     GsIO::StuntMultiplierEvent lStuntMultiplierEvent;
                     const NetIO::NetworkOutStuntMultiplierEvent* lpStuntMultiplierEvent =
                         static_cast<const NetIO::NetworkOutStuntMultiplierEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpStuntMultiplierEvent != 0, "lpStuntMultiplierEvent", CGS_ARTIST_FILE, 1122);
+                    CGS_ASSERT_AT(lpStuntMultiplierEvent, "lpStuntMultiplierEvent", CGS_ARTIST_FILE, 1122);
                     lStuntMultiplierEvent.mNetworkPlayerID = lpStuntMultiplierEvent->mNetworkPlayerID;
                     lStuntMultiplierEvent.miStuntMultiplier = lpStuntMultiplierEvent->miStuntMultiplier;
                     lStuntMultiplierEvent.mi64MultiplierData = lpStuntMultiplierEvent->mi64MultiplierData;
@@ -670,7 +670,7 @@ namespace BrnGame
                     GsIO::TeamSelectionEvent lTeamSelectionEvent;
                     const NetIO::NetworkOutTeamSelectionEvent* lpTeamSelectionEvent =
                         static_cast<const NetIO::NetworkOutTeamSelectionEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpTeamSelectionEvent != 0, "lpTeamSelectionEvent", CGS_ARTIST_FILE, 1141);
+                    CGS_ASSERT_AT(lpTeamSelectionEvent, "lpTeamSelectionEvent", CGS_ARTIST_FILE, 1141);
                     CgsCore::MemCpy(lTeamSelectionEvent.maePlayerTeam, lpTeamSelectionEvent->maePlayerTeam, sizeof(lTeamSelectionEvent.maePlayerTeam));
                     lpGameStateInput->GetGameEventQueue()->AddGameEvent(lTeamSelectionEvent);
                     break;
@@ -699,7 +699,7 @@ namespace BrnGame
         s32                      liEventType;
 
         lpNetworkEventQueue = lpNetworkOutput->GetNetworkEventQueue();
-        CGS_ASSERT_AT(lpNetworkEventQueue != 0, "lpNetworkEventQueue", CGS_ARTIST_FILE, 1182);
+        CGS_ASSERT_AT(lpNetworkEventQueue, "lpNetworkEventQueue", CGS_ARTIST_FILE, 1182);
 
         liEventType = lpNetworkEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
@@ -773,7 +773,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutGameParamsChanged* lpParamsChangedEvent =
                         static_cast<const NetIO::NetworkOutGameParamsChanged*>(lpEvent);
-                    CGS_ASSERT_AT(lpParamsChangedEvent != 0, "lpParamsChangedEvent", CGS_ARTIST_FILE, 1275);
+                    CGS_ASSERT_AT(lpParamsChangedEvent, "lpParamsChangedEvent", CGS_ARTIST_FILE, 1275);
                     BrnGui::GuiEventNetworkGameParams lGameParamsChangedEvent;
                     lGameParamsChangedEvent.mbInfiniteBoost = lpParamsChangedEvent->mbInfiniteBoost;
                     lGameParamsChangedEvent.miVehicleClass = lpParamsChangedEvent->miVehicleClass;
@@ -798,7 +798,7 @@ namespace BrnGame
                     BrnGui::GuiEventNetworkLeftGame lEvent;
                     const NetIO::NetworkOutPlayerLeftGame* lpPlayerLeftGameEvent =
                         static_cast<const NetIO::NetworkOutPlayerLeftGame*>(lpEvent);
-                    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 1303);
+                    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1303);
                     lEvent.meLeftGameReason = lpPlayerLeftGameEvent->meLeftGameReason;
                     lEvent.meKickReason = lpPlayerLeftGameEvent->meKickReason;
                     mGuiModule.AddGuiEvent(lEvent, lpGuiInput);
@@ -810,7 +810,7 @@ namespace BrnGame
                     BrnGui::GuiEventNetworkPostGameProcessingFinished lEvent;
                     const NetIO::NetworkOutPostGameProcessingFinished* lpPostGameProcessingFinished =
                         static_cast<const NetIO::NetworkOutPostGameProcessingFinished*>(lpEvent);
-                    CGS_ASSERT_AT(lpPostGameProcessingFinished != 0, "lpPostGameProcessingFinished", CGS_ARTIST_FILE, 1317);
+                    CGS_ASSERT_AT(lpPostGameProcessingFinished, "lpPostGameProcessingFinished", CGS_ARTIST_FILE, 1317);
                     lEvent.mbIsStillInGame = lpPostGameProcessingFinished->mbIsStillInGame;
                     mGuiModule.AddGuiEvent(lEvent, lpGuiInput);
                     break;
@@ -820,7 +820,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutLaunchEvent* lpLaunchEvent =
                         static_cast<const NetIO::NetworkOutLaunchEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpLaunchEvent != 0, "lpLaunchEvent", CGS_ARTIST_FILE, 1332);
+                    CGS_ASSERT_AT(lpLaunchEvent, "lpLaunchEvent", CGS_ARTIST_FILE, 1332);
                     CgsGui::GuiEventNetworkLaunching lEvent;
                     lEvent.miGameModeType = lpLaunchEvent->meGameModeType;
                     lEvent.mHostPlayerID = lpLaunchEvent->mHostPlayerID;
@@ -972,7 +972,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutInstantFreeburnComplete* lpFreeburnComplete =
                         static_cast<const NetIO::NetworkOutInstantFreeburnComplete*>(lpEvent);
-                    CGS_ASSERT_AT(lpFreeburnComplete != 0, "lpFreeburnComplete", CGS_ARTIST_FILE, 1506);
+                    CGS_ASSERT_AT(lpFreeburnComplete, "lpFreeburnComplete", CGS_ARTIST_FILE, 1506);
                     if (!lpFreeburnComplete->mbSuccess)
                     {
                         BrnGui::GuiEventInstantFreeburnSearchFailed lSearchFailedEvent;
@@ -989,7 +989,7 @@ namespace BrnGame
                     BrnGui::GuiEventOnlineAccountSettings lAccountSettings;
                     const NetIO::NetworkOutAccountSettings* lpAccountSettings =
                         static_cast<const NetIO::NetworkOutAccountSettings*>(lpEvent);
-                    CGS_ASSERT_AT(lpAccountSettings != 0, "lpAccountSettings", CGS_ARTIST_FILE, 1526);
+                    CGS_ASSERT_AT(lpAccountSettings, "lpAccountSettings", CGS_ARTIST_FILE, 1526);
                     lAccountSettings.mbAgreeToShareInfoEA = lpAccountSettings->mbAgreeToShareInfoEA;
                     lAccountSettings.mbAgreeToShareInfoPartners = lpAccountSettings->mbAgreeToShareInfoPartners;
                     lAccountSettings.mbTelemetryEnable = lpAccountSettings->mbTelemetryEnable;
@@ -1002,7 +1002,7 @@ namespace BrnGame
                     BrnGui::GuiEventCamPicCompressed lCamPicCompressedEvent;
                     const NetIO::NetworkOutCamPicCompressedEvent* lpCamPicCompressedEvent =
                         static_cast<const NetIO::NetworkOutCamPicCompressedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpCamPicCompressedEvent != 0, "lpCamPicCompressedEvent", CGS_ARTIST_FILE, 1543);
+                    CGS_ASSERT_AT(lpCamPicCompressedEvent, "lpCamPicCompressedEvent", CGS_ARTIST_FILE, 1543);
                     lCamPicCompressedEvent.meCompressedFormat = lpCamPicCompressedEvent->meCompressedFormat;
                     lCamPicCompressedEvent.miCompressedPixelSize = lpCamPicCompressedEvent->miCompressedPixelSize;
                     lCamPicCompressedEvent.mpcCompressedPixels = lpCamPicCompressedEvent->mpcCompressedPixels;
@@ -1015,7 +1015,7 @@ namespace BrnGame
                     BrnGui::GuiEventNetworkPlayerLeftLobby lPlayerLeftLobbyEvent;
                     const NetIO::NetworkOutPlayerRemovedEvent* lpPlayerRemovedEvent =
                         static_cast<const NetIO::NetworkOutPlayerRemovedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpPlayerRemovedEvent != 0, "lpPlayerRemovedEvent", CGS_ARTIST_FILE, 1561);
+                    CGS_ASSERT_AT(lpPlayerRemovedEvent, "lpPlayerRemovedEvent", CGS_ARTIST_FILE, 1561);
                     if (!lpPlayerRemovedEvent->IsLocalPlayerLeavingGame())
                     {
                         lPlayerLeftLobbyEvent.mNetworkPlayerID = lpPlayerRemovedEvent->GetNetworkPlayerID();
@@ -1031,7 +1031,7 @@ namespace BrnGame
                     BrnGui::GuiMugshotControlEvent lMugshotEvent;
                     const NetIO::NetworkOutCapturingTheirImageEvent* lpCapturingImageEvent =
                         static_cast<const NetIO::NetworkOutCapturingTheirImageEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpCapturingImageEvent != 0, "lpCapturingImageEvent", CGS_ARTIST_FILE, 1582);
+                    CGS_ASSERT_AT(lpCapturingImageEvent, "lpCapturingImageEvent", CGS_ARTIST_FILE, 1582);
                     lMugshotEvent.meResponse = BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE;
                     lMugshotEvent.meImageType = lpCapturingImageEvent->meImageType;
                     lMugshotEvent.mbLocalAggressor = true;
@@ -1072,7 +1072,7 @@ namespace BrnGame
                     BrnGui::GuiMugshotControlEvent lMugshotEvent;
                     const NetIO::NetworkOutAbortImageCaptureEvent* lpAbortCaptureEvent =
                         static_cast<const NetIO::NetworkOutAbortImageCaptureEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 1610);
+                    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1610);
                     if (lpAbortCaptureEvent->mbCapture)
                     {
                         lMugshotEvent.meResponse = BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT;
@@ -1119,7 +1119,7 @@ namespace BrnGame
                 {
                     const NetIO::NetworkOutActiveFburnChallengeEvent* lpActiveFreeburnChallengeEvent =
                         static_cast<const NetIO::NetworkOutActiveFburnChallengeEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent != 0, "lpActiveFreeburnChallengeEvent", CGS_ARTIST_FILE, 1643);
+                    CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent, "lpActiveFreeburnChallengeEvent", CGS_ARTIST_FILE, 1643);
                     BrnGui::GuiChallengeNotActiveStartEvent lAlreadyActiveEvent;
                     lAlreadyActiveEvent.mChallengeID = lpActiveFreeburnChallengeEvent->mChallengeID;
                     lAlreadyActiveEvent.miNumPlayersInChallenge = lpActiveFreeburnChallengeEvent->miNumPlayersInChallenge;
@@ -1134,7 +1134,7 @@ namespace BrnGame
                     BrnGui::GuiOnlineCarStatusEvent lCarSelectStatusEvent;
                     const NetIO::NetworkOutPlayerCarSelectStatus* lpPlayerCarSelectStatus =
                         static_cast<const NetIO::NetworkOutPlayerCarSelectStatus*>(lpEvent);
-                    CGS_ASSERT_AT(lpPlayerCarSelectStatus != 0, "lpPlayerCarSelectStatus", CGS_ARTIST_FILE, 1664);
+                    CGS_ASSERT_AT(lpPlayerCarSelectStatus, "lpPlayerCarSelectStatus", CGS_ARTIST_FILE, 1664);
                     lCarSelectStatusEvent.meActiveRaceCarIndex = lpPlayerCarSelectStatus->meActiveRaceCarIndex;
                     lCarSelectStatusEvent.mbInCarSelect = lpPlayerCarSelectStatus->mbInCarSelect;
                     mGuiModule.AddGuiEvent(lCarSelectStatusEvent, lpGuiInput);
@@ -1178,10 +1178,10 @@ namespace BrnGame
         const NetworkToGuiInterface*       lpNetworkToGuiInterface = lpNetworkOutput->GetNetworkToGuiInterface();
         const InGamePlayerStatusInterface* lpPlayerStatusInterface = lpNetworkOutput->GetInGamePlayerStatusInterface();
 
-        CGS_ASSERT_AT(lpNetworkOutput->GetInGamePlayerStatusInterface() != 0,
+        CGS_ASSERT_AT(lpNetworkOutput->GetInGamePlayerStatusInterface(),
                    "lpNetworkOutput->GetInGamePlayerStatusInterface()", CGS_ARTIST_FILE, 59);
-        CGS_ASSERT_AT(lpNetworkToGuiInterface != 0, "lpNetworkToGuiInterface", CGS_ARTIST_FILE, 60);
-        CGS_ASSERT_AT(lpNetworkOutput->GetGuiEventQueue() != 0, "lpNetworkOutput->GetGuiEventQueue()", CGS_ARTIST_FILE, 61);
+        CGS_ASSERT_AT(lpNetworkToGuiInterface, "lpNetworkToGuiInterface", CGS_ARTIST_FILE, 60);
+        CGS_ASSERT_AT(lpNetworkOutput->GetGuiEventQueue(), "lpNetworkOutput->GetGuiEventQueue()", CGS_ARTIST_FILE, 61);
 
         TranslateNetworkInterfaceToGuiEvents(lpGuiInput, lpNetworkToGuiInterface);
         TranslateNetworkEventsToGuiEvents(lpGuiInput, lpNetworkOutput);

@@ -74,8 +74,8 @@ namespace BrnGame
     {
         using namespace BrnGameState::GameStateModuleIO;
 
-        CGS_ASSERT_AT(lpGuiInput != 0, "lpGuiInput", CGS_ARTIST_FILE, 423);
-        CGS_ASSERT_AT(lpGameStateOutput != 0, "lpGameStateOutput", CGS_ARTIST_FILE, 424);
+        CGS_ASSERT_AT(lpGuiInput, "lpGuiInput", CGS_ARTIST_FILE, 423);
+        CGS_ASSERT_AT(lpGameStateOutput, "lpGameStateOutput", CGS_ARTIST_FILE, 424);
 
         const ScoringOutputInterface* lpScoringOutputInterface = lpGameStateOutput->GetScoringOutputInterface();
         const OnlineScoringOutputInterface* lpOnlScoringOutputInterface = lpGameStateOutput->GetOnlineScoringOutputInterface();
@@ -83,10 +83,10 @@ namespace BrnGame
         s32 liIndex;
         EActiveRaceCarIndex leRunnerActiveRaceCarIndex;
 
-        CGS_ASSERT_AT(lpScoringOutputInterface != 0, "lpScoringOutputInterface", CGS_ARTIST_FILE, 431);
-        CGS_ASSERT_AT(lpOnlScoringOutputInterface != 0, "lpOnlScoringOutputInterface", CGS_ARTIST_FILE, 432);
-        CGS_ASSERT_AT(lpGuiInput->GetGuiEvents() != 0, "lpGuiInput->GetGuiEvents()", CGS_ARTIST_FILE, 434);
-        CGS_ASSERT_AT(lpGameStateOutput->GetGuiEventQueue() != 0, "lpGameStateOutput->GetGuiEventQueue()", CGS_ARTIST_FILE, 435);
+        CGS_ASSERT_AT(lpScoringOutputInterface, "lpScoringOutputInterface", CGS_ARTIST_FILE, 431);
+        CGS_ASSERT_AT(lpOnlScoringOutputInterface, "lpOnlScoringOutputInterface", CGS_ARTIST_FILE, 432);
+        CGS_ASSERT_AT(lpGuiInput->GetGuiEvents(), "lpGuiInput->GetGuiEvents()", CGS_ARTIST_FILE, 434);
+        CGS_ASSERT_AT(lpGameStateOutput->GetGuiEventQueue(), "lpGameStateOutput->GetGuiEventQueue()", CGS_ARTIST_FILE, 435);
 
         lpGuiInput->GetGuiEvents()->AppendGuiQueue(*lpGameStateOutput->GetGuiEventQueue());
 
@@ -128,7 +128,7 @@ namespace BrnGame
             lpScoringOutputInterface->maCarScoreData[lpScoringOutputInterface->mePlayerRaceCarIndex].mfDistanceToNextCheckpointLive;
         mGuiModule.AddGuiEvent(lDistanceToCheckpoint, lpGuiInput);
 
-        CGS_ASSERT_AT(mTimerStatusInterface.GetGameTimerStatus() != 0, "mTimerStatusInterface.GetGameTimerStatus()", CGS_ARTIST_FILE, 481);
+        CGS_ASSERT_AT(mTimerStatusInterface.GetGameTimerStatus(), "mTimerStatusInterface.GetGameTimerStatus()", CGS_ARTIST_FILE, 481);
         lCurrentStatusEvent.mTime = mTimerStatusInterface.GetGameTimerStatus()->GetTime();
         lCurrentStatusEvent.mfTimestep = mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep();
         lCurrentStatusEvent.mfDistanceToFinishLive =
@@ -323,12 +323,12 @@ namespace BrnGame
 
         TranslateGameActionsToGuiEvents(lpGuiInput, lpGameStateOutput);
 
-        CGS_ASSERT_AT(lpGameStateOutput->GetTakedownEventOutputQueue() != 0,
+        CGS_ASSERT_AT(lpGameStateOutput->GetTakedownEventOutputQueue(),
                    "lpGameStateOutput->GetTakedownEventOutputQueue()", CGS_ARTIST_FILE, 727);
         TranslateTakedownsToGuiEvents(lpGuiInput, lpGameStateOutput->GetTakedownEventOutputQueue(),
                                       lpScoringOutputInterface->mePlayerRaceCarIndex);
 
-        CGS_ASSERT_AT(lpGameStateOutput->GetGameStateToGuiInterface() != 0,
+        CGS_ASSERT_AT(lpGameStateOutput->GetGameStateToGuiInterface(),
                    "lpGameStateOutput->GetGameStateToGuiInterface()", CGS_ARTIST_FILE, 731);
         TranslateGuiInterfaceToGuiEvents(lpGuiInput, lpGameStateOutput->GetGameStateToGuiInterface());
 
@@ -574,8 +574,8 @@ namespace BrnGame
         const CgsInput::InputIO::PostWorldInputBuffer::UnBindRequestQueue* lpGameStateInputUnbindRequestQueue =
             lpGameStateOutput->GetGameStateToControllerInterface()->GetUnBindRequestQueue();
 
-        CGS_ASSERT_AT(lpGameStateInputBindRequestQueue != 0, "lpGameStateInputBindRequestQueue", CGS_ARTIST_FILE, 5055);
-        CGS_ASSERT_AT(lpGameStateInputUnbindRequestQueue != 0, "lpGameStateInputUnbindRequestQueue", CGS_ARTIST_FILE, 5056);
+        CGS_ASSERT_AT(lpGameStateInputBindRequestQueue, "lpGameStateInputBindRequestQueue", CGS_ARTIST_FILE, 5055);
+        CGS_ASSERT_AT(lpGameStateInputUnbindRequestQueue, "lpGameStateInputUnbindRequestQueue", CGS_ARTIST_FILE, 5056);
 
         // ARTIST 0x823C0B8C and 0x823C0BF0 copy each request before posting.
         s32 liIndex;
@@ -726,8 +726,8 @@ namespace BrnGame
         using namespace BrnGameState::GameStateModuleIO;
         using namespace BrnGui;
 
-        CGS_ASSERT_AT(lpGuiInput != 0, "lpGuiInput", CGS_ARTIST_FILE, 754);
-        CGS_ASSERT_AT(lpGameStateOutput != 0, "lpGameStateOutput", CGS_ARTIST_FILE, 755);
+        CGS_ASSERT_AT(lpGuiInput, "lpGuiInput", CGS_ARTIST_FILE, 754);
+        CGS_ASSERT_AT(lpGameStateOutput, "lpGameStateOutput", CGS_ARTIST_FILE, 755);
 
         const GameActionQueue& lGameActionQueue = *lpGameStateOutput->GetGameActionQueue();
         const ScoringOutputInterface& lScoringOutput = *lpGameStateOutput->GetScoringOutputInterface();
@@ -1019,7 +1019,7 @@ namespace BrnGame
             case E_ACTION_QUIT_MODE_OFFLINE:
             {
                 const QuitModeOfflineAction* lpQuitModeAction = reinterpret_cast<const QuitModeOfflineAction*>(lpAction);
-                CGS_ASSERT_AT(lpQuitModeAction != 0, "lpQuitModeAction", CGS_ARTIST_FILE, 1128);
+                CGS_ASSERT_AT(lpQuitModeAction, "lpQuitModeAction", CGS_ARTIST_FILE, 1128);
                 if (!lpQuitModeAction->mbStartingFreeburnLobbyDueToPlayerJoin)
                 {
                     GuiEventRunFsm lGuiEventRunFsm;
@@ -1103,7 +1103,7 @@ namespace BrnGame
                 {
                     GuiEventPrepareForModeStart lPrepareModeStart;
                     const BrnGameState::GameModeParams* lpParams = lpPrepareForModeAction->GetGameModeParams();
-                    CGS_ASSERT_AT(lpParams != 0, "lpParams", CGS_ARTIST_FILE, 1258);
+                    CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_FILE, 1258);
 
                     lPrepareModeStart.miCurrentRound = lpPrepareForModeAction->GetCurrentRound();
                     lPrepareModeStart.meGameModeType = lpParams->GetGameModeType();
@@ -1677,7 +1677,7 @@ namespace BrnGame
             {
                 const InAirAction* lpInAirAction = reinterpret_cast<const InAirAction*>(lpAction);
                 GuiInAirEvent lInAirEvent;
-                CGS_ASSERT_AT(lpInAirAction != 0, "lpInAirAction", CGS_ARTIST_FILE, 1983);
+                CGS_ASSERT_AT(lpInAirAction, "lpInAirAction", CGS_ARTIST_FILE, 1983);
                 lInAirEvent.mfCumulativeAirTime = lpInAirAction->mfCumulativeAirTime;
                 lInAirEvent.mfCurrentJumpAirTime = lpInAirAction->mfCurrentJumpAirTime;
                 mGuiModule.AddGuiEvent(lInAirEvent, lpGuiInput);
@@ -1879,7 +1879,7 @@ namespace BrnGame
             case E_ACTION_TRAITOROUS_TAKEDOWN:
             {
                 const TraitorousTakedownAction* lpTraitorousTDAction = reinterpret_cast<const TraitorousTakedownAction*>(lpAction);
-                CGS_ASSERT_AT(lpTraitorousTDAction != 0, "lpTraitorousTDAction", CGS_ARTIST_FILE, 2219);
+                CGS_ASSERT_AT(lpTraitorousTDAction, "lpTraitorousTDAction", CGS_ARTIST_FILE, 2219);
                 GuiTraitorousTakedownEvent lTraitorousTDEvent;
                 lTraitorousTDEvent.meAggActiveRaceCarIndex = lpTraitorousTDAction->meAggrActiveRaceCarIndex;
                 mGuiModule.AddGuiEvent(lTraitorousTDEvent, lpGuiInput);
@@ -1929,7 +1929,7 @@ namespace BrnGame
             {
                 GuiEventInviteComplete lInviteComplete;
                 const InviteCompleteAction* lpInviteCompleteAction = reinterpret_cast<const InviteCompleteAction*>(lpAction);
-                CGS_ASSERT_AT(lpInviteCompleteAction != 0, "lpInviteCompleteAction", CGS_ARTIST_FILE, 2275);
+                CGS_ASSERT_AT(lpInviteCompleteAction, "lpInviteCompleteAction", CGS_ARTIST_FILE, 2275);
                 lInviteComplete.mbSuccess = lpInviteCompleteAction->mbSuccess;
                 mGuiModule.AddGuiEvent(lInviteComplete, lpGuiInput);
                 break;
@@ -2005,7 +2005,7 @@ namespace BrnGame
             {
                 GuiBHRCheckpointReachedEvent lBHRCheckpointReachedEvent;
                 const HUDMessageBHRCheckpointAction* lpHUDMessageBHRCheckpoint = reinterpret_cast<const HUDMessageBHRCheckpointAction*>(lpAction);
-                CGS_ASSERT_AT(lpHUDMessageBHRCheckpoint != 0, "lpHUDMessageBHRCheckpoint", CGS_ARTIST_FILE, 2406);
+                CGS_ASSERT_AT(lpHUDMessageBHRCheckpoint, "lpHUDMessageBHRCheckpoint", CGS_ARTIST_FILE, 2406);
                 lBHRCheckpointReachedEvent.meActiveRaceCarIndex = lpHUDMessageBHRCheckpoint->meActiveRaceCarIndex;
                 lBHRCheckpointReachedEvent.miNumCheckpointsToGo = lpHUDMessageBHRCheckpoint->miNumCheckpointsToGo;
                 mGuiModule.AddGuiEvent(lBHRCheckpointReachedEvent, lpGuiInput);
@@ -2016,7 +2016,7 @@ namespace BrnGame
             {
                 GuiHUDMessageBHRRunnerCrashed lBHRRunnerCrashesEvent;
                 const HUDMessageBHRRunnerCrashedAction* lpHUDMessageBHRRunnerCrashesEvent = reinterpret_cast<const HUDMessageBHRRunnerCrashedAction*>(lpAction);
-                CGS_ASSERT_AT(lpHUDMessageBHRRunnerCrashesEvent != 0, "lpHUDMessageBHRRunnerCrashesEvent", CGS_ARTIST_FILE, 2422);
+                CGS_ASSERT_AT(lpHUDMessageBHRRunnerCrashesEvent, "lpHUDMessageBHRRunnerCrashesEvent", CGS_ARTIST_FILE, 2422);
                 lBHRRunnerCrashesEvent.meActiveRaceCarIndex = lpHUDMessageBHRRunnerCrashesEvent->meActiveRaceCarIndex;
                 lBHRRunnerCrashesEvent.miNumCrashesToGo = lpHUDMessageBHRRunnerCrashesEvent->miNumCrashesToGo;
                 mGuiModule.AddGuiEvent(lBHRRunnerCrashesEvent, lpGuiInput);
@@ -2054,7 +2054,7 @@ namespace BrnGame
             {
                 GuiOnlineTeamChangeEvent lOnlineTeamChangeEvent;
                 const HUDMessageOnlineTeamChangeAction* lpHUDMessageOnlineTeamChangeAction = reinterpret_cast<const HUDMessageOnlineTeamChangeAction*>(lpAction);
-                CGS_ASSERT_AT(lpHUDMessageOnlineTeamChangeAction != 0, "lpHUDMessageOnlineTeamChangeAction", CGS_ARTIST_FILE, 2475);
+                CGS_ASSERT_AT(lpHUDMessageOnlineTeamChangeAction, "lpHUDMessageOnlineTeamChangeAction", CGS_ARTIST_FILE, 2475);
                 lOnlineTeamChangeEvent.meActiveRaceCarIndex = lpHUDMessageOnlineTeamChangeAction->meActiveRaceCarIndex;
                 mGuiModule.AddGuiEvent(lOnlineTeamChangeEvent, lpGuiInput);
                 break;
@@ -2063,7 +2063,7 @@ namespace BrnGame
             case E_ACTION_FREEBURN_CHALLENGE:
             {
                 const FreeburnChallengeAction* lpChallengeAction = reinterpret_cast<const FreeburnChallengeAction*>(lpAction);
-                CGS_ASSERT_AT(lpChallengeAction != 0, "lpChallengeAction", CGS_ARTIST_FILE, 2488);
+                CGS_ASSERT_AT(lpChallengeAction, "lpChallengeAction", CGS_ARTIST_FILE, 2488);
                 if (lpChallengeAction->meEventType == 0)
                 {
                     GuiChallengeStartEvent lStartEvent;
@@ -2136,7 +2136,7 @@ namespace BrnGame
             {
                 GuiEventShowFreeburnChallenge lShowChallengeSelectorEvent;
                 const FburnChallengeShowSelectorAction* lpShowSelectorAction = reinterpret_cast<const FburnChallengeShowSelectorAction*>(lpAction);
-                CGS_ASSERT_AT(lpShowSelectorAction != 0, "lpShowSelectorAction", CGS_ARTIST_FILE, 2579);
+                CGS_ASSERT_AT(lpShowSelectorAction, "lpShowSelectorAction", CGS_ARTIST_FILE, 2579);
                 lShowChallengeSelectorEvent.mChallengeID = lpShowSelectorAction->mChallengeID;
                 mGuiModule.AddGuiEvent(lShowChallengeSelectorEvent, lpGuiInput);
                 break;
@@ -2249,7 +2249,7 @@ namespace BrnGame
             {
                 GuiNetworkRemotePlayerDisconnectEvent lNetworkRemotePlayerDisconnectEvent;
                 const RemotePlayerDisconnectedAction* lpNetworkRemotePlayerDisconnectAction = reinterpret_cast<const RemotePlayerDisconnectedAction*>(lpAction);
-                CGS_ASSERT_AT(lpNetworkRemotePlayerDisconnectAction != 0, "lpNetworkRemotePlayerDisconnectAction", CGS_ARTIST_FILE, 2736);
+                CGS_ASSERT_AT(lpNetworkRemotePlayerDisconnectAction, "lpNetworkRemotePlayerDisconnectAction", CGS_ARTIST_FILE, 2736);
                 lNetworkRemotePlayerDisconnectEvent.SetNetworkPlayerID(lpNetworkRemotePlayerDisconnectAction->mPlayerID);
                 lNetworkRemotePlayerDisconnectEvent.SetActiveRaceCarIndex(lpNetworkRemotePlayerDisconnectAction->meActiveRaceCarIndex);
                 mGuiModule.AddGuiEvent(lNetworkRemotePlayerDisconnectEvent, lpGuiInput);
@@ -2272,7 +2272,7 @@ namespace BrnGame
             {
                 GuiEventRoadRuleUpdateTargetScores lRRUpdateTarget;
                 const BrnGameState::GameStateModuleIO::RoadRulesUpdateTargetScoreAction* lpRRAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::RoadRulesUpdateTargetScoreAction*>(lpAction);
-                CGS_ASSERT_AT(lpRRAction != 0, "lpRRAction", CGS_ARTIST_FILE, 2765);
+                CGS_ASSERT_AT(lpRRAction, "lpRRAction", CGS_ARTIST_FILE, 2765);
                 lRRUpdateTarget.Construct(lpRRAction);
                 mGuiModule.AddGuiEvent(lRRUpdateTarget, lpGuiInput);
                 break;
@@ -2342,7 +2342,7 @@ namespace BrnGame
             {
                 GuiEventRoadRuleNewHighScore lRoadRulesNewHighScoreEvent;
                 const RoadRulesNewHighScoreAction* lpRoadRulesHighScoreAction = reinterpret_cast<const RoadRulesNewHighScoreAction*>(lpAction);
-                CGS_ASSERT_AT(lpRoadRulesHighScoreAction != 0, "lpRoadRulesHighScoreAction", CGS_ARTIST_FILE, 2858);
+                CGS_ASSERT_AT(lpRoadRulesHighScoreAction, "lpRoadRulesHighScoreAction", CGS_ARTIST_FILE, 2858);
                 lRoadRulesNewHighScoreEvent.mPlayerName = lpRoadRulesHighScoreAction->mPlayerName;
                 lRoadRulesNewHighScoreEvent.mRoadId = lpRoadRulesHighScoreAction->mRoadId;
                 lRoadRulesNewHighScoreEvent.mbIsLocalPlayer = lpRoadRulesHighScoreAction->mbIsLocalPlayer;
@@ -2370,7 +2370,7 @@ namespace BrnGame
             case TargetEventDataResponse::mseType:
             {
                 const TargetEventDataResponse* lpChallengeEventDataAction = reinterpret_cast<const TargetEventDataResponse*>(lpAction);
-                CGS_ASSERT_AT(lpChallengeEventDataAction != 0, "lpChallengeEventDataAction", CGS_ARTIST_FILE, 2893);
+                CGS_ASSERT_AT(lpChallengeEventDataAction, "lpChallengeEventDataAction", CGS_ARTIST_FILE, 2893);
                 GuiEventChallengedEventDataResponse lEvent;
                 lEvent.mu64EventID = lpChallengeEventDataAction->mEventId;
                 lEvent.miScore = lpChallengeEventDataAction->miScore;
@@ -2584,7 +2584,7 @@ namespace BrnGame
             {
                 const AbortMugshotCaptureAction* lpAbortCaptureAction = reinterpret_cast<const AbortMugshotCaptureAction*>(lpAction);
                 GuiMugshotControlEvent lMugshotEvent;
-                CGS_ASSERT_AT(lpAbortCaptureAction != 0, "lpAbortCaptureAction", CGS_ARTIST_FILE, 3180);
+                CGS_ASSERT_AT(lpAbortCaptureAction, "lpAbortCaptureAction", CGS_ARTIST_FILE, 3180);
                 lMugshotEvent.meResponse = E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT;
                 lMugshotEvent.meImageType = lpAbortCaptureAction->meImageType;
                 lMugshotEvent.mRoadId = 0;
@@ -2696,7 +2696,7 @@ namespace BrnGame
             {
                 const ImageGalleryRenderImageAction* lpRenderImageAction = reinterpret_cast<const ImageGalleryRenderImageAction*>(lpAction);
                 GuiEventNetworkPlayerImage lRenderImageEvent;
-                CGS_ASSERT_AT(lpRenderImageAction != 0, "lpRenderImageAction", CGS_ARTIST_FILE, 3332);
+                CGS_ASSERT_AT(lpRenderImageAction, "lpRenderImageAction", CGS_ARTIST_FILE, 3332);
                 lRenderImageEvent.mpTexture = lpRenderImageAction->mpTexture;
                 lRenderImageEvent.miTextureIndex = lpRenderImageAction->miTextureIndex;
                 mGuiModule.AddGuiEvent(lRenderImageEvent, lpGuiInput);
@@ -2707,7 +2707,7 @@ namespace BrnGame
             {
                 const ImageGalleryImageInfoAction* lpImageInfoAction = reinterpret_cast<const ImageGalleryImageInfoAction*>(lpAction);
                 GuiImageGalleryImageInfoEvent lImageInfoEvent;
-                CGS_ASSERT_AT(lpImageInfoAction != 0, "lpImageInfoAction", CGS_ARTIST_FILE, 3347);
+                CGS_ASSERT_AT(lpImageInfoAction, "lpImageInfoAction", CGS_ARTIST_FILE, 3347);
                 lImageInfoEvent.mCaptureDate = lpImageInfoAction->mCaptureDate;
                 lImageInfoEvent.mWorldRegion = lpImageInfoAction->mWorldRegion;
                 lImageInfoEvent.miNumCaptures = lpImageInfoAction->miNumCaptures;
@@ -2743,7 +2743,7 @@ namespace BrnGame
             {
                 GuiEventRoadRuleTickerScoreResponse lTickerScoreResponseEvent;
                 const RoadRulesRoadScoreAction* lpScoreAction = reinterpret_cast<const RoadRulesRoadScoreAction*>(lpAction);
-                CGS_ASSERT_AT(lpScoreAction != 0, "lpScoreAction", CGS_ARTIST_FILE, 3395);
+                CGS_ASSERT_AT(lpScoreAction, "lpScoreAction", CGS_ARTIST_FILE, 3395);
                 lTickerScoreResponseEvent.mPlayerName.Construct(lpScoreAction->mPlayerName.GetPlayerName());
                 lTickerScoreResponseEvent.mRoadID = lpScoreAction->mRoadID;
                 lTickerScoreResponseEvent.mRoadChallengeIndex = lpScoreAction->mChallengeIndex;
@@ -2761,7 +2761,7 @@ namespace BrnGame
             {
                 GuiEventRoadRuleNewRulers lNewRulersEvent;
                 const RoadRulesNewRulersAction* lpNewRulersAction = reinterpret_cast<const RoadRulesNewRulersAction*>(lpAction);
-                CGS_ASSERT_AT(lpNewRulersAction != 0, "lpNewRulersAction", CGS_ARTIST_FILE, 3419);
+                CGS_ASSERT_AT(lpNewRulersAction, "lpNewRulersAction", CGS_ARTIST_FILE, 3419);
                 lNewRulersEvent.mRoadRulesChangedBitArray.Construct();
                 lNewRulersEvent.mRoadRulesChangedBitArray.ORArrays(&lNewRulersEvent.mRoadRulesChangedBitArray, &lpNewRulersAction->mRoadRulesChangedBitArray);
                 mGuiModule.AddGuiEvent(lNewRulersEvent, lpGuiInput);
@@ -2772,7 +2772,7 @@ namespace BrnGame
             {
                 const RoadRulesModeSwitchAction* lpRoadRuleModeSwitchAction = reinterpret_cast<const RoadRulesModeSwitchAction*>(lpAction);
                 GuiEventSetRoadRuleScoreMode lRoadRuleScoreModeEvent;
-                CGS_ASSERT_AT(lpRoadRuleModeSwitchAction != 0, "lpRoadRuleModeSwitchAction", CGS_ARTIST_FILE, 3438);
+                CGS_ASSERT_AT(lpRoadRuleModeSwitchAction, "lpRoadRuleModeSwitchAction", CGS_ARTIST_FILE, 3438);
                 if (lpRoadRuleModeSwitchAction->mbIsOnline)
                 {
                     lRoadRuleScoreModeEvent.meNewRoadRuleScoreMode = GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE;
@@ -2798,7 +2798,7 @@ namespace BrnGame
             {
                 GuiEventSaveImageFileAndAutosave lSaveImageEvent;
                 const SaveImageAndAutoSaveAction* lpSaveImageAction = reinterpret_cast<const SaveImageAndAutoSaveAction*>(lpAction);
-                CGS_ASSERT_AT(lpSaveImageAction != 0, "lpSaveImageAction", CGS_ARTIST_FILE, 3470);
+                CGS_ASSERT_AT(lpSaveImageAction, "lpSaveImageAction", CGS_ARTIST_FILE, 3470);
                 lSaveImageEvent.mImageFileInfo = lpSaveImageAction->mImageFileInfo;
                 mGuiModule.AddGuiEvent(lSaveImageEvent, lpGuiInput);
                 break;
@@ -2808,7 +2808,7 @@ namespace BrnGame
             {
                 GuiEventLoadImageFiles lLoadImagesEvent;
                 const LoadImageFilesAction* lpLoadImagesAction = reinterpret_cast<const LoadImageFilesAction*>(lpAction);
-                CGS_ASSERT_AT(lpLoadImagesAction != 0, "lpLoadImagesAction", CGS_ARTIST_FILE, 3486);
+                CGS_ASSERT_AT(lpLoadImagesAction, "lpLoadImagesAction", CGS_ARTIST_FILE, 3486);
                 CgsCore::MemCpy(lLoadImagesEvent.maImageFileInfo, lpLoadImagesAction->maImageFileInfo, sizeof(lLoadImagesEvent.maImageFileInfo));
                 mGuiModule.AddGuiEvent(lLoadImagesEvent, lpGuiInput);
                 break;
@@ -2817,7 +2817,7 @@ namespace BrnGame
             case E_ACTION_BURNOUT_SKILLZ:
             {
                 const BurnoutSkillzAction* lpBurnoutSkillzAction = reinterpret_cast<const BurnoutSkillzAction*>(lpAction);
-                CGS_ASSERT_AT(lpBurnoutSkillzAction != 0, "lpBurnoutSkillzAction", CGS_ARTIST_FILE, 3503);
+                CGS_ASSERT_AT(lpBurnoutSkillzAction, "lpBurnoutSkillzAction", CGS_ARTIST_FILE, 3503);
                 if ((lpBurnoutSkillzAction->miActionFlags & BurnoutSkillzAction::KI_ACTION_TYPE_UPDATED_VALUE) == BurnoutSkillzAction::KI_ACTION_TYPE_UPDATED_VALUE)
                 {
                     GuiNewBurnoutSkillzEvent lBurnoutSkillzEvent;
@@ -2834,7 +2834,7 @@ namespace BrnGame
             {
                 GuiNewBurnoutHudMessageEvent lSkillsHudMessageEvent;
                 const BurnoutRoadRulesSkillzAction* lpRoadRulesSkillzAction = reinterpret_cast<const BurnoutRoadRulesSkillzAction*>(lpAction);
-                CGS_ASSERT_AT(lpRoadRulesSkillzAction != 0, "lpRoadRulesSkillzAction", CGS_ARTIST_FILE, 3526);
+                CGS_ASSERT_AT(lpRoadRulesSkillzAction, "lpRoadRulesSkillzAction", CGS_ARTIST_FILE, 3526);
                 if (BurnoutRoadRulesSkillzAction::E_BURNOUT_SKILLZ_UPDATE_TYPE_X_BEAT_YOUR == lpRoadRulesSkillzAction->meUpdateType)
                 {
                     lSkillsHudMessageEvent.meMessageType = GuiNewBurnoutHudMessageEvent::E_BURNOUT_SKILLZ_MESSAGE_TYPE_X_BEAT_YOUR;
@@ -2901,7 +2901,7 @@ namespace BrnGame
             case E_ACTION_EVENT_STATE_RESPONSE:
             {
                 const EventStateResponseAction* lpEventStateResponseAction = reinterpret_cast<const EventStateResponseAction*>(lpAction);
-                CGS_ASSERT_AT(lpEventStateResponseAction != 0, "lpEventStateResponseAction", CGS_ARTIST_FILE, 3610);
+                CGS_ASSERT_AT(lpEventStateResponseAction, "lpEventStateResponseAction", CGS_ARTIST_FILE, 3610);
                 GuiEventEventStateResponse lEventStateResponse;
                 lEventStateResponse.maEvents = lpEventStateResponseAction->maEvents;
                 mGuiModule.AddGuiEvent(lEventStateResponse, lpGuiInput);
@@ -2975,7 +2975,7 @@ namespace BrnGame
             {
                 GuiOverlayRequest lOverlayRequestEvent;
                 const ShowPopupAction* lpPopupRequestAction = reinterpret_cast<const ShowPopupAction*>(lpAction);
-                CGS_ASSERT_AT(lpPopupRequestAction != 0, "lpPopupRequestAction", CGS_ARTIST_FILE, 3707);
+                CGS_ASSERT_AT(lpPopupRequestAction, "lpPopupRequestAction", CGS_ARTIST_FILE, 3707);
                 lOverlayRequestEvent.Construct(lpPopupRequestAction->mPopupId);
                 mGuiModule.AddGuiEvent(lOverlayRequestEvent, lpGuiInput);
                 break;
@@ -2986,7 +2986,7 @@ namespace BrnGame
                 GuiEventRoadRuleBatchDataResponse lRoadRuleBatchQueryResponse;
                 const RoadRulesBatchQueryAction* lpRoadRulesBatchQuery = reinterpret_cast<const RoadRulesBatchQueryAction*>(lpAction);
                 s32 liIndex;
-                CGS_ASSERT_AT(lpRoadRulesBatchQuery != 0, "lpRoadRulesBatchQuery", CGS_ARTIST_FILE, 3734);
+                CGS_ASSERT_AT(lpRoadRulesBatchQuery, "lpRoadRulesBatchQuery", CGS_ARTIST_FILE, 3734);
                 CGS_ASSERT_AT(lpRoadRulesBatchQuery->miNumRoads <= BrnGameState::KI_MAX_CHALLENGES, "lpRoadRulesBatchQuery->miNumRoads <= BrnGameState::KI_MAX_CHALLENGES", CGS_ARTIST_FILE, 3735);
                 lRoadRuleBatchQueryResponse.miRoadCount = lpRoadRulesBatchQuery->miNumRoads;
                 for (liIndex = 0; liIndex < lpRoadRulesBatchQuery->miNumRoads; liIndex++)
@@ -3005,7 +3005,7 @@ namespace BrnGame
             {
                 GuiTookLeadEvent lGuiTookLeadEvent;
                 const HUDMessageTookLeadAction* lpTookLeadAction = reinterpret_cast<const HUDMessageTookLeadAction*>(lpAction);
-                CGS_ASSERT_AT(lpTookLeadAction != 0, "lpTookLeadAction", CGS_ARTIST_FILE, 3759);
+                CGS_ASSERT_AT(lpTookLeadAction, "lpTookLeadAction", CGS_ARTIST_FILE, 3759);
                 lGuiTookLeadEvent.meLeadActiveRaceCarIndex = lpTookLeadAction->meActiveRaceCarIndex;
                 lGuiTookLeadEvent.mOfflineRivalCarID = lpTookLeadAction->mCarId;
                 mGuiModule.AddGuiEvent(lGuiTookLeadEvent, lpGuiInput);
@@ -3016,7 +3016,7 @@ namespace BrnGame
             {
                 GuiEventScoreboardResponseEvScoreTarget lEvent;
                 const TargetEventScoreChangedResponse* lpTargetScoreAction = reinterpret_cast<const TargetEventScoreChangedResponse*>(lpAction);
-                CGS_ASSERT_AT(lpTargetScoreAction != 0, "lpTargetScoreAction", CGS_ARTIST_FILE, 3775);
+                CGS_ASSERT_AT(lpTargetScoreAction, "lpTargetScoreAction", CGS_ARTIST_FILE, 3775);
                 lEvent.mPlayerName = lpTargetScoreAction->mPlayerName;
                 lEvent.mbRemoved = lpTargetScoreAction->mbRemoved;
                 mGuiModule.AddGuiEvent(lEvent, lpGuiInput);
@@ -3027,7 +3027,7 @@ namespace BrnGame
             {
                 GuiEventScoreboardDownloadedChallengeable lEvent;
                 const DldScoreboardResponse* lpDldChallengeableAction = reinterpret_cast<const DldScoreboardResponse*>(lpAction);
-                CGS_ASSERT_AT(lpDldChallengeableAction != 0, "lpDldChallengeableAction", CGS_ARTIST_FILE, 3793);
+                CGS_ASSERT_AT(lpDldChallengeableAction, "lpDldChallengeableAction", CGS_ARTIST_FILE, 3793);
                 lEvent.mPlayerName = lpDldChallengeableAction->mPlayerName;
                 mGuiModule.AddGuiEvent(lEvent, lpGuiInput);
                 break;
@@ -3037,7 +3037,7 @@ namespace BrnGame
             {
                 GuiNetworkStuntRunVictoryEvent lEvent;
                 const BrnGameState::HUDMessageLogic::StuntRunVictoryMessage* lpVictoryAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunVictoryMessage*>(lpAction);
-                CGS_ASSERT_AT(lpVictoryAction != 0, "lpVictoryAction", CGS_ARTIST_FILE, 3810);
+                CGS_ASSERT_AT(lpVictoryAction, "lpVictoryAction", CGS_ARTIST_FILE, 3810);
                 lEvent.mbIsLocalPlayer = lpVictoryAction->miTeam;
                 lEvent.mPlayerId = lpVictoryAction->mNetworkPlayerID;
                 lEvent.mbIsLastPlayer = lpVictoryAction->mbLocalPlayerIsSubject;
@@ -3050,7 +3050,7 @@ namespace BrnGame
             {
                 GuiNetworkStuntRunEliminationEvent lEvent;
                 const BrnGameState::HUDMessageLogic::StuntRunEliminationMessage* lpEliminationAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunEliminationMessage*>(lpAction);
-                CGS_ASSERT_AT(lpEliminationAction != 0, "lpEliminationAction", CGS_ARTIST_FILE, 3829);
+                CGS_ASSERT_AT(lpEliminationAction, "lpEliminationAction", CGS_ARTIST_FILE, 3829);
                 lEvent.mbIsLocalPlayer = lpEliminationAction->miTeam;
                 lEvent.mPlayerId = lpEliminationAction->mNetworkPlayerID;
                 lEvent.mbIsTeammate = lpEliminationAction->mbLocalPlayerOnTeam;
@@ -3063,7 +3063,7 @@ namespace BrnGame
             {
                 GuiNetworkStuntRunLeadingEvent lEvent;
                 const BrnGameState::HUDMessageLogic::StuntRunLeadingMessage* lpLeadingAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunLeadingMessage*>(lpAction);
-                CGS_ASSERT_AT(lpLeadingAction != 0, "lpLeadingAction", CGS_ARTIST_FILE, 3848);
+                CGS_ASSERT_AT(lpLeadingAction, "lpLeadingAction", CGS_ARTIST_FILE, 3848);
                 lEvent.mbIsLocalPlayer = lpLeadingAction->miTeam;
                 lEvent.mPlayerId = lpLeadingAction->mNetworkPlayerID;
                 lEvent.mbIsTeammate = lpLeadingAction->mbLocalPlayerOnTeam;
@@ -3083,7 +3083,7 @@ namespace BrnGame
             {
                 GuiNetworkSuntRunInfoMessageEvent lEvent;
                 const BrnGameState::HUDMessageLogic::StuntRunScoreMessage* lpMessageAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunScoreMessage*>(lpAction);
-                CGS_ASSERT_AT(lpMessageAction != 0, "lpMessageAction", CGS_ARTIST_FILE, 3877);
+                CGS_ASSERT_AT(lpMessageAction, "lpMessageAction", CGS_ARTIST_FILE, 3877);
                 lEvent.mPlayerId = lpMessageAction->mNetworkPlayerID;
                 lEvent.meMessageType = GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_SCORE;
                 lEvent.miValue = lpMessageAction->miScore;
@@ -3095,7 +3095,7 @@ namespace BrnGame
             {
                 GuiNetworkSuntRunInfoMessageEvent lEvent;
                 const BrnGameState::HUDMessageLogic::StuntRunTimeMessage* lpMessageAction = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTimeMessage*>(lpAction);
-                CGS_ASSERT_AT(lpMessageAction != 0, "lpMessageAction", CGS_ARTIST_FILE, 3896);
+                CGS_ASSERT_AT(lpMessageAction, "lpMessageAction", CGS_ARTIST_FILE, 3896);
                 lEvent.meMessageType = GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_TIME;
                 lEvent.mPlayerId = -1;
                 lEvent.miValue = static_cast<s32>(lpMessageAction->mfWarningTimeSeconds);
@@ -3107,7 +3107,7 @@ namespace BrnGame
             {
                 GuiDeveloperChallengesCompleted lEvent;
                 const DeveloperChallengesCompletedAction* lpDevCompAction = reinterpret_cast<const DeveloperChallengesCompletedAction*>(lpAction);
-                CGS_ASSERT_AT(lpDevCompAction != 0, "lpDevCompAction", CGS_ARTIST_FILE, 3914);
+                CGS_ASSERT_AT(lpDevCompAction, "lpDevCompAction", CGS_ARTIST_FILE, 3914);
                 lEvent.mCompletedDeveloperChallenges = lpDevCompAction->mCompleted;
                 mGuiModule.AddGuiEvent(lEvent, lpGuiInput);
                 break;

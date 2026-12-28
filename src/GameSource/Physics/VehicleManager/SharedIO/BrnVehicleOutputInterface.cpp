@@ -296,7 +296,7 @@ void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID
         lLiteWheel.mfSkidFactor       = lWheel.GetSkidFactor();
 
         lLiteWheel.mfSuspensionHeight = lWheel.GetSuspensionHeight();
-        lLiteWheel.mbAttached = !lWheel.IsDetached();
+        lLiteWheel.mbAttached = lWheel.IsAttached();
 
         // The console stores the two ground flags crosswise (0x825EC738..0x825EC768) and leaves mbIsCloseToGround alone.
         Wheel::RoadContact lRoadContact = lWheel.GetRoadContact();   // :83

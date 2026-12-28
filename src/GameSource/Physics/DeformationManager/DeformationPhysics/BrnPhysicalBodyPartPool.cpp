@@ -226,8 +226,7 @@ namespace Deformation
             const PotentialContact& lContact = lpWorldContactQueue->GetEvent(liWorldContactIndex);
             s32 liPartIndex = lContact.muPolyTagA;
 
-            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_RACECAR_DEFORMABLE_PART
-                       || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 246);
             CGS_ASSERT_AT(liPartIndex < static_cast<s32>(KU_MAX_DETACHED_PARTS),
@@ -243,8 +242,7 @@ namespace Deformation
             PotentialContact lContact = lpCarContactQueue->GetEvent(liCarContactIndex);
             s32 liPartIndex = lContact.muPolyTagA;
 
-            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_RACECAR_DEFORMABLE_PART
-                       || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == KU_OWNER_TRAFFIC_DEFORMABLE_PART,
+            CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART,
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
                        "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", KAC_BRNPHYSICALBODYPARTPOOL_CPP, 261);
 

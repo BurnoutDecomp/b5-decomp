@@ -231,7 +231,7 @@ void WheelControl::UpdateSkidValues(f32 lf32timeStep)
 {
     using namespace rw::math::fpu;
     static f32 KF_VEHICLE_SPEED_ZERO_TOLERANCE = 0.1f;     // :715, 0x82F2FD28
-    CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_WHEELCONTROL_CPP_FILE, 717);
+    CGS_ASSERT_AT(mpPhysicsControl, "mpPhysicsControl", BRN_WHEELCONTROL_CPP_FILE, 717);
     // The assert at BrnPhysicsControl.h line 475 (ARTIST 0x826B78FC, string 0x820ABA78) is GetRawPhysicsData's own, header-inline.
     const BrnSound::Vehicles::VehicleData* lpRawPhysics = mpPhysicsControl->GetRawPhysicsData();   // :719
     bool lbCrashing = mpPhysicsControl->GetPhysicsData().IsCrashing;                  // :722

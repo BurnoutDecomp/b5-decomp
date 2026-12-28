@@ -106,7 +106,7 @@ namespace CgsGui
             CGS_ASSERT_STREAM_AT(lpAptString != 0, "Invalid CgsAptString pointer in AptCallbackRender::DrawString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 162);
             AptIm2dRenderBuffer* lpImRenderer = lpRenderHandler->GetIm2dRendererType();        // DWARF :170
             lpImRenderer->SetTransform(lpRenderHandler->GetVertexTransform());
-            CGS_ASSERT_AT(lpImRenderer != 0, "lpImRenderer", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 173);
+            CGS_ASSERT_AT(lpImRenderer, "lpImRenderer", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 173);
             lpTextRenderer->RenderString(lpImRenderer, lpAptString->mTextObject);
         }
         CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptStringRender);

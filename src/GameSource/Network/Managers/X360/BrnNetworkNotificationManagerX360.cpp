@@ -30,7 +30,7 @@ namespace BrnNetwork
     bool NetworkNotificationManagerX360::Prepare()
     {
         mhNotifier = XNotifyCreateListener(1);   // li r3, 1 ; bl XNotifyCreateListener ; stw r3, 8(this)
-        CGS_ASSERT_AT(mhNotifier != 0,
+        CGS_ASSERT_AT(mhNotifier,
             "mhNotifier",
                 "..\\..\\..\\GameSource\\Network/Managers/X360/BrnNetworkNotificationManagerX360.cpp", 62 /* ARTIST 0x8254C710 */);
 

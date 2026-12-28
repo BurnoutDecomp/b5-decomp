@@ -133,8 +133,8 @@ void WorldModule::BridgeTrafficToCrashModule_PostPhysics(
     BrnWorld::CrashIO::InputBuffer_PostPhysics* lpCrashInputBuffer_PostPhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutputBuffer_PostPhysics)
 {
-    CGS_ASSERT_AT(lpCrashInputBuffer_PostPhysics != 0, "lpCrashInputBuffer_PostPhysics", CGS_ARTIST_FILE, 55);          // :55
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics", CGS_ARTIST_FILE, 56);    // :56
+    CGS_ASSERT_AT(lpCrashInputBuffer_PostPhysics, "lpCrashInputBuffer_PostPhysics", CGS_ARTIST_FILE, 55);          // :55
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics, "lpTrafficOutputBuffer_PostPhysics", CGS_ARTIST_FILE, 56);    // :56
 
     lpCrashInputBuffer_PostPhysics->SetTrafficInputInterface(
         lpTrafficOutputBuffer_PostPhysics->GetCrashTrafficInputInterface() );

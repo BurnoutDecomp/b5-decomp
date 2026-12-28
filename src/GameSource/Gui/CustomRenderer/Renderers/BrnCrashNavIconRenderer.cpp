@@ -439,7 +439,7 @@ bool CrashNavIconRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpOutputEventQueu
     {
     case E_PREPARESTAGE_START:
         mpHeapAllocator = lpHeapAllocator;   // stw r5, 0x94
-        CGS_ASSERT_AT(lpOutputEventQueue != 0, "lpOutputEventQueue", CGS_ARTIST_FILE, 288);   // console line 288
+        CGS_ASSERT_AT(lpOutputEventQueue, "lpOutputEventQueue", CGS_ARTIST_FILE, 288);   // console line 288
         mpOutputEventQueue = lpOutputEventQueue;   // stw r4, 0x98
         mePrepareStage     = E_PREPARESTAGE_LOAD;
         return false;
@@ -564,7 +564,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEvent
     case KI_EVENT_MAP_CURSOR_STATUS:
     {
         const GuiEventMapCursorStatus* lpMapCursorStatus = reinterpret_cast<const GuiEventMapCursorStatus*>(lpEvent);
-        CGS_ASSERT_AT(lpMapCursorStatus != 0, "lpMapCursorStatus", CGS_ARTIST_FILE, 461);
+        CGS_ASSERT_AT(lpMapCursorStatus, "lpMapCursorStatus", CGS_ARTIST_FILE, 461);
         mGuiEventMapCursorStatus = *lpMapCursorStatus;
         break;
     }
@@ -572,7 +572,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEvent
     case KI_EVENT_MAP_ICON_STATUS:
     {
         const GuiEventMapIconStatus* lpMapIconStatus = reinterpret_cast<const GuiEventMapIconStatus*>(lpEvent);
-        CGS_ASSERT_AT(lpMapIconStatus != 0, "lpMapIconStatus", CGS_ARTIST_FILE, 471);
+        CGS_ASSERT_AT(lpMapIconStatus, "lpMapIconStatus", CGS_ARTIST_FILE, 471);
         mGuiEventMapIconStatus = *lpMapIconStatus;
         break;
     }
@@ -580,7 +580,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEvent
     case KI_EVENT_ROAD_SIGN_ICON_STATUS:
     {
         const GuiEventRoadSignIconStatus* lRoadSignIconStatus = reinterpret_cast<const GuiEventRoadSignIconStatus*>(lpEvent);
-        CGS_ASSERT_AT(lRoadSignIconStatus != 0, "lRoadSignIconStatus", CGS_ARTIST_FILE, 481);
+        CGS_ASSERT_AT(lRoadSignIconStatus, "lRoadSignIconStatus", CGS_ARTIST_FILE, 481);
         mRoadSignIconStatus = *lRoadSignIconStatus;
         break;
     }
@@ -704,8 +704,8 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 
     CGS_ASSERT_AT(mePrepareStage == E_PREPARESTAGE_DONE,
                "mePrepareStage == E_PREPARESTAGE_DONE", CGS_ARTIST_FILE, 552);   // console line 552
-    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_FILE, 555);       // ARTIST 0x8246AE88: li r5,0x22b
-    CGS_ASSERT_AT(lpImRenderers->mpIm2dRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 556);
+    CGS_ASSERT_AT(lpImRenderers, "lpImRenderers", CGS_ARTIST_FILE, 555);       // ARTIST 0x8246AE88: li r5,0x22b
+    CGS_ASSERT_AT(lpImRenderers->mpIm2dRenderBuffer, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 556);
 
     CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;
 
@@ -747,7 +747,7 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::InitResources()
 {
-    CGS_ASSERT_AT(muNumResourcesToLoad >= static_cast<u32>(E_CRASHNAVICON_NUM),
+    CGS_ASSERT_AT(muNumResourcesToLoad >= E_CRASHNAVICON_NUM,
                "muNumResourcesToLoad >= E_CRASHNAVICON_NUM", CGS_ARTIST_FILE, 621);   // console line 621
 
     // DWARF BrnCrashNavIconRenderer.cpp:623..:625, declared after the assert: the index, the texture and ONE parameters
@@ -777,7 +777,7 @@ void CrashNavIconRenderer::InitResources()
             renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
         mapIconTextureStates[liTextureIndex] =
             renderengine::TextureState::Initialize(maIconResources[liTextureIndex], lTextureStateParams);
-        CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex] != 0,
+        CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex],
                    "mapIconTextureStates[liTextureIndex]", CGS_ARTIST_FILE, 642);   // console line 642
     }
 
@@ -791,7 +791,7 @@ void CrashNavIconRenderer::InitResources()
     mIconsTextureStateResource = mpHeapAllocator->Allocate(
         renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
     mpIconsTextureState = renderengine::TextureState::Initialize(mIconsTextureStateResource, lTextureStateParams);
-    CGS_ASSERT_AT(mpIconsTextureState != 0, "mpIconsTextureState", CGS_ARTIST_FILE, 658);   // console line 658
+    CGS_ASSERT_AT(mpIconsTextureState, "mpIconsTextureState", CGS_ARTIST_FILE, 658);   // console line 658
 
     // The console fills the UV tables here, BETWEEN the icon page and the masks.
     InitEventTypeUvs();
@@ -807,7 +807,7 @@ void CrashNavIconRenderer::InitResources()
         renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
     mpBackgroundMaskTextureState =
         renderengine::TextureState::Initialize(mBackgroundMaskTextureStateResource, lTextureStateParams);
-    CGS_ASSERT_AT(mpBackgroundMaskTextureState != 0, "mpBackgroundMaskTextureState", CGS_ARTIST_FILE, 676);   // line 676
+    CGS_ASSERT_AT(mpBackgroundMaskTextureState, "mpBackgroundMaskTextureState", CGS_ARTIST_FILE, 676);   // line 676
 
     lpTexture = static_cast<renderengine::Texture2D*>(mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_PRERACE_MASK));
     CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 680);   // console line 680
@@ -820,7 +820,7 @@ void CrashNavIconRenderer::InitResources()
         renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
     mpPreRaceMaskTextureState =
         renderengine::TextureState::Initialize(mPreRaceMaskTextureStateResource, lTextureStateParams);
-    CGS_ASSERT_AT(mpPreRaceMaskTextureState != 0, "mpPreRaceMaskTextureState", CGS_ARTIST_FILE, 691);   // line 691
+    CGS_ASSERT_AT(mpPreRaceMaskTextureState, "mpPreRaceMaskTextureState", CGS_ARTIST_FILE, 691);   // line 691
 
     lpTexture = static_cast<renderengine::Texture2D*>(mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_ROAD_SIGNS));
     CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 694);   // console line 694
@@ -833,7 +833,7 @@ void CrashNavIconRenderer::InitResources()
         renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
     mpRoadSignsTextureState =
         renderengine::TextureState::Initialize(mRoadSignsTextureStateResource, lTextureStateParams);
-    CGS_ASSERT_AT(mpRoadSignsTextureState != 0, "mpRoadSignsTextureState", CGS_ARTIST_FILE, 705);   // line 705
+    CGS_ASSERT_AT(mpRoadSignsTextureState, "mpRoadSignsTextureState", CGS_ARTIST_FILE, 705);   // line 705
 }
 
 // ---------------------------------------------------------------------------
@@ -1042,9 +1042,9 @@ u32 CrashNavIconRenderer::GetNumIcons() const
 void CrashNavIconRenderer::GetIconInformation(u32 luIconIndex, bool* lpbFiltered, bool* lpbIsMiniIcon, u32* lpuEventID,
                                               ECrashNavIconType* lpeIconType, u32* lpEventTypeIndex, Vector3& lPosition) const
 {
-    CGS_ASSERT_AT(lpbFiltered != 0, "lpbFiltered", CGS_ARTIST_FILE, 926);
-    CGS_ASSERT_AT(lpuEventID != 0, "lpuEventID", CGS_ARTIST_FILE, 927);
-    CGS_ASSERT_AT(lpeIconType != 0, "lpeIconType", CGS_ARTIST_FILE, 928);
+    CGS_ASSERT_AT(lpbFiltered, "lpbFiltered", CGS_ARTIST_FILE, 926);
+    CGS_ASSERT_AT(lpuEventID, "lpuEventID", CGS_ARTIST_FILE, 927);
+    CGS_ASSERT_AT(lpeIconType, "lpeIconType", CGS_ARTIST_FILE, 928);
 
     const GuiEventDrawEventIcons::EIconDisplayType leActiveIconType = GetActiveIconType();
     switch (leActiveIconType)
@@ -1189,8 +1189,8 @@ void CrashNavIconRenderer::GetIconInformation(u32 luIconIndex, bool* lpbFiltered
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1120);
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer", CGS_ARTIST_FILE, 1121);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1120);
+    CGS_ASSERT_AT(lpRenderBuffer, "lpRenderBuffer", CGS_ARTIST_FILE, 1121);
     CGS_ASSERT_AT(mRenderMainMapEvent.mfZoomLevel != 0.0f, "mRenderMainMapEvent.mfZoomLevel != 0.0f", CGS_ARTIST_FILE, 1122);
 
     miSelectedIndex = -1;
@@ -1460,7 +1460,7 @@ void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer, bo
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
 {
-    CGS_ASSERT_AT(mpIconsTextureState != 0, "mpIconsTextureState", CGS_ARTIST_FILE, 1474);   // console line 1474
+    CGS_ASSERT_AT(mpIconsTextureState, "mpIconsTextureState", CGS_ARTIST_FILE, 1474);   // console line 1474
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
 
     // Animation state 4: the cursor is hidden (0x8245D918).

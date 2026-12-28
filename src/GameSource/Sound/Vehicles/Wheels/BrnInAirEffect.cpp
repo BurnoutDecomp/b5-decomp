@@ -222,7 +222,7 @@ bool InAirEffect::Attach()
     mpCollisionMgr = static_cast<BrnSound::Logic::Collision::CollisionStateManager*>(
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
             ->GetEnvironment().GetStateManager(5));
-    CGS_ASSERT_AT(mpCollisionMgr != 0, "mpCollisionMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 815);
+    CGS_ASSERT_AT(mpCollisionMgr, "mpCollisionMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 815);
     mBin.ChangeWithDefault(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
                                ->GetGlobalData().InAirCrashBin());
     CGS_ASSERT_AT(mBin.mNumCollisionsMedium() > 0,
@@ -355,7 +355,7 @@ void InAirEffect::UpdateParams(f32 lf32TimeStep)
     SetMixerInputValue(0, 0);
 
     BrnSound::Module::Io::LogicInputBuffer* lpInput = GetBrnLogicModule()->GetBrnInputStructure();
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_BRNINAIREFFECT_FILE, 205);
+    CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_BRNINAIREFFECT_FILE, 205);
     if (GetStateId() == 1 &&
         lpInput->GetDirectorCamera()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_JUMP_CAMERA))
     {
@@ -662,7 +662,7 @@ void InAirEffect::PlayJumpCamLanding()
         static_cast<BrnSound::Logic::GlobalStateManager*>(
             static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
                 ->GetEnvironment().GetStateManager(0));
-    CGS_ASSERT_AT(lpGlobalStateMgr != 0, "lpGlobalStateMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 640);
+    CGS_ASSERT_AT(lpGlobalStateMgr, "lpGlobalStateMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 640);
     if (GetTimeSinceReset() > KF_MIN_TIME_SINCE_RESET)
     {
         if (mJumpCamLandingVoice.IsAlive())
@@ -733,7 +733,7 @@ bool TrafficInAir::Attach()
 
     BrnSound::Logic::Traffic::TrafficState* lpState =
         static_cast<BrnSound::Logic::Traffic::TrafficState*>(GetStateBase());
-    CGS_ASSERT_AT(lpState != 0,
+    CGS_ASSERT_AT(lpState,
         "lpState",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../Sound/Vehicles/Wheels/BrnInAirEffect.cpp", 1123 /* ARTIST 0x826F48EC */);
@@ -791,7 +791,7 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
         else
         {
             const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
-            CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNINAIREFFECT_FILE, 1205);
+            CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", CGS_ARTIST_BRNINAIREFFECT_FILE, 1205);
             const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue*
                 lpPhysicalTrafficStates = lpInputBuffer->GetPhysicalTrafficStates();
 

@@ -51,7 +51,7 @@ namespace BrnGui
                                      const BrnFlapt::FileRef& lFile,
                                      const char* lacParentName)
     {
-        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_FILE, 65);
+        CGS_ASSERT_AT(lacName, "lacName", CGS_ARTIST_FILE, 65);
 
         BrnFlaptComponent::Prepare(lacName, lFile, lacParentName);
         muCurrentStateHash = 0;
@@ -69,7 +69,7 @@ namespace BrnGui
     // @ 0x8241C2C0 -- play the clip on the hashed state label, if it changed.
     void FlaptIconComponent::SetState(const char* lpcStateName)
     {
-        CGS_ASSERT_AT(lpcStateName != 0, "lpcStateName", CGS_ARTIST_FILE, 100);
+        CGS_ASSERT_AT(lpcStateName, "lpcStateName", CGS_ARTIST_FILE, 100);
 
         // The strlen is the compiler's inline pointer walk (ARTIST 0x8241C2F8: while (*p++); length = p - s - 1).
         u32 luState = CgsContainers::CgsHash::CalculateHash(      // DWARF cpp:125
@@ -88,7 +88,7 @@ namespace BrnGui
     // @ 0x8241C3D8 -- stop the clip on the hashed state label, if it changed.
     void FlaptIconComponent::GotoAndStopLabel(const char* lpcStateName)
     {
-        CGS_ASSERT_AT(lpcStateName != 0, "lpcStateName", CGS_ARTIST_FILE, 123);
+        CGS_ASSERT_AT(lpcStateName, "lpcStateName", CGS_ARTIST_FILE, 123);
 
         // The strlen is the compiler's inline pointer walk (ARTIST 0x8241C418: while (*p++); length = p - s - 1).
         u32 luState = CgsContainers::CgsHash::CalculateHash(      // DWARF cpp:125
@@ -132,7 +132,7 @@ namespace BrnGui
                                          const BrnFlapt::FileRef& lFile,
                                          const char* lacParentName)
     {
-        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_FILE, 65 /* ARTIST 0x8241C5A8 */);
+        CGS_ASSERT_AT(lacName, "lacName", CGS_ARTIST_FILE, 65 /* ARTIST 0x8241C5A8 */);
 
         BrnFlaptComponent::Prepare(lacName, lFile, lacParentName);
         muCurrentStateHash = 0;
@@ -142,7 +142,7 @@ namespace BrnGui
 
         BrnFlapt::MovieClipRef lParentClip = mAptRef.GetParent();
 
-        CGS_ASSERT_AT(lpTriggerParameters != 0, "NULL != lpTriggerParameters", CGS_ARTIST_FILE, 180 /* ARTIST 0x8241C604 */);
+        CGS_ASSERT_AT(NULL != lpTriggerParameters, "NULL != lpTriggerParameters", CGS_ARTIST_FILE, 180 /* ARTIST 0x8241C604 */);
 
         int liCount = 0;
         do
@@ -173,7 +173,7 @@ namespace BrnGui
 
         BrnFlapt::MovieClipRef lParentClip = mAptRef.GetParent();
 
-        CGS_ASSERT_AT(lpTriggerParameters != 0, "NULL != lpTriggerParameters", CGS_ARTIST_FILE, 218);
+        CGS_ASSERT_AT(NULL != lpTriggerParameters, "NULL != lpTriggerParameters", CGS_ARTIST_FILE, 218);
 
         int liCount = 0;
         do
@@ -197,7 +197,7 @@ namespace BrnGui
     // @ 0x8241C710 -- goto-and-play lpcFrameName on every controlled child clip.
     void FlaptAnimatorComponent::Run(const char* lpcFrameName)
     {
-        CGS_ASSERT_AT(lpcFrameName != 0,
+        CGS_ASSERT_AT(NULL != lpcFrameName,
             "NULL != lpcFrameName",
                 CGS_ARTIST_FILE, 247 /* ARTIST 0x8241C734 */);
 

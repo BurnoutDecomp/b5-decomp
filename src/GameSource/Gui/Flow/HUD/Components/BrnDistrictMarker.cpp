@@ -306,7 +306,7 @@ namespace BrnGui
     // handler (the u16 frame arg is unused).
     void DistrictMarkerComponent::CountyTransitionCompleteCallback(void* lpUserData, u16 /*luArg*/)
     {
-        CGS_ASSERT_AT(lpUserData != 0,
+        CGS_ASSERT_AT(lpUserData,
             "lpUserData", CGS_ARTIST_FILE, 471 /* ARTIST 0x82412B64 */);
 
         DistrictMarkerComponent* const lpThis = static_cast<DistrictMarkerComponent*>(lpUserData);
@@ -316,7 +316,7 @@ namespace BrnGui
     // @ 0x82412BA0 -- district counterpart of CountyTransitionCompleteCallback.
     void DistrictMarkerComponent::DistrictTransitionCompleteCallback(void* lpUserData, u16 /*luArg*/)
     {
-        CGS_ASSERT_AT(lpUserData != 0,
+        CGS_ASSERT_AT(lpUserData,
             "lpUserData", CGS_ARTIST_FILE, 492 /* ARTIST 0x82412BC4 */);
 
         DistrictMarkerComponent* const lpThis = static_cast<DistrictMarkerComponent*>(lpUserData);

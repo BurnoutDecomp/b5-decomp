@@ -175,7 +175,7 @@ void ChallengeListComponent::HandleEveryPlayerCompletionStatus(
 // window state, decides whether the select button shows, and refreshes the ticker.
 void ChallengeListComponent::Setup( GuiCache* lpGuiCache, s32 liNumPlayers, bool lbShowButton )
 {
-    CGS_ASSERT_AT( lpGuiCache != 0, "lpGuiCache" , CGS_ARTIST_FILE, 283);
+    CGS_ASSERT_AT( lpGuiCache, "lpGuiCache" , CGS_ARTIST_FILE, 283);
 
     miNumPlayers    = liNumPlayers;
     mpGuiCache      = lpGuiCache;

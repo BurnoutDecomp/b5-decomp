@@ -57,16 +57,4 @@ void MeshHelper::Release()
 {
 }
 
-VertexBuffer* MeshHelper::GetVertexBuffer(u32 index)
-{
-    return static_cast<VertexBuffer*>(m_buffers[m_numIndexBuffers + index]);
-}
-const IndexBuffer* MeshHelper::GetIndexBuffer(u32 index) const
-{
-    return static_cast<const IndexBuffer*>(m_buffers[index]);
-}
-IndexBuffer* MeshHelper::GetIndexBuffer(u32 index)
-{
-    return static_cast<IndexBuffer*>(m_buffers[index]);
-}
 }

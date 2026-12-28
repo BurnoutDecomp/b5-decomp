@@ -46,8 +46,8 @@ namespace
     void RoadSignIcon::Construct(const char* lacName, CgsGui::StateInterface* lpStateInterface,
                                  const char* lpacParentName, bool lbCommunicateWithApt)
     {
-        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_FILE, 73 /* ARTIST 0x824F51B4 */);                     // assert line 73
-        CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 74 /* ARTIST 0x824F51D8 */);   // assert line 74
+        CGS_ASSERT_AT(lacName, "lacName", CGS_ARTIST_FILE, 73 /* ARTIST 0x824F51B4 */);                     // assert line 73
+        CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE, 74 /* ARTIST 0x824F51D8 */);   // assert line 74
 
         CgsGui::GuiComponent::Construct(lacName, lpStateInterface, lpacParentName);
 
@@ -107,7 +107,7 @@ namespace
 
     void RoadSignIcon::DisplayRoad(const char* lpcRoadName, bool lbShowPost)
     {
-        CGS_ASSERT_AT(lpcRoadName != 0, "NULL != lpcRoadName", CGS_ARTIST_FILE, 224 /* ARTIST 0x824FB120 */);
+        CGS_ASSERT_AT(NULL != lpcRoadName, "NULL != lpcRoadName", CGS_ARTIST_FILE, 224 /* ARTIST 0x824FB120 */);
         CGS_ASSERT_AT('\0' != lpcRoadName[0], "'\\0' != lpcRoadName[0]", CGS_ARTIST_FILE, 225 /* ARTIST 0x824FB148 */);
 
         if (mbCommunicateWithApt == true)
@@ -124,7 +124,7 @@ namespace
     // A linear search of the 64 icon names; the console open-codes the strcmp.
     ERoadIcon RoadSignIcon::FindRoadFromName(const char* lpIconName)
     {
-        CGS_ASSERT_AT(lpIconName != 0, "lpIconName", CGS_ARTIST_FILE, 334);   // assert line 334
+        CGS_ASSERT_AT(lpIconName, "lpIconName", CGS_ARTIST_FILE, 334);   // assert line 334
 
         s32 liIcon = 0;
         for (; liIcon < E_ROADICON_COUNT; ++liIcon)
@@ -211,8 +211,8 @@ namespace
     // One sign per icon name, each wrapped in a freshly allocated apt ObjectController.
     void RoadSignIconManager::Prepare(CgsGui::StateInterface* lpStateInterface, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 382);   // assert line 382
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 383);               // assert line 383
+        CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE, 382);   // assert line 382
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 383);               // assert line 383
 
         // The index is a signed int bounded by the ERoadIcon count: ARTIST walks the name table by pointer and ends
         // on a signed `cmpw` against names + 0x100 (0x824F569C), where a u32 index and bound count down with `cmplwi`.
@@ -339,7 +339,7 @@ namespace
     // console.
     void RoadSignIconManager::SetRoadRuleBatchData(const GuiEventRoadRuleBatchDataResponse* lpRoadRules)
     {
-        CGS_ASSERT_AT(lpRoadRules != 0,
+        CGS_ASSERT_AT(lpRoadRules,
             "lpRoadRules", CGS_ARTIST_FILE, 677 /* ARTIST 0x824F5844 */);   // assert line 677
 
         for (s32 liRoadRuleIndex = 0; liRoadRuleIndex < lpRoadRules->miRoadCount; ++liRoadRuleIndex)
@@ -426,13 +426,13 @@ namespace
     // attach to its apt object on ONLOAD. The controlled list is cleared first.
     void RoadSignIconManager::AppendExpectedComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 538);   // assert line 538
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 538);   // assert line 538
 
         mpGuiCache->ClearExpectedControlledAptComponentList();
 
         for (s32 liIndex = 0; liIndex < GetNumIcons(); ++liIndex)
         {
-            CGS_ASSERT_AT(mapObjectController[liIndex] != 0,
+            CGS_ASSERT_AT(mapObjectController[liIndex],
                        "mapObjectController[liIndex]", CGS_ARTIST_FILE, 545);   // assert line 545
 
             // DWARF lists only liIndex (cpp:542): the name is read through the accessor at both calls.
@@ -454,7 +454,7 @@ namespace
     void RoadSignIconManager::GetRoadSignIconPositions(Vector2* lpav2Positions,
                                                        s32* lpiNumIcons) const
     {
-        CGS_ASSERT_AT(lpiNumIcons != 0, "lpiNumIcons", CGS_ARTIST_FILE, 564);   // assert line 564
+        CGS_ASSERT_AT(lpiNumIcons, "lpiNumIcons", CGS_ARTIST_FILE, 564);   // assert line 564
 
         for (u32 luIcon = 0; luIcon < KU_NUM_SIGN_ICONS; ++luIcon)
         {

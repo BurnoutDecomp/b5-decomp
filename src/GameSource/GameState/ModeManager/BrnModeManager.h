@@ -207,8 +207,8 @@ public:
     bool operator>(const GridPositionAndScoreData& lRhs) const
     {
         const char* const lpcAssertFile = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp"; // ARTIST 0x82022AD8
-        CGS_ASSERT_AT(lpCarData != 0, "lpCarData", lpcAssertFile, 150);
-        CGS_ASSERT_AT(lRhs.lpCarData != 0, "lRhs.lpCarData", lpcAssertFile, 151);
+        CGS_ASSERT_AT(lpCarData, "lpCarData", lpcAssertFile, 150);
+        CGS_ASSERT_AT(lRhs.lpCarData, "lRhs.lpCarData", lpcAssertFile, 151);
         return lpCarData->GetCumulativePoints() > lRhs.lpCarData->GetCumulativePoints();
     }
 };
@@ -1138,7 +1138,7 @@ inline void ModeManager::SetNetworkStuntScore(BrnNetwork::NetworkPlayerID lNetwo
 inline const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLight(LightTriggerId lTriggerId) const
 {
     const BrnTraffic::TrafficData* lpTrafficData = GetTrafficData();
-    CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_BRNMODEMANAGER_H_FILE, 1631);
+    CGS_ASSERT_AT(lpTrafficData, "lpTrafficData", CGS_ARTIST_BRNMODEMANAGER_H_FILE, 1631);
     const bool lbOnline = false;
     return lpTrafficData->GetStartDataForTrafficLight(lTriggerId, lbOnline);
 }

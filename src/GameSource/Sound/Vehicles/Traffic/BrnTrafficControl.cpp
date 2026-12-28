@@ -98,7 +98,7 @@ bool TrafficControl::Attach()
     CgsSound::Logic::EffectBase::Attach();
 
     TrafficState* lpState = static_cast<TrafficState*>( GetStateBase() );
-    CGS_ASSERT_AT( lpState != 0, "lpState", KAC_ARTIST_ASSERT_FILE, 154 );
+    CGS_ASSERT_AT( lpState, "lpState", KAC_ARTIST_ASSERT_FILE, 154 );
     mpTrafficEntity = lpState->GetTrafficEntity();
     mbPassbyTriggered = false;   // ARTIST 0x82698C98: stored after the entity load
     mpTraffic3dControl->AttachEmitterPosition( &mpTrafficEntity->mLocalTransform.Pos() );
@@ -135,7 +135,7 @@ void TrafficControl::UpdateParams( f32 /*lfTimeStep*/ )
             if ( lfDistance < lfDistanceToTrigger )                                             // :214
             {
                 BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();        // :216
-                CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNTRAFFICCONTROL_FILE, 217);
+                CGS_ASSERT_AT( lpLogicModule, "lpLogicModule", CGS_ARTIST_BRNTRAFFICCONTROL_FILE, 217);
                 Passby::PassbyStateManager* lpPassbyStateMgr =                                  // :219
                     static_cast<Passby::PassbyStateManager*>( lpLogicModule->GetEnvironment().GetStateManager( 4 ) );
                 ETrafficSize leSize =                                                           // :224

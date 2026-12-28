@@ -115,7 +115,7 @@ namespace BrnNetwork
         InitialiseActionArray();
         InitialiseProcessArray();
 
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface",
                 CGS_ARTIST_FILE, 58 /* ARTIST 0x825618D0 */);
 
@@ -307,8 +307,8 @@ namespace BrnNetwork
     // X360 0x8254CED0 -- poll the player-info component's idle/error state for the request.
     bool NetworkGamerCardManagerX360::PlayerInfoIdle()
     {
-        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 518);
-        CGS_ASSERT_AT(mpServerInterface->GetPlayerInfoComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 518);
+        CGS_ASSERT_AT(mpServerInterface->GetPlayerInfoComponent(),
                    "mpServerInterface->GetPlayerInfoComponent()", CGS_ARTIST_FILE, 519);
 
         // ARTIST 0x8254CF48: the status compare chain of a switch over the component's EStatus
@@ -444,7 +444,7 @@ namespace BrnNetwork
                                                     const PlayerName* lpPlayerName)
     {
         CgsNetwork::ServerInterfaceGames* lpGameComponent = mpServerInterface->GetGameComponent();
-        CGS_ASSERT_AT(lpGameComponent != 0, "lpGameComponent", CGS_ARTIST_FILE, 630);
+        CGS_ASSERT_AT(lpGameComponent, "lpGameComponent", CGS_ARTIST_FILE, 630);
 
         if (lpGameComponent->IsLocalPlayerInGame())
         {

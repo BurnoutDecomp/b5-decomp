@@ -978,7 +978,7 @@ namespace BrnPhysics { namespace Vehicle {
 
     inline Vector3 RaceCarPhysics::GetNormalCausingCrash()
     {
-        CGS_ASSERT_AT(IsCrashing(),
+        CGS_ASSERT_AT(mbCrashing,
             "mbCrashing",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/RaceCarPhysics.h", 328 /* ARTIST 0x825B3958 */);   // lbz this+0x710 (base mbIsCrashing)
 

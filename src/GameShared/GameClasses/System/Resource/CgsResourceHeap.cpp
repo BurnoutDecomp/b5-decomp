@@ -1599,7 +1599,7 @@ namespace CgsResource
     {
         HeapEntryNode* lpNode = &mpNodes[luNodeIndex];
         CGS_ASSERT_AT(lpNode->GetData()->IsAllocated(), "lpNode->GetData()->IsAllocated()", CGS_ARTIST_RESOURCE_HEAP_FILE, 531);
-        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFFu, "reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFF", CGS_ARTIST_RESOURCE_HEAP_FILE, 532);
+        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFF, "reinterpret_cast<uintptr_t>(lpNode->GetData()->GetOwner()) != 0xFFFFFFFF", CGS_ARTIST_RESOURCE_HEAP_FILE, 532);
 
         s32 liSize = lpNode->GetData()->GetSize();
         lpNode->GetData()->SetAllocated(false);

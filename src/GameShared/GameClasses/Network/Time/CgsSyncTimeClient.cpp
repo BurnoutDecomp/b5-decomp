@@ -39,10 +39,10 @@ namespace CgsNetwork
     void
     SyncTimeClient::Construct(PlayerManager* lpPlayerManager, SyncTimeMessageManager* lpMessageManager)
     {
-        CGS_ASSERT_AT(lpPlayerManager != 0,
+        CGS_ASSERT_AT(lpPlayerManager,
             "lpPlayerManager",
             CGS_ARTIST_FILE, 70 /* ARTIST 0x8287D1FC */);
-        CGS_ASSERT_AT(lpMessageManager != 0,
+        CGS_ASSERT_AT(lpMessageManager,
             "lpMessageManager",
             CGS_ARTIST_FILE, 71 /* ARTIST 0x8287D220 */);
 
@@ -67,7 +67,7 @@ namespace CgsNetwork
     {
         mHostPlayerID = lHostPlayerID;
 
-        CGS_ASSERT_AT(mHostPlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(mHostPlayerID != K_INVALID_PLAYER_ID,
                    "mHostPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 96);
 
         // We must not be the host ourselves: the host has no registered SyncTime player
@@ -105,7 +105,7 @@ namespace CgsNetwork
     bool
     SyncTimeClient::Release()
     {
-        CGS_ASSERT_AT(mHostPlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(mHostPlayerID != K_INVALID_PLAYER_ID,
                    "mHostPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 280);
 
         NetworkPlayer* lpHostPlayer = mpPlayerManager->GetPlayerByID(mHostPlayerID);
@@ -175,7 +175,7 @@ namespace CgsNetwork
             CgsSystem::Time lMessageHostTime;
             CgsSystem::Time lMessageClientTime;
 
-            CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_FILE, 161);
+            CGS_ASSERT_AT(lpMessage, "lpMessage", CGS_ARTIST_FILE, 161);
 
             CGS_ASSERT_AT(lpMessage->Retrieve(&lMessageClietPlayerID,
                                               &lMessageClientTime,

@@ -628,11 +628,11 @@ namespace Module
     void RootSoundModule::PreUpdate(CgsModule::IOBufferStack* lpOutputBufferStack,
                                     Io::RootPreUpdateOutputBuffer* lpRootPreUpdateOutput)
     {
-        CGS_ASSERT_AT(lpOutputBufferStack != 0,
+        CGS_ASSERT_AT(0 != lpOutputBufferStack,
             "0 != lpOutputBufferStack",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
                 "../Sound/Module/BrnRootSoundModule.cpp", 829 /* ARTIST 0x826EB958 */);
-        CGS_ASSERT_AT(lpRootPreUpdateOutput != 0,
+        CGS_ASSERT_AT(0 != lpRootPreUpdateOutput,
             "0 != lpRootPreUpdateOutput",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
                 "../Sound/Module/BrnRootSoundModule.cpp", 830 /* ARTIST 0x826EB97C */);

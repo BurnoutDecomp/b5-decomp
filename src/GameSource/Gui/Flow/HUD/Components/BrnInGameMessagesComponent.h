@@ -282,7 +282,7 @@ namespace BrnGui {
     // @ 0x82472BE8 -- h:216. Latch the HUD message controller pointer.
     inline void InGameMessagesComponent::SetController(const BrnResource::HudMessageController* lpController)
     {
-        CGS_ASSERT_AT(lpController != 0,
+        CGS_ASSERT_AT(lpController,
             "lpController", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE, 487 /* ARTIST 0x82472C14 */);
         mpMessageController = lpController;
     }
@@ -290,7 +290,7 @@ namespace BrnGui {
     // @ 0x82472C48 -- h:221. Latch the HUD message director pointer.
     inline void InGameMessagesComponent::SetDirector(const HudMessageDirector* lpDirector)
     {
-        CGS_ASSERT_AT(lpDirector != 0,
+        CGS_ASSERT_AT(lpDirector,
             "lpDirector", CGS_ARTIST_BRNINGAMEMESSAGESCOMPONENT_H_FILE, 504 /* ARTIST 0x82472C74 */);
         mpDirector = lpDirector;
     }

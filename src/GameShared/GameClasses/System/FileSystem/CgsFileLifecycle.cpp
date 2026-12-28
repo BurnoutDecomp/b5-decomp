@@ -14,7 +14,7 @@ namespace CgsFileSystem
     // holds it around the BaseFile call.
     void BaseFile::Construct(FileSystem* lpFileSystem, FileLog* lpLog, s32 liIndex)
     {
-        CGS_ASSERT_AT(lpLog != 0, "lpLog", CGS_ARTIST_FILE_CPP, 41);
+        CGS_ASSERT_AT(lpLog, "lpLog", CGS_ARTIST_FILE_CPP, 41);
         meFileAccess = E_FILEACCESS_CLOSED;
         meFileState = E_FILESTATE_CLOSED;
         mpcFileName = 0;

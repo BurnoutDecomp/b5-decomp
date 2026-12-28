@@ -115,7 +115,7 @@ namespace BrnDirector
         // DWARF h:112. Its users compare through HookNameStringWrapper's == / != (the same strcmp).
         const HookNameStringWrapper& GetCurrentEffectName() const
         {
-            CGS_ASSERT_AT(mbHasCurrentEffectName, "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 112);   // non-gating
+            CGS_ASSERT_AT(HasCurrentEffectName(), "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 112);   // non-gating
             return mCurrentEffectName;
         }
 
@@ -313,7 +313,7 @@ namespace BrnDirector {
 // The tripwire (non-gating), then the blend.
 inline f32 EffectInterface::GetCurrentEffectBlendAmount() const
 {
-    CGS_ASSERT_AT(mbHasCurrentEffectName,
+    CGS_ASSERT_AT(HasCurrentEffectName(),
         "HasCurrentEffectName()", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 115 /* ARTIST 0x821F1840 */);   // non-gating
     return mfCurrentEffectBlendAmount;
 }

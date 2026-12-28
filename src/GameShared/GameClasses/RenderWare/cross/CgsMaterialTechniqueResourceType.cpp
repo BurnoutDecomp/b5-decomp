@@ -125,8 +125,8 @@ namespace CgsResource
     {
         CgsGraphics::MaterialTechnique* lpMaterial = static_cast<CgsGraphics::MaterialTechnique*>(lpResource);
 
-        CGS_ASSERT_AT(lpMaterial->mpMaterialState != 0, "lpMaterial->mpMaterialState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 266);
-        CGS_ASSERT_AT(lpMaterial->mpMaterialState->mpBlendState != 0, "lpMaterial->mpMaterialState->mpBlendState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 267);
+        CGS_ASSERT_AT(lpMaterial->mpMaterialState, "lpMaterial->mpMaterialState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 266);
+        CGS_ASSERT_AT(lpMaterial->mpMaterialState->mpBlendState, "lpMaterial->mpMaterialState->mpBlendState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 267);
 
         renderengine::BlendState::Parameters lBlendParameters;
         lpMaterial->mpMaterialState->mpBlendState->GetParameters(lBlendParameters);

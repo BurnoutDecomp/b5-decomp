@@ -142,7 +142,7 @@ namespace BrnGui
     void JunctionInfoComponent::HandleJunctionChange(const GuiEventJunctionInfo* lpEvent,
                                                      CgsID lCurrentCarId)
     {
-        CGS_ASSERT_AT(lpEvent != 0,
+        CGS_ASSERT_AT(lpEvent,
             "lpEvent",
                 CGS_ARTIST_FILE, 152 /* ARTIST 0x824400E0 */);
 
@@ -213,7 +213,7 @@ namespace BrnGui
             {
                 CGS_ASSERT_AT(mJunctionInfo.meGameModeType >= 0,
                            "mJunctionInfo.meGameModeType >= 0", CGS_ARTIST_FILE, 230);                              // cpp:230
-                CGS_ASSERT_AT(mJunctionInfo.meGameModeType <= 10,
+                CGS_ASSERT_AT(mJunctionInfo.meGameModeType <= BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT,
                            "mJunctionInfo.meGameModeType <= BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT", CGS_ARTIST_FILE, 231);   // cpp:231
 
                 const char* lpIconFrameName;

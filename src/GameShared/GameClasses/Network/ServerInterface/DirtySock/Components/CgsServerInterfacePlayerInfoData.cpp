@@ -118,7 +118,7 @@ bool ServerInterfacePlayerInfoDataBase::Prepare()
 
 void ServerInterfacePlayerInfoDataBase::SerialiseFromUser(const LobbyApiUserT* lpUser)
 {
-    CGS_ASSERT_AT(lpUser != 0, "lpUser", CGS_ARTIST_FILE, 210 /* ARTIST 0x828798D4 */);
+    CGS_ASSERT_AT(lpUser, "lpUser", CGS_ARTIST_FILE, 210 /* ARTIST 0x828798D4 */);
 
     CgsCore::StrnCpy(macName,          lpUser->name,       sizeof(macName));
     CgsCore::StrnCpy(macAuxiliaryData, lpUser->aux,        sizeof(macAuxiliaryData));

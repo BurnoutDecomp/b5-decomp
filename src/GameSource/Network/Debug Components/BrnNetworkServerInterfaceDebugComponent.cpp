@@ -104,7 +104,7 @@ namespace BrnNetwork
     // member stores and Register: the base DebugComponent::Construct, as every sibling does.
     void ServerInterfaceDebugComponent::Construct(BrnServerInterfaceBase* lpServerInterfaceBase)
     {
-        CGS_ASSERT_AT(lpServerInterfaceBase != 0,
+        CGS_ASSERT_AT(lpServerInterfaceBase,
             "lpServerInterfaceBase",
             CGS_ARTIST_FILE, 86 /* ARTIST 0x8258573C */);
 
@@ -216,7 +216,7 @@ namespace BrnNetwork
         if (mbApplyServerTypeNextUpdate)
         {
             mbApplyServerTypeNextUpdate = false;
-            CGS_ASSERT_AT(mpNetworkManager != 0,
+            CGS_ASSERT_AT(mpNetworkManager,
                 "mpNetworkManager", CGS_ARTIST_FILE, 190 /* ARTIST 0x8258ACCC */);
             mpNetworkManager->GetNetworkServers()->SetServerType(static_cast<CgsNetwork::EServerType>(miServerType));
         }

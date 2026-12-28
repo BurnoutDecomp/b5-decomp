@@ -422,13 +422,13 @@ namespace BrnGameState
                                                  BrnNetwork::EPaybackType leDirtyTrickType,
                                                  BrnNetwork::EDirtyTrickStatus leDirtyTrickStatus)
     {
-        CGS_ASSERT_AT(leAggressorRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT(leAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                    "leAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 784);
-        CGS_ASSERT_AT(leVictimRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT(leVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                    "leVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 785);
-        CGS_ASSERT_AT(leAggressorRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(leAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "leAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 786);
-        CGS_ASSERT_AT(leVictimRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(leVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "leVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 787);
 
         BrnNetwork::BrnNetworkModuleIO::DirtyTrickEvent lDirtyTrickEvent;
@@ -690,7 +690,7 @@ namespace BrnGameState
             return;
 
         meActiveDirtyTrickType = mEvent.meDirtyTrickType;
-        CGS_ASSERT_AT(meActiveDirtyTrickType != KE_NO_DIRTY_TRICK,
+        CGS_ASSERT_AT(BrnNetwork::E_PAYBACK_TYPE_COUNT != meActiveDirtyTrickType,
                    "BrnNetwork::E_PAYBACK_TYPE_COUNT != meActiveDirtyTrickType", CGS_ARTIST_FILE, 529);
 
         DirtyTrickTriggered(lpOutput, mePaybackAggressorRaceCarIndex,
@@ -830,16 +830,14 @@ namespace BrnGameState
             const ::EActiveRaceCarIndex leTakedownAggressorRaceCarIndex = lTakedownEvent.meAggressorIndex;
             const ::EActiveRaceCarIndex leTakedownVictimRaceCarIndex    = lTakedownEvent.meVictimIndex;
 
-            CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+            CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                        "leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 200);
-            CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0 &&
-                          leTakedownAggressorRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                           "leTakedownAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && "
                           "leTakedownAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 202);   // 0x823976F8..0x82397724
-            CGS_ASSERT_AT(leTakedownVictimRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+            CGS_ASSERT_AT(leTakedownVictimRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                        "leTakedownVictimRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 203);
-            CGS_ASSERT_AT(leTakedownVictimRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0 &&
-                          leTakedownVictimRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            CGS_ASSERT_AT(leTakedownVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                           "leTakedownVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && "
                           "leTakedownVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 205);   // 0x82397774
 

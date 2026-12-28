@@ -386,7 +386,7 @@ CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* lpvObjectPtr)
         }
     }
 
-    CGS_ASSERT_AT(lpvObjectPtr != 0, "lpvObjectPtr", KAC_STREAMING_STATE_MANAGER_FILE, 293);
+    CGS_ASSERT_AT(lpvObjectPtr, "lpvObjectPtr", KAC_STREAMING_STATE_MANAGER_FILE, 293);
     const StreamRequest* lpRequest = static_cast<const StreamRequest*>(lpvObjectPtr);
     StreamingState* lpResultState = 0;
     liStreamIdx = 0;

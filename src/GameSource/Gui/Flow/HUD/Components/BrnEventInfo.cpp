@@ -451,7 +451,7 @@ void EventInfoComponent::SetEventType(BrnGameState::GameStateModuleIO::EGameMode
 // ---------------------------------------------------------------------------
 void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
 {
-    CGS_ASSERT_AT(lpcAnimation != 0, "lpcAnimation", CGS_ARTIST_FILE, 522);   // cpp:522 (non-gating)
+    CGS_ASSERT_AT(lpcAnimation, "lpcAnimation", CGS_ARTIST_FILE, 522);   // cpp:522 (non-gating)
 
     // cmpwi -1 / ble -> fire, cmpwi 0x12 / blt -> pass. The upper bound is the X360's
     // EIGHTEEN modes (KI_MODE_FRAME_NAME_COUNT), which is the bound the mode-frame
@@ -567,12 +567,10 @@ void EventInfoComponent::PrepareComponentsForGameMode()
     {
         // Both of these DO assert on failure (unlike the seven generic slots above),
         // and both blank the field afterwards whether or not the bind succeeded.
-        const bool lbFoundAddScore =
-            TryFindTextFieldFromMovieClip(mEventMovieClip,
+        CGS_ASSERT_AT(TryFindTextFieldFromMovieClip(mEventMovieClip,
                                           KAC_ADDSCORE_TEXTFIELD_NAME,
                                           KAC_TEXTBOX_NAME,
-                                          &mAddScoreTextField);
-        CGS_ASSERT_AT(lbFoundAddScore,
+                                          &mAddScoreTextField),
                    "TryFindTextFieldFromMovieClip( mEventMovieClip, KAC_ADDSCORE_TEXTFIELD_NAME, "
                        "KAC_TEXTBOX_NAME, &mAddScoreTextField )",
                        CGS_ARTIST_FILE,
@@ -583,12 +581,10 @@ void EventInfoComponent::PrepareComponentsForGameMode()
 
         // The bank field lives in its own text box ("BankTextField_txt"), not the
         // generic "TextField_txt" -- the one asymmetry in this arm.
-        const bool lbFoundBankScore =
-            TryFindTextFieldFromMovieClip(mEventMovieClip,
+        CGS_ASSERT_AT(TryFindTextFieldFromMovieClip(mEventMovieClip,
                                           KAC_BANKSCORE_TEXTFIELD_NAME,
                                           KAC_BANKSCORE_TEXTBOX_NAME,
-                                          &mBankScoreTextField);
-        CGS_ASSERT_AT(lbFoundBankScore,
+                                          &mBankScoreTextField),
                    "TryFindTextFieldFromMovieClip( mEventMovieClip, KAC_BANKSCORE_TEXTFIELD_NAME, "
                        "KAC_BANKSCORE_TEXTBOX_NAME, &mBankScoreTextField )",
                        CGS_ARTIST_FILE,
@@ -685,7 +681,7 @@ void EventInfoComponent::BankingTransitionCompleteCallback(void* lpUserData, u16
 {
     (void)luArg;
 
-    CGS_ASSERT_AT(lpUserData != 0,
+    CGS_ASSERT_AT(lpUserData,
         "lpUserData",
             CGS_ARTIST_FILE, 736 /* ARTIST 0x824214EC */);   // cpp:736 (non-gating)
 
@@ -905,7 +901,7 @@ namespace
 // ---------------------------------------------------------------------------
 void EventInfoComponent::Update(GuiCache* lpCache)
 {
-    CGS_ASSERT_AT(lpCache != 0, "lpCache", CGS_ARTIST_FILE, 759 /* ARTIST 0x8243546C */);   // BrnEventInfo.cpp:759 (non-gating)
+    CGS_ASSERT_AT(lpCache, "lpCache", CGS_ARTIST_FILE, 759 /* ARTIST 0x8243546C */);   // BrnEventInfo.cpp:759 (non-gating)
 
     // `lwz r11, 0x3D4(r30)` then `lwzx r10, r31, 0x9E58` -- the cache's mode against the
     // latched one. GetGameMode() is the public accessor for the far member.
@@ -1263,7 +1259,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
     if (leStuntType != BrnGameState::E_STUNT_TYPE_INVALID && liScore != 0)
     {
         // The bound is eighteen (0x8242A5E8), the size of the string table.
-        CGS_ASSERT_AT(leStuntType >= 0 && leStuntType < KI_STUNT_TYPE_STRING_ID_COUNT,
+        CGS_ASSERT_AT(leStuntType >= 0 && leStuntType < BrnGameState::E_STUNT_TYPE_COUNT,
                    "leStuntType >= 0 && leStuntType < BrnGameState::E_STUNT_TYPE_COUNT", CGS_ARTIST_FILE, 1677);
 
         CgsCore::SnPrintf(lacBuffer, KI_STUNT_SCORE_PRINT_CAP, "%d", liScore);
@@ -1455,7 +1451,7 @@ void EventInfoComponent::UpdateFreeBurnLobby(GuiCache* lpCache)
 
     const GuiEventNetworkGameParams* lpParams =
         lpCache->GetOnlineGameModeOptions();
-    CGS_ASSERT_AT(lpParams != 0, "lpParams", CGS_ARTIST_FILE, 996);
+    CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_FILE, 996);
 
     // The event arm is ARTIST's fall-through (0x8242FF88 beq to the lobby arm).
     if (lpParams->meGameMode != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY)
@@ -1480,7 +1476,7 @@ void EventInfoComponent::UpdateFreeBurnLobbyChallenge(GuiCache* lpCache)
 {
     const BrnResource::ChallengeListEntry* lpChallengeEntry =
         lpCache->GetFreeburnChallengeManager()->GetCurrentChallenge();
-    CGS_ASSERT_AT(lpChallengeEntry != 0, "lpChallengeEntry", CGS_ARTIST_FILE, 1027);
+    CGS_ASSERT_AT(lpChallengeEntry, "lpChallengeEntry", CGS_ARTIST_FILE, 1027);
 
     if (mFreeburnChallengeID != lpChallengeEntry->GetChallengeID())
     {
@@ -1592,7 +1588,7 @@ void EventInfoComponent::UpdateDestinationText(GuiCache* lpCache)
     if (lpCache->IsOnlineStartInProgress())
     {
         const GuiTracker* lpGuiTracker = lpCache->GetGuiTracker();
-        CGS_ASSERT_AT(lpGuiTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 2109);
+        CGS_ASSERT_AT(lpGuiTracker, "lpGuiTracker", CGS_ARTIST_FILE, 2109);
         const s32 liIndex = lpGuiTracker->GetCurrentlyTrackedIndex();
         if (liIndex < 0)
         {

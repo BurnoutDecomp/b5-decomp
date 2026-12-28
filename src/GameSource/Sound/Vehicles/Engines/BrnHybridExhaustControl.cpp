@@ -185,11 +185,11 @@ bool HybridExhaustControl::Attach()
         lKey = mpPhysicsControl->GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_EXHAUST);
     mVehicleEngineAttributes.ChangeWithDefault(lKey);
     mMasterVehicleEngineComponentAttributes.ChangeWithDefault(lKey);
-    CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel() != 0,
+    CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel(),
                "mVehicleEngineAttributes.LoopModel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 197);
-    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel(),
                "mVehicleEngineAttributes.GinsuFileAccel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 198);
-    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel(),
                "mVehicleEngineAttributes.GinsuFileDecel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 199);
 
     // DWARF local lfMaxMinDifference (:204) and the Vector2 aggregates of PS3 :206..:211 (maCrossFadesPoints[0..5]): the decel
@@ -213,11 +213,11 @@ bool HybridExhaustControl::Attach()
 void HybridExhaustControl::UpdateParams(f32 afTimeStep)
 {
     // No null test of mpPhysicsControl: ARTIST 0x826E3DE0 goes straight to the three asserts.
-    CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel() != 0,
+    CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel(),
                "mVehicleEngineAttributes.LoopModel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 263);
-    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel(),
                "mVehicleEngineAttributes.GinsuFileAccel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 264);
-    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
+    CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel(),
                "mVehicleEngineAttributes.GinsuFileDecel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 265);
 
     // ARTIST @ 0x826E3DE0: delta tracking, the virtual Ginsu-RPM mapping, then

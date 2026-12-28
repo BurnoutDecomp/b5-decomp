@@ -62,7 +62,7 @@ void PlayerVehicleState::Attach(void* lpvAttachment)
         static_cast<EActiveRaceCarIndex>(lpVehicleAttachInfo->miVehicleIndex));
     mVehicleBoostInfo.Construct();
 
-    CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey() != 0,
+    CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey(),
                   "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);
     CgsID lEngineID = mAttachInfo.mpVehicleAsset->GetAudioData()->GetEngineName();
     CgsID lExhaustID = mAttachInfo.mpVehicleAsset->GetAudioData()->GetExhaustName();

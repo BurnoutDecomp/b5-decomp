@@ -461,7 +461,7 @@ void PhysicalTrafficVehicle::OnChecked(EActiveRaceCarIndex leOwner,
 {
     CGS_ASSERT_AT(leOwner >= E_ACTIVE_RACE_CAR_INDEX_0 && leOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "(leOwner >= E_ACTIVE_RACE_CAR_INDEX_0) && (leOwner < E_ACTIVE_RACE_CAR_INDEX_COUNT)", KAC_BRNPHYSICALTRAFFICVEHICLE_CPP, 498);
-    CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics", KAC_BRNPHYSICALTRAFFICVEHICLE_CPP, 499);
+    CGS_ASSERT_AT(lpRaceCarPhysics, "lpRaceCarPhysics", KAC_BRNPHYSICALTRAFFICVEHICLE_CPP, 499);
 
     miCheckOwner           = static_cast<s8>(leOwner);   // +0x33
     mfTimeSinceCheckNotify = 0.0f;                        // +0x18
@@ -1361,8 +1361,7 @@ namespace Vehicle
         {
             lCreateTrafficEvent = lpCreateTrafficEvents->GetEvent(liEvent);
 
-            CGS_ASSERT_AT(lCreateTrafficEvent.mVolumeInstanceID.GetEntityIDOwner()
-                           == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(lCreateTrafficEvent.mVolumeInstanceID.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lCreateTrafficEvent.mVolumeInstanceID.GetEntityId().GetOwner() == "
                        "BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 890);                        // :890
             CGS_ASSERT_AT(lCreateTrafficEvent.meTrafficType < E_TRAFFIC_TYPE_COUNT,
@@ -1373,8 +1372,7 @@ namespace Vehicle
                        "RwMath::IsValid( lCreateTrafficEvent.mInitialVelocity )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 893);       // :893
             CGS_ASSERT_AT(rw::math::vpu::IsValid(lCreateTrafficEvent.mAngularVelocity),
                        "RwMath::IsValid( lCreateTrafficEvent.mAngularVelocity )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 894);       // :894
-            CGS_ASSERT_AT(lDoNotRecycleBitArray.GetFirstNonZeroBit()
-                           == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
+            CGS_ASSERT_AT(lDoNotRecycleBitArray.GetFirstNonZeroBit() == -1,
                        "lDoNotRecycleBitArray.GetFirstNonZeroBit() == -1", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 898);              // :898
 
             CreateTrafficVehicle(lCreateTrafficEvent, lpManagerOutputInterface,
@@ -1537,8 +1535,7 @@ namespace Vehicle
         f32 lfMinTrafficInterest         = 0.0f;                              // flt_82001CC0
         s32 liLeastInterestingTrafficIndex = -1;
 
-        CGS_ASSERT_AT(mUsedFullTrafficPhysics.GetFirstZeroBit()
-                       == FullyPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
+        CGS_ASSERT_AT(mUsedFullTrafficPhysics.GetFirstZeroBit() == -1,
                    "mUsedFullTrafficPhysics.GetFirstZeroBit() == -1", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3356);                   // :3356
 
         for (s32 liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();

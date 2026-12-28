@@ -668,7 +668,7 @@ namespace BrnPhysics { namespace Vehicle {
     inline void VehicleInputInterface::SetTrafficCrashing(CgsSceneManager::EntityId lEntityId)
     {
         const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
-        CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+        CGS_ASSERT_AT(lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
                       CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 565);
 

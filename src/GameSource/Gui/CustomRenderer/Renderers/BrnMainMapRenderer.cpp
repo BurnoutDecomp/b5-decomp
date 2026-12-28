@@ -597,7 +597,7 @@ CgsID MainMapRenderer::GetID() const
 // ---------------------------------------------------------------------------
 void MainMapRenderer::StartFade(bool lbFadeIn, f32 lfDuration)
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1160);   // console line 1160
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1160);   // console line 1160
 
     // PS3 line table (BrnMainMapRenderer.cpp:1162..:1168): one if / else on lbFadeIn.
     if (lbFadeIn)
@@ -633,7 +633,7 @@ void MainMapRenderer::ClearFadeState()
 // ---------------------------------------------------------------------------
 void MainMapRenderer::UpdateAlphaForFadeState()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1206);   // console line 1206
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1206);   // console line 1206
 
     const f32 lfTimeNow = mpGuiCache->GetTime();
 

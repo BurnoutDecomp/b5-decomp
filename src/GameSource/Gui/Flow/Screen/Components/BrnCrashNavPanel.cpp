@@ -218,7 +218,7 @@ namespace BrnGui
     // @ 0x82425EC8
     void CrashNavPanel::AppendExpectedAptComponents(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0,
+        CGS_ASSERT_AT(lpGuiCache,
             "lpGuiCache", CGS_ARTIST_FILE, 250 /* ARTIST 0x82425EF0 */);   // cpp:250
 
         mFilterToggles.AppendExpectedAptComponent(leFlow, lpGuiCache, true);   // `li r6, 1`
@@ -231,7 +231,7 @@ namespace BrnGui
     // @ 0x82440378 -- the one-shot component set-up, run once the GuiCache has arrived.
     void CrashNavPanel::SetupComponent()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 270 /* ARTIST 0x824403B0 */);                                  // cpp:270
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 270 /* ARTIST 0x824403B0 */);                                  // cpp:270
         CGS_ASSERT_AT(mePrepareStage == E_PREPARESTAGE_CONSTRUCTED,
                    "mePrepareStage == E_PREPARESTAGE_CONSTRUCTED", CGS_ARTIST_FILE, 271 /* ARTIST 0x824403D8 */);                 // cpp:271
 
@@ -328,7 +328,7 @@ namespace BrnGui
     // @ 0x82440258 -- re-apply the saved triple over a freshly-built top-level row.
     void CrashNavPanel::RestoreSettings()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 190 /* ARTIST 0x8244027C */);   // cpp:190
 
         // The live road rule decides which of the two score types the panel comes back on:
@@ -519,7 +519,7 @@ namespace BrnGui
     void CrashNavPanel::SetEventPanelData(u32 luEventId, const ChallengedEventScore* lpScores,
                                           bool lbShowPanel)
     {
-        CGS_ASSERT_AT(mePanelType == E_PANEL_EVENT,
+        CGS_ASSERT_AT(E_PANEL_EVENT == mePanelType,
             "E_PANEL_EVENT == mePanelType", CGS_ARTIST_FILE, 637 /* ARTIST 0x8243A8A8 */);   // cpp:637
 
 
@@ -609,7 +609,7 @@ namespace BrnGui
     // BrnCrashNavPanel.cpp:760, the DWARF's own line for this overload).
     void CrashNavPanel::SetRivalPanelData(CgsID lRivalId)
     {
-        CGS_ASSERT_AT(mePanelType == E_PANEL_RIVALS, "E_PANEL_RIVALS == mePanelType", CGS_ARTIST_FILE, 760);
+        CGS_ASSERT_AT(E_PANEL_RIVALS == mePanelType, "E_PANEL_RIVALS == mePanelType", CGS_ARTIST_FILE, 760);
 
         // A null id is a no-op (the console skips the whole tail on `cmpldi r4, 0`).
         if (lRivalId != 0)
@@ -622,7 +622,7 @@ namespace BrnGui
     // @ 0x8243ABF0 (unnamed sub_8243ABF0; assert at BrnCrashNavPanel.cpp:787).
     void CrashNavPanel::SetRivalPanelData(const CgsNetwork::PlayerName* lpName, CgsID lRivalId)
     {
-        CGS_ASSERT_AT(mePanelType == E_PANEL_RIVALS, "E_PANEL_RIVALS == mePanelType", CGS_ARTIST_FILE, 787);
+        CGS_ASSERT_AT(E_PANEL_RIVALS == mePanelType, "E_PANEL_RIVALS == mePanelType", CGS_ARTIST_FILE, 787);
 
         ChangeVisiblePanelState(E_PANEL_RIVALS, RivalMapPanel::E_RIVAL_TYPE_ONLINE_RIVAL);
         mRivalPanel.SetRivalData(lpName, lRivalId, mpGuiCache);
@@ -643,7 +643,7 @@ namespace BrnGui
             if (mpGuiCache == 0)   // already bound: the console drops the repeat
             {
                 mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 532);   // cpp:532
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 532);   // cpp:532
 
                 // The empty rank progress request, {1, 437, 12} on channel 40 (0x82441FEC..0x82442018).
                 CgsGui::GuiEvent<437> lRankRequestEvent;
@@ -671,10 +671,10 @@ namespace BrnGui
                 // The player has dropped out of the last rank: fall back to the progression
                 // table's own length (the console reads `*(progressionData + 20) - 1`).
                 GuiCache* const lpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
-                CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 563);                                    // cpp:563
-                CGS_ASSERT_AT(lpGuiCache->GetWorldDataController() != 0,
+                CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 563);                                    // cpp:563
+                CGS_ASSERT_AT(lpGuiCache->GetWorldDataController(),
                            "lpGuiCache->GetWorldDataController()", CGS_ARTIST_FILE, 564);                           // cpp:564
-                CGS_ASSERT_AT(lpGuiCache->GetWorldDataController()->GetProgressionData() != 0,
+                CGS_ASSERT_AT(lpGuiCache->GetWorldDataController()->GetProgressionData(),
                            "lpGuiCache->GetWorldDataController()->GetProgressionData()", CGS_ARTIST_FILE, 565);     // cpp:565
 
                 mEventPanel.SetPlayerRank(static_cast<s32>(
@@ -706,7 +706,7 @@ namespace BrnGui
     // @ 0x82418828
     void CrashNavPanel::HandleAptEvents(const CgsGui::GuiEventAptTriggerPayload* lpAptEvent)
     {
-        CGS_ASSERT_AT(lpAptEvent != 0,
+        CGS_ASSERT_AT(lpAptEvent,
             "lpAptEvent", CGS_ARTIST_FILE, 807 /* ARTIST 0x82418854 */);   // cpp:807
 
         if (lpAptEvent->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
@@ -726,7 +726,7 @@ namespace BrnGui
     bool CrashNavPanel::HandleControllerInput(
         const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_AT(lpControllerEvent != 0, "lpControllerEvent", CGS_ARTIST_FILE, 849);   // cpp:849
+        CGS_ASSERT_AT(lpControllerEvent, "lpControllerEvent", CGS_ARTIST_FILE, 849);   // cpp:849
 
         if (mePrepareStage != E_PREPARESTAGE_DONE)
         {

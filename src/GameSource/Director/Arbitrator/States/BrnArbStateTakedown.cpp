@@ -1313,7 +1313,7 @@ namespace BrnDirector
         {
             if (lSharedInfo.mpGameState->mbIsShutdown || mbAlwaysUseShutdownCam)
             {
-                CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager != 0,
+                CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager,
                            "lSharedInfo.mpDirectorResourceManager", CGS_ARTIST_FILE, 1051);
 
                 CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager->GetTakedown().Num_ShotList() > 0,

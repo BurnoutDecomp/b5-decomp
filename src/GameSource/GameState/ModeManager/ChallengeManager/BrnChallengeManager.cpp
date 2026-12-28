@@ -185,11 +185,11 @@ void ChallengeManager::Construct(GameStateModule*                    lpGameState
     maBillboardsCollected.Clear();         // X360 stw 0,+0x3A0 (miCount = 0)
 
     // Back-pointer non-null asserts (X360 order + message strings; BrnChallengeManager.cpp:265-269).
-    CGS_ASSERT_AT(lpProgression != 0, "lpProgression", CGS_ARTIST_FILE, 265);
-    CGS_ASSERT_AT(lpRoadRulesManager != 0, "lpRoadRulesManager", CGS_ARTIST_FILE, 266);
-    CGS_ASSERT_AT(lpTriggerQueryManager != 0, "lpTriggerQueryManager", CGS_ARTIST_FILE, 267);
-    CGS_ASSERT_AT(lpGameStateModule != 0, "lpGameStateModule", CGS_ARTIST_FILE, 268);
-    CGS_ASSERT_AT(lpModeManager != 0, "lpModeManager", CGS_ARTIST_FILE, 269);
+    CGS_ASSERT_AT(lpProgression, "lpProgression", CGS_ARTIST_FILE, 265);
+    CGS_ASSERT_AT(lpRoadRulesManager, "lpRoadRulesManager", CGS_ARTIST_FILE, 266);
+    CGS_ASSERT_AT(lpTriggerQueryManager, "lpTriggerQueryManager", CGS_ARTIST_FILE, 267);
+    CGS_ASSERT_AT(lpGameStateModule, "lpGameStateModule", CGS_ARTIST_FILE, 268);
+    CGS_ASSERT_AT(lpModeManager, "lpModeManager", CGS_ARTIST_FILE, 269);
 
     mpGameStateModule    = lpGameStateModule;     // X360 stw,+0xE48
     mpModeManager        = lpModeManager;         // X360 stw,+0xE4C (X360-only member)
@@ -258,7 +258,7 @@ bool ChallengeManager::UpdateResultsTimer(f32 lfTimeStep)
 // ----------------------------------------------------------------------------
 bool ChallengeManager::ReceivedSuccessUpdatesFromAllPlayers()
 {
-    CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 5159);
+    CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 5159);
 
     s32 liNumUpdatesReceived = 0;
     for (s32 liPlayer = 0; liPlayer < KI_MAX_CHALLENGE_PLAYERS; ++liPlayer)
@@ -405,7 +405,7 @@ void ChallengeManager::ResetActionData(s32 liActionToResetIndex)
 // ----------------------------------------------------------------------------
 void ChallengeManager::UpdateStuntScores(const GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo)
 {
-    CGS_ASSERT_AT(lpStuntScoreInfo != 0, "lpStuntScoreInfo", CGS_ARTIST_FILE, 4148);
+    CGS_ASSERT_AT(lpStuntScoreInfo, "lpStuntScoreInfo", CGS_ARTIST_FILE, 4148);
 
     const GameStateModuleIO::StuntScoreInfo::ChainedMultiplierInfo lChainedInfo = lpStuntScoreInfo->mChainedInfo;
     const StuntModeScoring::MultiplierOutInfo lMultiplierInfo = lpStuntScoreInfo->mMultiplierInfo;
@@ -611,12 +611,12 @@ void ChallengeManager::SetCurrentSkillScore(EFreeburnSkill leFreeburnSkill, f32 
     // upper bound is the X360-drift count (38) per KI_FREEBURN_SKILL_COUNT_X360; the verbatim
     // string names the enumerator E_FREEBURN_SKILL_COUNT.
     CGS_ASSERT_AT(static_cast<s32>(leFreeburnSkill) >= 0, "leFreeburnSkill >= 0", CGS_ARTIST_FILE, 5925);
-    CGS_ASSERT_AT(static_cast<s32>(leFreeburnSkill) < KI_FREEBURN_SKILL_COUNT_X360,
+    CGS_ASSERT_AT(leFreeburnSkill < E_FREEBURN_SKILL_COUNT,
                "leFreeburnSkill < E_FREEBURN_SKILL_COUNT", CGS_ARTIST_FILE, 5926);
 
     if (meChallengeManagerStatus == E_CHALLENGE_MANAGER_STATUS_RUNNING)   // X360 lwz +0xE08 == 2
     {
-        CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 5931);
+        CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 5931);
         CGS_ASSERT_AT(miCurrentChallengeAction < mpCurrentChallenge->GetNumActions(),
                    "miCurrentChallengeAction < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 5932);
 
@@ -1088,7 +1088,7 @@ void ChallengeManager::ApplyVehicleList(const BrnResource::VehicleList* lpVehicl
 // ----------------------------------------------------------------------------
 bool ChallengeManager::Prepare(const BrnResource::ChallengeList* lpFreeburnChallengeList)
 {
-    CGS_ASSERT_AT(lpFreeburnChallengeList != 0, "lpFreeburnChallengeList", CGS_ARTIST_FILE, 434);
+    CGS_ASSERT_AT(lpFreeburnChallengeList, "lpFreeburnChallengeList", CGS_ARTIST_FILE, 434);
     mpFreeburnChallengeList = lpFreeburnChallengeList;   // X360 stw,+0xE38
 
     for (s32 liPlayerCount = 0; liPlayerCount < KI_MAX_CHALLENGE_PLAYERS; ++liPlayerCount)
@@ -1153,7 +1153,7 @@ namespace BrnGameState
 // ----------------------------------------------------------------------------
 s32 ChallengeManager::GetChallengeIndex(CgsID lChallengeID) const
 {
-    CGS_ASSERT_AT(mpFreeburnChallengeList != 0, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 2566);   // X360 asserts +0xE38 non-null (line 2566)
+    CGS_ASSERT_AT(mpFreeburnChallengeList, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 2566);   // X360 asserts +0xE38 non-null (line 2566)
 
     const s32 liChallengeIndex = mpFreeburnChallengeList->GetChallengeIndex(lChallengeID);
     CGS_ASSERT_STREAM_AT(liChallengeIndex >= 0,
@@ -1171,7 +1171,7 @@ s32 ChallengeManager::GetChallengeIndex(CgsID lChallengeID) const
 // ----------------------------------------------------------------------------
 const BrnResource::ChallengeListEntry* ChallengeManager::GetChallengeFromID(CgsID lChallengeID) const
 {
-    CGS_ASSERT_AT(mpFreeburnChallengeList != 0, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 2542);
+    CGS_ASSERT_AT(mpFreeburnChallengeList, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 2542);
 
     // DWARF local lpResult (cpp:2339 on PS3). ARTIST reads the list pointer once after the assert and
     // keeps it in r31 across both calls (0x8233B194), so the source holds it in a local.
@@ -1280,8 +1280,8 @@ void ChallengeManager::CheckForOnlineChallengeUnlocks()
 // ----------------------------------------------------------------------------
 void ChallengeManager::OnProfileLoaded()
 {
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 4895);                    // X360 line 4895
-    CGS_ASSERT_AT(mpFreeburnChallengeList != 0, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 4896); // X360 line 4896
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 4895);                    // X360 line 4895
+    CGS_ASSERT_AT(mpFreeburnChallengeList, "mpFreeburnChallengeList", CGS_ARTIST_FILE, 4896); // X360 line 4896
 
     s32 liChallengeIndex;   // DWARF BrnChallengeManager.cpp:4242
     for (liChallengeIndex = 0; liChallengeIndex < mpFreeburnChallengeList->GetChallengeCount(); liChallengeIndex++)
@@ -1439,13 +1439,13 @@ bool ChallengeManager::UpdateTimer(f32 lfTimeStep)
 {
     if (!mbChallengeTimerRunning)
     {
-        CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 570);
+        CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 570);
         CGS_ASSERT_AT(miCurrentChallengeAction < mpCurrentChallenge->GetNumActions(),
                    "miCurrentChallengeAction < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 571);
 
         const BrnResource::ChallengeListEntryAction* lpAction =
             mpCurrentChallenge->GetAction(miCurrentChallengeAction);
-        CGS_ASSERT_AT(lpAction != 0, "lpAction", CGS_ARTIST_FILE, 573);
+        CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 573);
 
         // X360 lfs f0,+0x40(action) compared to 0.0, then re-reads it via GetTimeLimit for the
         // store (both are the action's mfTimeLimit @+0x40).
@@ -1623,7 +1623,7 @@ void ChallengeManager::RemoteEndChallenge(TGameActionQueue* lpActionQueue, EChal
 
     if (leChallengeStatus == E_CHALLENGE_STATUS_SUCCESS)   // X360 loc_823470F4: cmpwi r30,1; bne
     {
-        CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 2509);   // X360 lwz +0xE0C; @2509
+        CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 2509);   // X360 lwz +0xE0C; @2509
 
         // X360 ld +0xC0 (mpCurrentChallenge->GetChallengeID()); bl GetChallengeIndex.
         const s32 liChallengeIndex = GetChallengeIndex(mpCurrentChallenge->GetChallengeID());
@@ -1829,7 +1829,7 @@ void ChallengeManager::UpdateRemotePlayerSuccessStatus(
     const CgsModule::BaseEventQueue<GameStateModuleIO::CompletedFburnChallengesData>* lpCompletedChallengeStatusQueue,
     TGameActionQueue* lpActionQueue)
 {
-    CGS_ASSERT_AT(lpCompletedChallengeStatusQueue != 0, "lpCompletedChallengeStatusQueue", CGS_ARTIST_FILE, 4663);
+    CGS_ASSERT_AT(lpCompletedChallengeStatusQueue, "lpCompletedChallengeStatusQueue", CGS_ARTIST_FILE, 4663);
 
     // DWARF `liIndex` (BrnChallengeManager.cpp:4019), `lCompletedChallengeDataEvent` and `lpStatusData` (:4025 / :4026):
     // ARTIST copies each queued record (the 0x108 B memcpy at 0x8234E2B8), searches the seven remote slots for the
@@ -1853,7 +1853,7 @@ void ChallengeManager::UpdateRemotePlayerSuccessStatus(
 
     if (lpCompletedChallengeStatusQueue->GetLength() > 0)
     {
-        CGS_ASSERT_AT(lpActionQueue != 0, "lpActionQueue", CGS_ARTIST_FILE, 4681);
+        CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 4681);
         OutputFreeburnChallengeEveryPlayerStatusEvent(lpActionQueue);
     }
 }
@@ -2591,7 +2591,7 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
                                            TGameActionQueue* lpActionQueue,
                                            bool lbIsOnline)
 {
-    CGS_ASSERT_AT(lpAction != 0, "lpAction", CGS_ARTIST_FILE, 1130);   // X360 @ BrnChallengeManager.cpp:1130
+    CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 1130);   // X360 @ BrnChallengeManager.cpp:1130
     CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                    leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "( lePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 1131); // :1131
@@ -2650,7 +2650,7 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
         {
             if (leChallengeStatus == E_CHALLENGE_STATUS_SUCCESS)   // X360 loc_823465B4: cmpwi r26,1 (fall-through)
             {
-                CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 1197);   // :1197
+                CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 1197);   // :1197
                 // DWARF BrnChallengeManager.cpp:1122 names this block's local `lpAction` (it shadows the parameter).
                 const BrnResource::ChallengeListEntryAction* lpAction =
                     mpCurrentChallenge->GetAction(liActionIndex);
@@ -2912,9 +2912,9 @@ void ChallengeManager::UpdateRunning(
 
         const ::EActiveRaceCarIndex lePlayerActiveRaceCarIndex =
             lpActiveRaceCarOutputInterface->GetPlayerActiveRaceCarIndex(); // inlined +10328 read + "index set" assert (h:980)
-        CGS_ASSERT_AT(lePlayerActiveRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT(lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                    "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 999);      // X360 line 0x3E7
-        CGS_ASSERT_AT(lePlayerActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1000);   // X360 line 0x3E8
 
         if (!UpdateTimer(lfTimeStep))
@@ -3807,9 +3807,9 @@ void ChallengeManager::TriggerFreeburnChallenge(CgsID lChallengeID, TGameActionQ
     }
 
     // Both bound asserts re-call the accessor (three calls in total in the asm).
-    CGS_ASSERT_AT(mpGameStateModule->GetPlayerActiveRaceCarIndex() >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(mpGameStateModule->GetPlayerActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0,
                "mpGameStateModule->GetPlayerActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2120);   // :2120
-    CGS_ASSERT_AT(mpGameStateModule->GetPlayerActiveRaceCarIndex() < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(mpGameStateModule->GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "mpGameStateModule->GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2121);  // :2121
 
     mabPlayerStartedChallenge[mpGameStateModule->GetPlayerActiveRaceCarIndex()] = true;
@@ -4246,8 +4246,8 @@ void ChallengeManager::UpdateArbitration(
                     if (mabPlayerStartedChallenge[leActiveRaceCarIndex])
                     {
                         const s32 liScore = static_cast<s32>(maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex]) - 1;
-                        CGS_ASSERT_AT(liScore >= ::E_ACTIVE_RACE_CAR_INDEX_0, "liScore >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1545);
-                        CGS_ASSERT_AT(liScore < ::E_ACTIVE_RACE_CAR_INDEX_COUNT, "liScore < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1546);
+                        CGS_ASSERT_AT(liScore >= E_ACTIVE_RACE_CAR_INDEX_0, "liScore >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1545);
+                        CGS_ASSERT_AT(liScore < E_ACTIVE_RACE_CAR_INDEX_COUNT, "liScore < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1546);
                         lRanksUsed.SetBit(liScore);
                     }
                 }
@@ -4420,7 +4420,7 @@ void ChallengeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlaye
                                               bool lbIsOnline)
 {
     ChallengeCompletionData* lpEntry = GetChallengeCompletionData(lPlayerID);
-    CGS_ASSERT_AT(lpEntry != 0, "lpEntry", CGS_ARTIST_FILE, 4958);   // X360 :4958 -- non-gating
+    CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 4958);   // X360 :4958 -- non-gating
 
     lpEntry->mbFinalised = true;           // X360 stb 1, 0x104(r30)
 
@@ -4433,7 +4433,7 @@ void ChallengeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlaye
     std::memcpy(&lStatusAction.mCompletedChallenges, &mLocalChallengeCompletionData, 256);
     lStatusAction.mPlayerID = lPlayerID;    // X360 stw r29, sp+0x180 (action+0x100)
 
-    CGS_ASSERT_AT(lpActionQueue != 0, "lpActionQueue", CGS_ARTIST_FILE, 4964);   // X360 :4964
+    CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 4964);   // X360 :4964
     lpActionQueue->AddGameAction(lStatusAction);   // X360 li r5,0x9C; li r6,0x108
 
     if (lbIsOnline)
@@ -4443,7 +4443,7 @@ void ChallengeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlaye
                                         meChallengeManagerStatus == E_CHALLENGE_MANAGER_STATUS_RESULTS;
         if (lbChallengeRunning)
         {
-            CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 4974);   // X360 :4974
+            CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 4974);   // X360 :4974
 
             GameStateModuleIO::ActiveFburnChallengeAction lActiveChallengeAction;
             lActiveChallengeAction.mChallengeID            = mpCurrentChallenge->GetChallengeID(); // X360 ld +0xC0
@@ -4493,7 +4493,7 @@ void ChallengeManager::NetworkPlayerRemoved(BrnNetwork::NetworkPlayerID lPlayerI
 
     if (meChallengeManagerStatus != E_CHALLENGE_MANAGER_STATUS_NONE)   // X360 lwz +0xE08; cmpwi 0; beq -> return
     {
-        CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 5026);   // X360 :5026
+        CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 5026);   // X360 :5026
 
         const EActiveRaceCarIndex leActiveRaceCarIndex = mpGameStateModule->GetActiveRaceCarIndex(lPlayerID);
         if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&   // X360 cmpwi r3,-1; beq -> return
@@ -4529,7 +4529,7 @@ void ChallengeManager::SetRemotePlayersChallengeCompleted(s32 liChallengeIndex)
     {
         if (maChallengeCompletionData[liSlot].mNetworkPlayerID != -1)   // X360 lwz +0x100; cmpwi -1; beq next
         {
-            CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 2436);   // X360 :2436
+            CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 2436);   // X360 :2436
 
             const EActiveRaceCarIndex leActiveRaceCarIndex =
                 mpGameStateModule->GetActiveRaceCarIndex(maChallengeCompletionData[liSlot].mNetworkPlayerID);
@@ -4602,7 +4602,7 @@ void ChallengeManager::OutputFreeburnChallengeEveryPlayerStatusEvent(TGameAction
         }
     }
 
-    CGS_ASSERT_AT(lpActionQueue != 0,
+    CGS_ASSERT_AT(lpActionQueue,
         "lpActionQueue",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../GameState/ModeManager/ChallengeManager/BrnChallengeManager.cpp", 5113 /* ARTIST 0x823480EC */);   // BrnChallengeManager.cpp:5113
@@ -5224,13 +5224,11 @@ void ChallengeManager::PostWorldUpdate(
                 static_cast< ::EActiveRaceCarIndex>(
                     lCrashEvent.mRaceCarVolumeInstanceID.GetEntityIDEntityIndex());
 
-            CGS_ASSERT_AT((leCrasherActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                          (leCrasherActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+            CGS_ASSERT_AT((leCrasherActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leCrasherActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                           "( leCrasherActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
                           "( leCrasherActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
                           CGS_ARTIST_FILE, 751);
-            CGS_ASSERT_AT((leCrashedActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                          (leCrashedActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+            CGS_ASSERT_AT((leCrashedActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leCrashedActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                           "( leCrashedActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
                           "( leCrashedActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
                           CGS_ARTIST_FILE, 752);
@@ -5794,9 +5792,9 @@ void ChallengeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventTyp
             {
                 for (s32 liIndex = 0; liIndex < lpActiveChallengeEvent->miNumPlayersInChallenge; ++liIndex)
                 {
-                    CGS_ASSERT_AT(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+                    CGS_ASSERT_AT(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] >= E_ACTIVE_RACE_CAR_INDEX_0,
                                "lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5798);   // :5798
-                    CGS_ASSERT_AT(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    CGS_ASSERT_AT(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                                "lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex] < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5799);   // :5799
 
                     mabPlayerStartedChallenge[static_cast<s32>(lpActiveChallengeEvent->maePlayersInChallengeARCI[liIndex])] = true;

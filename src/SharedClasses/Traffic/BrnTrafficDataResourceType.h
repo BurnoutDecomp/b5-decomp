@@ -226,7 +226,7 @@ namespace BrnTraffic
 // then returns the u8 count read at +0x168 (`lbz 0x168`). The DWARF return type is int32_t.
 inline s32 TrafficData::GetNumPaintColours() const
 {
-    CGS_ASSERT_AT(muNumPaintColours != 0,
+    CGS_ASSERT_AT(muNumPaintColours > 0,
         "muNumPaintColours > 0",
             CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 247 /* ARTIST 0x82705F80 */);
 
@@ -294,14 +294,14 @@ namespace BrnTraffic
         CGS_ASSERT_AT(luHull < muNumHulls, "luHull < muNumHulls", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 268);
 
         const Hull* lpHull = mpapHulls[luHull];
-        CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 271);
+        CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 271);
 
         const u32 luLightTrigger = lTriggerId.GetLightTriggerIndex();
         CGS_ASSERT_AT(luLightTrigger < lpHull->muNumLightTriggers,
                       "luLightTrigger < lpHull->muNumLightTriggers", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 274);
 
         const JunctionLogicBox* lpJunction = lpHull->GetJunctionForLightTrigger(luLightTrigger);
-        CGS_ASSERT_AT(lpJunction != 0, "lpJunction", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 278);
+        CGS_ASSERT_AT(lpJunction, "lpJunction", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 278);
 
         const LightTriggerStartData* lpStartData = lpHull->GetLightTriggerStartDataForJunction(lpJunction, lbOnline);
         return lpStartData;
@@ -359,7 +359,7 @@ namespace BrnTraffic
         CGS_ASSERT_AT(luHull < muNumHulls, "luHull < muNumHulls", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 303);
 
         const Hull* lpHull = mpapHulls[luHull];
-        CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 306);
+        CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 306);
 
         const u32 luLightTrigger = lTriggerId.GetLightTriggerIndex();
         CGS_ASSERT_AT(luLightTrigger < lpHull->muNumLightTriggers,

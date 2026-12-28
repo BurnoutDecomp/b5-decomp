@@ -67,7 +67,7 @@ namespace BrnNetwork
             "lMultiplierInfo.muFlatSpins <= static_cast<uint32_t>( KI_MAX_FLAT_SPINS )",
                 CGS_ARTIST_FILE, 149 /* ARTIST 0x8257D3D8 */);
 
-        CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
             "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 152 /* ARTIST 0x8257D404 */);
 

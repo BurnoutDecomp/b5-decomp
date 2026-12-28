@@ -240,7 +240,7 @@ namespace BrnGui
     // SetExpectedAptComponentList (cpp:277) into this tail.
     bool CrashNavTrax::UpdateLoading()
     {
-        CGS_ASSERT_AT(mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 245);   // cpp:245
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 245);   // cpp:245
 
         bool lbReturnValue = false;
 
@@ -263,7 +263,7 @@ namespace BrnGui
     // tab must not count as an edit, or BACK would ask to discard on an untouched screen.
     bool CrashNavTrax::UpdateWFInit()
     {
-        CGS_ASSERT_AT(mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 298);   // cpp:298
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 298);   // cpp:298
 
         bool lbReturnValue = false;
 

@@ -145,7 +145,7 @@ namespace BrnWorld {
 inline Matrix44
 GlobalIrradianceManager::GetIrradianceMatrix( u8 lu8Colour ) const
 {
-    CGS_ASSERT_AT( lu8Colour < E_NUM_COLOURS, "lu8Colour < 3" , CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE, 100);
+    CGS_ASSERT_AT( lu8Colour < 3, "lu8Colour < 3" , CGS_ARTIST_BRNGLOBALIRRADIANCEMANAGER_H_FILE, 100);
 
     return maIrradianceMatrix[lu8Colour];
 }

@@ -58,7 +58,7 @@ namespace BrnNetwork
             *lpeCameraRequestResponse = meCameraRequestResponse;
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
 
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 113 /* ARTIST 0x8257E74C */);
             return true;

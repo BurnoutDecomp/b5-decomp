@@ -331,7 +331,7 @@ namespace BrnGui
     // ================================================================================
     void Intro::AppendExpectedComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache",
                 CGS_ARTIST_FILE, 595 /* ARTIST 0x824B90C8 */);   // cpp:595
 
@@ -350,7 +350,7 @@ namespace BrnGui
     // ================================================================================
     void Intro::SetupComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 617);   // cpp:617
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 617);   // cpp:617
 
         switch (meIntroState)
         {
@@ -428,7 +428,7 @@ namespace BrnGui
     // ================================================================================
     void Intro::HandleTransitionFromLicense()
     {
-        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 860);   // cpp:860
+        CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 860);   // cpp:860
 
         // ARTIST 0x824D1C8C stores the state before the PlayAptMovie record is queued (the constant 3 is shared
         // with the movie's argument and lives in a volatile register).
@@ -653,7 +653,7 @@ namespace BrnGui
     // ================================================================================
     void Intro::HandleControllerInput(const CgsModule::Event* lpEvent, s32 leEventType)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 704);   // cpp:704
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 704);   // cpp:704
 
         if (leEventType != KI_EVENT_CONTROLLER_INPUT_PRESSED)
             return;
@@ -741,7 +741,7 @@ namespace BrnGui
         switch (meIntroState)
         {
         case E_INTROSTATE_NONE:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 212);   // cpp:212
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 212);   // cpp:212
             mpStateInterface->StopLoadingScreen();
             meIntroState = E_INTROSTATE_LOADINGRESOURCES;
             // FALL THROUGH -- the X360 case 0 runs straight on into case 5 (no branch).
@@ -764,7 +764,7 @@ namespace BrnGui
             break;
 
         case E_INTROSTATE_WAITINGFORCOMPONENTS:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 248);   // cpp:248
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 248);   // cpp:248
             if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
             {
                 meIntroState = E_INTROSTATE_WELCOMETEXT;
@@ -783,7 +783,7 @@ namespace BrnGui
             break;
 
         case E_INTROSTATE_WAIT_FOR_FLYBY_FINISH:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 295);   // cpp:295
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 295);   // cpp:295
             if (mpGuiCache->GetActiveControllerIndex() != -1)
             {
                 mfFlybyTimer += mpGuiCache->GetTimeStep();

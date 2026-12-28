@@ -807,7 +807,7 @@ void HUDMessageLogic::GenerateStuntMessage(ScoringSystem* lpScoringSystem)
     StuntModeScoring* lpStuntModeScoring = lbOnlineStuntFamily
                                              ? lpScoringSystem->GetOnlineStuntScorer()   // ss+0x2620
                                              : lpScoringSystem->GetStuntScorer();        // ss+0x350
-    CGS_ASSERT_AT(lpStuntModeScoring != NULL, "lpStuntModeScoring", CGS_ARTIST_FILE, 1228);
+    CGS_ASSERT_AT(lpStuntModeScoring, "lpStuntModeScoring", CGS_ARTIST_FILE, 1228);
 
     ComboPerformedMessage lComboMessage;
     if (lpStuntModeScoring->WasComboRecentlyPerformed(&lComboMessage.miComboScore,
@@ -1292,7 +1292,7 @@ void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
 void HUDMessageLogic::GenerateBurningHomeRunCheckpointMessage(ModeManager* lpModeManager,
                                                               ScoringSystem* lpScoringSystem)
 {
-    CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem", CGS_ARTIST_FILE, 1189);
+    CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 1189);
 
     if (meCheckpointTriggeringRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {

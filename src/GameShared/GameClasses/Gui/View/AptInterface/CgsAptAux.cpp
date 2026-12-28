@@ -617,7 +617,7 @@ namespace CgsGui
     // exists, then remove the unloading movieclip from the communicator component table.
     void AptCallbackFile::OnUnload(AptValue* lpValue)
     {
-        CGS_ASSERT_AT(AptAuxPointer::mpAptAuxInst != 0,
+        CGS_ASSERT_AT(AptAuxPointer::mpAptAuxInst,
             "AptAuxPointer::mpAptAuxInst",
                 CGS_ARTIST_FILE, 906 /* ARTIST 0x8285410C */);
 
@@ -906,8 +906,8 @@ namespace BrnFlapt
     {
         CgsGui::AptRenderHandler* lpRenderHandler =
             &CgsGui::AptAuxPointer::mpAptAuxInst->mRenderHandler;
-        CGS_ASSERT_AT(lpRenderHandler != 0, "lpRenderHandler", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 47);
-        CGS_ASSERT_AT(lpRenderHandler->mpLanguageManager != 0, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 48);
+        CGS_ASSERT_AT(lpRenderHandler, "lpRenderHandler", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 47);
+        CGS_ASSERT_AT(lpRenderHandler->mpLanguageManager, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 48);
         return lpRenderHandler->mpLanguageManager;
     }
 }

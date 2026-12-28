@@ -493,7 +493,7 @@ private:
 inline Vehicle::Species GetVehicleSpecies(u32 luIndex)
 {
     // BrnTrafficVehicle.h:578 -- the pool-wide bound (TrafficEntityModule::KU_MAX_TOTAL_TRAFFIC).
-    CGS_ASSERT_AT(luIndex < 0x258u, "luIndex < KU_MAX_TOTAL_TRAFFIC",
+    CGS_ASSERT_AT(luIndex < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC",
         CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 578);
 
     if (luIndex < 0x190u)        // < 400
@@ -950,7 +950,7 @@ inline bool Vehicle::IsSympatheticallyCrashing() const
     {
         CGS_ASSERT_AT(IsPhysical(),
             "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1205 /* ARTIST 0x82704B88 */);
-        CGS_ASSERT_AT(static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFFu,
+        CGS_ASSERT_AT(mSympCrashTarget.IsValid(),
             "mSympCrashTarget.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1206 /* ARTIST 0x82704BB0 */);
         return true;
     }
@@ -1035,7 +1035,7 @@ inline void Vehicle::CopyEffectsFromCab(const Vehicle* lpCab)
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1419 /* ARTIST 0x82704E84 */);
     CGS_ASSERT_AT(IsOfTrailerSpecies(),
         "IsOfTrailerSpecies()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1420 /* ARTIST 0x82704EB0 */);
-    CGS_ASSERT_AT(lpCab != 0,
+    CGS_ASSERT_AT(lpCab,
         "lpCab", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1421 /* ARTIST 0x82704ED4 */);
 
     mxEffectState = lpCab->mxEffectState;
@@ -1271,7 +1271,7 @@ inline void Vehicle::SetSympatheticCrashTarget(CgsSceneManager::EntityId lEntity
 {
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1779 /* ARTIST 0x8270540C */);
-    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFF,
+    CGS_ASSERT_AT(lEntityId.IsValid(),
         "lEntityId.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1780 /* ARTIST 0x82705430 */);
     mSympCrashTarget = lEntityId;
 }
@@ -1280,7 +1280,7 @@ inline CgsSceneManager::EntityId Vehicle::GetSympatheticCrashTarget() const
 {
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1788 /* ARTIST 0x82705484 */);
-    CGS_ASSERT_AT(static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFF,
+    CGS_ASSERT_AT(mSympCrashTarget.IsValid(),
         "mSympCrashTarget.IsValid()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1789 /* ARTIST 0x827054AC */);
 
     return mSympCrashTarget;
@@ -1322,7 +1322,7 @@ inline f32 Vehicle::GetIndicatorBulbWarmth() const
 inline Vector3 Vehicle::CalcTowBarPos(Matrix44Affine::InParam lTransform, const VehicleTypeRuntime* lpVehicleTypeRuntime) const
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1373);
-    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1374);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime, "lpVehicleTypeRuntime", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1374);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 1375);
 
     const Vector3 lLocalPos = lTransform.At() * lpVehicleTypeRuntime->GetCabPivotDistance();
@@ -1346,7 +1346,7 @@ inline Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
                                   const VehicleTypeRuntime* lpVehicleTypeRuntime) const
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_BRNTRAFFICVEHICLE_H_BODY, 1398);
-    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_BRNTRAFFICVEHICLE_H_BODY, 1399);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime, "lpVehicleTypeRuntime", CGS_BRNTRAFFICVEHICLE_H_BODY, 1399);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_BRNTRAFFICVEHICLE_H_BODY, 1400);
 
     const f32 lfReach = lpVehicleTypeRuntime->GetForwardAxleOffset()
@@ -1373,7 +1373,7 @@ inline void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
     Vector3 lRight;
     Vector3 lPos;
 
-    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1447);
+    CGS_ASSERT_AT(lpAxles, "lpAxles", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1447);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lOldUp), "IsValid(lOldUp)", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1448);
 
     const Vector3& lFrontAxlePos = lpAxles->mFrontAxle.mPosAndWheelRadius.GetVector3();
@@ -1415,7 +1415,7 @@ inline void Vehicle::SetFlashingHeadlights(bool lbOn, CgsNumeric::Random* lpRand
 {
     CGS_ASSERT_AT(IsAlive(),
         "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1622 /* ARTIST 0x8275370C */);
-    CGS_ASSERT_AT(lpRand != 0,
+    CGS_ASSERT_AT(lpRand,
         "lpRand", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1623 /* ARTIST 0x82753730 */);
 
     if (IsFlashingHeadlights() != lbOn)

@@ -15,8 +15,8 @@ void WorldModule::BridgeRaceCarModuleToAIModule_PreScene(
     BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", CGS_ARTIST_FILE, 40);                                   // :40
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 41);     // :41
+    CGS_ASSERT_AT(lpAIInputBuffer, "lpAIInputBuffer", CGS_ARTIST_FILE, 40);                                   // :40
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 41);     // :41
 
     lpAIInputBuffer->SetRaceCarAIInterface(
         lpRaceCarOutputBuffer_PreScene->GetRaceCarAIInterface());
@@ -45,8 +45,8 @@ void WorldModule::BridgeRaceCarModuleToAIModule_PostScene(
     BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", CGS_ARTIST_FILE, 60);                                    // :60
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene", CGS_ARTIST_FILE, 61);    // :61
+    CGS_ASSERT_AT(lpAIInputBuffer, "lpAIInputBuffer", CGS_ARTIST_FILE, 60);                                    // :60
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene, "lpRaceCarOutputBuffer_PostScene", CGS_ARTIST_FILE, 61);    // :61
 
     lpAIInputBuffer->AppendAIModuleRequestInterface(
         lpRaceCarOutputBuffer_PostScene->GetAIModuleRequestInterface());

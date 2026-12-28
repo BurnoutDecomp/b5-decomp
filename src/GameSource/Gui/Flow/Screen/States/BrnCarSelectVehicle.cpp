@@ -316,7 +316,7 @@ namespace BrnGui
 
         if (mbFirstFrame)
         {
-            CGS_ASSERT_AT(mpGuiCache != 0,
+            CGS_ASSERT_AT(mpGuiCache,
                        "mpGuiCache", CGS_ARTIST_FILE, 319);
 
             const BrnGameState::GameStateModuleIO::ECarSelectType leCarSelectType =
@@ -347,7 +347,7 @@ namespace BrnGui
         CarSelectMain::AppendAptComponents();
 
         GuiCache* lpGuiCache = mpGuiCache;
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 346);
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 346);
 
         lpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpacTitleTextFieldName);
         lpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpacWaitingTextFieldName);
@@ -432,7 +432,7 @@ namespace BrnGui
             // (INT_SHOWCAR.SNS) drained.)
             const BrnResource::VehicleListEntry* lpVehicleListEntry =
                 mpVehicleList->GetVehicleData(miMostRecentDropInId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1505);   // cpp:1505
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 1505);   // cpp:1505
 
             // The console dereferences the entry unconditionally (ARTIST 0x824C1534 `lbz r11, 0xe9(r30)`
             // follows the assert at 0x824C1514..0x824C1530 with no null test).
@@ -536,7 +536,7 @@ namespace BrnGui
         // DWARF cpp:357 local lpGuiCache = GetGuiCache(): ARTIST keeps it in r27 (0x824C9988); the transition-flag
         // byte test at the end of the function reads through it (0x824C9B48).
         GuiCache* lpGuiCache = GetGuiCache();
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 371);   // cpp:371
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 371);   // cpp:371
 
         // Blank both help prompts (invisible glyphs) until UpdateComponents decides what
         // the continue prompt should say. Back first, exactly as the console does.
@@ -606,7 +606,7 @@ namespace BrnGui
     {
         // cpp:540 -- the console's assert, RESTORED 2026-08-02 (the LIST guard that stood here
         // is retired with the WorldDataController; see BrnCarSelectVehicle.h).
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 540);   // cpp:540
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 540);   // cpp:540
 
         CgsID       laCarIds[KI_MAX_SELECTABLE_CARS];
         const char* lapacCarNames[KI_MAX_SELECTABLE_CARS];
@@ -646,7 +646,7 @@ namespace BrnGui
         const BrnResource::VehicleListEntry* lpVehicleData;   // DWARF cpp:427
 
         // cpp:441 -- the console's assert, RESTORED 2026-08-02 (LIST guard retired).
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 441);   // cpp:441
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 441);   // cpp:441
 
         s32 lmNumCars = gsiNumCarouselCars;   // DWARF cpp:431
         CgsID* lpaCars = maSelectedCars;      // DWARF cpp:432
@@ -658,7 +658,7 @@ namespace BrnGui
         for (liIndex = 0; liIndex < lmNumCars; ++liIndex)
         {
             Selectable* lpSelectable = mCarSelector.GetSelectable(liIndex);   // DWARF cpp:443
-            CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 457);             // cpp:457
+            CGS_ASSERT_AT(lpSelectable, "lpSelectable", CGS_ARTIST_FILE, 457);             // cpp:457
 
             CgsID lId = lpaCars[liIndex];   // DWARF cpp:448
             lpVehicleData = mpVehicleList->GetVehicleData(lId);
@@ -691,7 +691,7 @@ namespace BrnGui
     void CarSelectVehicle::SetupStatsComponent(const CarSetupInfo* lpInfo)
     {
         GuiCache* lpGuiCache = GetGuiCache();
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 1125);
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 1125);
         const BrnResource::VehicleList* lpVehicleList =
             lpGuiCache->GetWorldDataController()->GetVehicleList();
         if (lpVehicleList == 0)
@@ -740,7 +740,7 @@ namespace BrnGui
     void CarSelectVehicle::SetCarouselComponent(CgsID liSelectedCardId)
     {
         // The console's own guard: it asserts mpVehicleList and gates the whole body on it (`lwz 0x28C / beq skip`).
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1191);
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 1191);
         if (mpVehicleList != 0)
         {
             s32 liCarouselIndex;
@@ -1083,7 +1083,7 @@ namespace BrnGui
     // highlight once enough travel has accumulated.
     void CarSelectVehicle::HandleControllerInput(const CgsModule::Event* lpEvent, s32 liEventKind)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 587);   // cpp:587
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 587);   // cpp:587
 
         CarSelectMain::HandleControllerInput(lpEvent, liEventKind);
 
@@ -1324,12 +1324,12 @@ namespace BrnGui
     void CarSelectVehicle::SetTicker(const CgsID lCarId)
     {
         // cpp:1074 -- the console's assert, RESTORED 2026-08-02 (LIST guard retired).
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1074);   // cpp:1074
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 1074);   // cpp:1074
 
         CgsID lParentCarId = lCarId;   // DWARF :1063; ARTIST copies the parameter after the assert, before the lookup (0x824C9C18)
 
         const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarId);
-        CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 1082);   // cpp:1082
+        CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 1082);   // cpp:1082
 
         GuiEventTickerClearMessages lClearMessage;
         lClearMessage.mbForceFadeOut = true;
@@ -1390,7 +1390,7 @@ namespace BrnGui
     {
         // cpp:582 -- the assert's baked file is BrnCarSelectMain.cpp (a copy-paste in the
         // original), so the line number belongs to that file, not this one.
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE_BRNCARSELECTMAIN_CPP, 582);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE_BRNCARSELECTMAIN_CPP, 582);
 
         if (liEventId == 412)
         {
@@ -1478,7 +1478,7 @@ namespace BrnGui
                     }
                 }
 
-                CGS_ASSERT_AT(mpHostStatusData != 0, "mpHostStatusData", CGS_ARTIST_FILE, 1417);
+                CGS_ASSERT_AT(mpHostStatusData, "mpHostStatusData", CGS_ARTIST_FILE, 1417);
                 if (!mpHostStatusData->mbLocalPlayer)
                 {
                     // ARTIST 0x824CA09C..0x824CA0E8 sends the remote host's peers to the waiting screen.

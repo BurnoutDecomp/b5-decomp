@@ -277,13 +277,11 @@ namespace BrnNetwork { namespace BrnNetworkModuleIO {
                 ::EActiveRaceCarIndex leAggressorActiveRaceCarIndex,
                 ::EActiveRaceCarIndex leVictimActiveRaceCarIndex) const
         {
-            CGS_ASSERT_AT((leAggressorActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                       (leAggressorActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+            CGS_ASSERT_AT((leAggressorActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                 "( leAggressorActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
                     CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE, 511 /* ARTIST 0x82355790 */);
 
-            CGS_ASSERT_AT((leVictimActiveRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                       (leVictimActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+            CGS_ASSERT_AT((leVictimActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                 "( leVictimActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
                     CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE, 512 /* ARTIST 0x823557BC */);
 
@@ -309,8 +307,7 @@ namespace BrnNetwork { namespace BrnNetworkModuleIO {
                 const InGamePlayerStatusData* lpPlayerStatusData =
                         lPlayerStatusInterface.GetPlayerStatusData(liIndex);
 
-                CGS_ASSERT_AT((lpPlayerStatusData->meActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                           (lpPlayerStatusData->meActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                CGS_ASSERT_AT((lpPlayerStatusData->meActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (lpPlayerStatusData->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                            "( lpPlayerStatusData->meActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lpPlayerStatusData->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H_FILE, 492);
 
                 maMarkedManActiveRaceCarIndex[lpPlayerStatusData->meActiveRaceCarIndex] =

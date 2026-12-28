@@ -211,7 +211,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
         rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
         mpBloomDSVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
     }
-    CGS_ASSERT_AT(mpBloomDSVertexProgram, "NULL != mpBloomDSVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 112);
+    CGS_ASSERT_AT(NULL != mpBloomDSVertexProgram, "NULL != mpBloomDSVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 112);
     {
         renderengine::ProgramBufferParameters lPsParameters;   // DWARF :117
         lPsParameters.SetType(1);
@@ -221,7 +221,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
         rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
         mpBloomDSPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
     }
-    CGS_ASSERT_AT(mpBloomDSPixelProgram, "NULL != mpBloomDSPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 124);
+    CGS_ASSERT_AT(NULL != mpBloomDSPixelProgram, "NULL != mpBloomDSPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 124);
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomDSVertexProgram, reinterpret_cast<const u8*>("kUvOffset_00_01"),
         &mBloomDSVertexVariableHandleUvOffset_00_01);
@@ -243,7 +243,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
         rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
         mpBloomBlurVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
     }
-    CGS_ASSERT_AT(mpBloomBlurVertexProgram, "NULL != mpBloomBlurVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 167);
+    CGS_ASSERT_AT(NULL != mpBloomBlurVertexProgram, "NULL != mpBloomBlurVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 167);
     {
         renderengine::ProgramBufferParameters lPsParameters;   // DWARF :172
         lPsParameters.SetType(1);
@@ -253,7 +253,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
         rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
         mpBloomBlurPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
     }
-    CGS_ASSERT_AT(mpBloomBlurPixelProgram, "NULL != mpBloomBlurPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 179);
+    CGS_ASSERT_AT(NULL != mpBloomBlurPixelProgram, "NULL != mpBloomBlurPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 179);
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomBlurVertexProgram, reinterpret_cast<const u8*>("kUvOffset_00_01"),
         &mBloomBlurVertexVariableHandleUvOffset_00_01);
@@ -269,7 +269,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
         rw::Resource lVsResource = lpAllocator->Allocate(lVsResDesc, 0);
         mpBloomBlurOldVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
     }
-    CGS_ASSERT_AT(mpBloomBlurOldVertexProgram, "NULL != mpBloomBlurOldVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 213);
+    CGS_ASSERT_AT(NULL != mpBloomBlurOldVertexProgram, "NULL != mpBloomBlurOldVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 213);
     {
         renderengine::ProgramBufferParameters lPsParameters;   // DWARF :218
         lPsParameters.SetType(1);
@@ -279,7 +279,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
         rw::Resource lPsResource = lpAllocator->Allocate(lPsResDesc, 0);
         mpBloomBlurOldPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
     }
-    CGS_ASSERT_AT(mpBloomBlurOldPixelProgram, "NULL != mpBloomBlurOldPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 225);
+    CGS_ASSERT_AT(NULL != mpBloomBlurOldPixelProgram, "NULL != mpBloomBlurOldPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 225);
     renderengine::ProgramBuffer::GetVariableHandleByName(
         mpBloomBlurOldVertexProgram, reinterpret_cast<const u8*>("kUvOffset_00_01"),
         &mBloomBlurOldVertexVariableHandleUvOffset_00_01);
@@ -299,7 +299,7 @@ void BrnPostFxBloom::Construct(rw::IResourceAllocator* lpAllocator)
 
 void BrnPostFxBloom::Destruct()
 {
-    CGS_ASSERT_AT(mpAllocator != 0, "mpAllocator", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 265);
+    CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 265);
 
     renderengine::VertexDescriptor::Release(mpBloomVertexDescriptor);
     mpAllocator->Free(mBloomVertexDescriptorResource);

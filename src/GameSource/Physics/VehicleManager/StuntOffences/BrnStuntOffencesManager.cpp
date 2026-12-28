@@ -579,16 +579,16 @@ namespace BrnPhysics
                                                 Vehicle::VehicleDriver* lpaRaceCarDrivers,
                                                 const CgsContainers::BitArray<8>* lpRaceCarsToCheck)
     {
-        CGS_ASSERT_AT(lpRaceCarsToCheck != 0, "lpRaceCarsToCheck", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 639);
-        CGS_ASSERT_AT(lpaRaceCarPhysics != 0, "lpaRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 640);
-        CGS_ASSERT_AT(lpaRaceCarDrivers != 0, "lpaRaceCarDrivers", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 641);
+        CGS_ASSERT_AT(lpRaceCarsToCheck, "lpRaceCarsToCheck", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 639);
+        CGS_ASSERT_AT(lpaRaceCarPhysics, "lpaRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 640);
+        CGS_ASSERT_AT(lpaRaceCarDrivers, "lpaRaceCarDrivers", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 641);
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                       "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 642);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                       "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 643);
 
         Vehicle::RaceCarPhysics* lpRaceCarPhysics = &lpaRaceCarPhysics[leActiveRaceCarIndex];
-        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 646);
+        CGS_ASSERT_AT(lpRaceCarPhysics, "lpRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 646);
 
         s32 liBest = -1;
         f32 lfBestDistSq = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
@@ -601,14 +601,14 @@ namespace BrnPhysics
                  li = lpRaceCarsToCheck->GetNextNonZeroBit(li))
             {
                 Vehicle::VehicleDriver* lpRaceCarDriver = &lpaRaceCarDrivers[li];
-                CGS_ASSERT_AT(lpRaceCarDriver != 0, "lpRaceCarDriver", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 671);
+                CGS_ASSERT_AT(lpRaceCarDriver, "lpRaceCarDriver", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 671);
 
                 if (li != leActiveRaceCarIndex
                     && (lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_NETWORK
                         || lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_PLAYER))
                 {
                     Vehicle::RaceCarPhysics* lpRaceCarToCheckPhysics = &lpaRaceCarPhysics[li];
-                    CGS_ASSERT_AT(lpRaceCarToCheckPhysics != 0, "lpRaceCarToCheckPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 687);
+                    CGS_ASSERT_AT(lpRaceCarToCheckPhysics, "lpRaceCarToCheckPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 687);
 
                     if (lpRaceCarToCheckPhysics->GetSpeedMPH() < 30.0f)
                     {
@@ -648,16 +648,16 @@ namespace BrnPhysics
                                                 Vehicle::VehicleDriver* lpaRaceCarDrivers,
                                                 const CgsContainers::BitArray<8>* lpRaceCarsToCheck)
     {
-        CGS_ASSERT_AT(lpRaceCarsToCheck != 0, "lpRaceCarsToCheck", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 757);
-        CGS_ASSERT_AT(lpaRaceCarPhysics != 0, "lpaRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 758);
-        CGS_ASSERT_AT(lpaRaceCarDrivers != 0, "lpaRaceCarDrivers", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 759);
+        CGS_ASSERT_AT(lpRaceCarsToCheck, "lpRaceCarsToCheck", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 757);
+        CGS_ASSERT_AT(lpaRaceCarPhysics, "lpaRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 758);
+        CGS_ASSERT_AT(lpaRaceCarDrivers, "lpaRaceCarDrivers", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 759);
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                       "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 760);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                       "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 761);
 
         Vehicle::RaceCarPhysics* lpRaceCarPhysics = &lpaRaceCarPhysics[leActiveRaceCarIndex];
-        CGS_ASSERT_AT(lpRaceCarPhysics != 0, "lpRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 764);
+        CGS_ASSERT_AT(lpRaceCarPhysics, "lpRaceCarPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 764);
 
         s32 liBest = -1;
         f32 lfBestDistSq = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
@@ -678,14 +678,14 @@ namespace BrnPhysics
                  li = lpRaceCarsToCheck->GetNextNonZeroBit(li))
             {
                 Vehicle::VehicleDriver* lpRaceCarDriver = &lpaRaceCarDrivers[li];
-                CGS_ASSERT_AT(lpRaceCarDriver != 0, "lpRaceCarDriver", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 818);
+                CGS_ASSERT_AT(lpRaceCarDriver, "lpRaceCarDriver", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 818);
 
                 if (li != leActiveRaceCarIndex
                     && (lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_NETWORK
                         || lpRaceCarDriver->GetDriverType() == Vehicle::E_DRIVER_TYPE_PLAYER))
                 {
                     Vehicle::RaceCarPhysics* lpRaceCarToCheckPhysics = &lpaRaceCarPhysics[li];
-                    CGS_ASSERT_AT(lpRaceCarToCheckPhysics != 0, "lpRaceCarToCheckPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 831);
+                    CGS_ASSERT_AT(lpRaceCarToCheckPhysics, "lpRaceCarToCheckPhysics", CGS_ARTIST_STUNTOFFENCESMANAGER_CPP_FILE, 831);
 
                     if (lpRaceCarToCheckPhysics->GetSpeedMPH() >= 30.0f)
                     {

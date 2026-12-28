@@ -86,8 +86,8 @@ void WorldModule::BridgeInputToAIModule(
     const BrnWorldIO::GameActionQueue* const lpInQueue = lpWorldInput->GetGameActionQueue();
     BrnAI::AIModuleIO::InputBuffer::GameActionQueue* const lpOutQueue = lpAIInputBuffer->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", KAC_ARTIST_INPUT_TO_AI_FILE, 45);     // :45
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", KAC_ARTIST_INPUT_TO_AI_FILE, 46);   // :46
+    CGS_ASSERT_AT(lpInQueue, "lpInQueue", KAC_ARTIST_INPUT_TO_AI_FILE, 45);     // :45
+    CGS_ASSERT_AT(lpOutQueue, "lpOutQueue", KAC_ARTIST_INPUT_TO_AI_FILE, 46);   // :46
 
     lpOutQueue->Append(*lpInQueue);
 

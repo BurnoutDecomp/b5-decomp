@@ -249,10 +249,10 @@ void AIPhysicsControl::UpdateCollisionPassbys( f32 afTimeStep )
 void AIPhysicsControl::UpdateStartLineReving( f32 lf32TimeStep )
 {
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
-    CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 514 );
+    CGS_ASSERT_AT( lpLogicModule, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 514 );
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT_AT( lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517 );
+    CGS_ASSERT_AT( lpGameModeInterface, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517 );
     BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
     switch ( meIntroRevingState )                                                           // :522
@@ -377,7 +377,7 @@ void AIPhysicsControl::UpdateAIPassbys( f32 lf32TimeStep )
 void AIPhysicsControl::PlayPassBy( f32 lfRelativeVelocity, bool lbNearMiss )
 {
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
-    CGS_ASSERT_AT( lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 366);
+    CGS_ASSERT_AT( lpLogicModule, "lpLogicModule", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 366);
     // No null test on the manager: ARTIST 0x8269A518 loads module +0x2964 and posts through it unconditionally.
     BrnSound::Logic::Passby::PassbyStateManager* lpPassbyStateMgr =
         static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(

@@ -3153,7 +3153,7 @@ namespace BrnPhysics { namespace Vehicle {
     {
         // (asm: assert maeRaceCarTypes[idx] == 2 -- the "this slot is a NETWORK race car" check;
         // the same per-car word the takedown TU names maeRaceCarTypes, value 2 == network/fatal.)
-        CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] == 2,
+        CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
                    "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2063);
 
         // DWARF BrnVehicleManager.h:2064 names the local `liRaceCar`; :2066 `using namespace CgsDev::Message`

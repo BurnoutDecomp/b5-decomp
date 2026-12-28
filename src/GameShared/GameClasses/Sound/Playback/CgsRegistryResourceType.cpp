@@ -41,7 +41,7 @@ namespace CgsResource
         const CgsSound::Playback::Registry* lpRegistry =
             static_cast<const CgsSound::Playback::Registry*>(lpResource);
         // Verbatim assert (the shipped inline cites CgsRegistryResourceType.h:91).
-        CGS_ASSERT_AT(lpRegistry != 0, "lpRegistry", CGS_ARTIST_CGSREGISTRYRESOURCETYPE_H_FILE, 91);
+        CGS_ASSERT_AT(lpRegistry, "lpRegistry", CGS_ARTIST_CGSREGISTRYRESOURCETYPE_H_FILE, 91);
 
         // ARTIST 0x82667E2C..0x82667E5C reads the allocated size inline, `(capacity + 7) * 4 + muStringTableSize +
         // muDataSize` (DWARF calls Registry::GetAllocatedSize()), and returns a (size, 4) temporary: all five entries

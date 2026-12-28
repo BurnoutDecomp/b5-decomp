@@ -184,7 +184,7 @@ namespace BrnGui
     // @0x824E4DF0 -----------------------------------------------------------------------
     void TableRow::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_BRNTABLEROW_FILE, 234);
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNTABLEROW_FILE, 234);
 
         // Register the row's own apt component by name (X360 reads the row's name field and
         // forwards it to the cache's name-taking AppendExpectedAptComponent entry).

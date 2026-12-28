@@ -451,7 +451,7 @@ namespace CgsSceneManager
         {
             // DWARF CgsLooseOctree.h:718, assert on :721 (ARTIST SetEntityRadius, SplitAndPropogateRecursive and
             // MergeSubTreeRecursive carry it with this header's path).
-            CGS_ASSERT_AT(lpNode != 0, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
+            CGS_ASSERT_AT(lpNode, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
 
             // The id is the node's address, see above (ARTIST 0x828BB930).
             return reinterpret_cast<u32>(lpNode);

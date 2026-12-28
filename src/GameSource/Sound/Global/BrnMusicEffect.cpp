@@ -449,8 +449,8 @@ bool MusicEffect::Attach()
         return false;
     mpStreamingStateManager = static_cast<Streaming::StreamingStateManager*>(
         GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT_AT(mpStreamingStateManager != 0, "mpStreamingStateManager", BRN_MUSICEFFECT_CPP_FILE, 514);
-    CGS_ASSERT_AT(mpMixerControl != 0, "mpMixerControl", BRN_MUSICEFFECT_CPP_FILE, 515);
+    CGS_ASSERT_AT(mpStreamingStateManager, "mpStreamingStateManager", BRN_MUSICEFFECT_CPP_FILE, 514);
+    CGS_ASSERT_AT(mpMixerControl, "mpMixerControl", BRN_MUSICEFFECT_CPP_FILE, 515);
     meSpecialCaseMusic = E_MUSIC_TYPE_NONE;
     meJunkyardAmbience = E_JUNKYARD_AMBIENCE_NONE;
     CGS_ASSERT_AT(mEaTraxData.Prepare(GetBrnLogicModule()), "mEaTraxData.Prepare( GetBrnLogicModule() )",
@@ -769,7 +769,7 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
     CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
     const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =   // :602
         lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
 
     mMusicType.Update(GetMusicType(lpGameModeInterface));
 
@@ -1055,7 +1055,7 @@ void MusicEffect::ProcessUpdate()
 // @ 0x826BBAF8 (DWARF BrnMusicEffect.cpp:1050).
 void MusicEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);
 
     switch (lpMessageHeader->GetEventId())
     {

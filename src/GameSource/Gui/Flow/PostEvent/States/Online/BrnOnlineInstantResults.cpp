@@ -189,7 +189,7 @@ namespace BrnGui
             for (liCurrentAward = 0; liCurrentAward < mOnlinePostEvent.miNumAwardsGiven; ++liCurrentAward)
             {
                 liAwardId = mOnlinePostEvent.maOnlineAwards[liCurrentAward].meOnlineAwardID;
-                CGS_ASSERT_AT(liAwardId != KI_ONLINE_AWARD_INVALID, "liAwardId != BrnGameState::E_ONLINE_AWARD_INVALID", CGS_ARTIST_FILE, 2081);
+                CGS_ASSERT_AT(liAwardId != BrnGameState::E_ONLINE_AWARD_INVALID, "liAwardId != BrnGameState::E_ONLINE_AWARD_INVALID", CGS_ARTIST_FILE, 2081);
 
                 lTickerMessage.Construct(true, false, true, false);
 
@@ -208,11 +208,11 @@ namespace BrnGui
 
                 if (liParamCount > 0)
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2107);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2107);
                     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
                         mpGuiCache->GetOnlinePlayerInfo(
                             static_cast<EActiveRaceCarIndex>(mOnlinePostEvent.maOnlineAwards[liCurrentAward].mePlayerActiveRaceCarIndex));
-                    CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 2109);
+                    CGS_ASSERT_AT(lpPlayerStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 2109);
 
                     char lacBuffer[32];
                     CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "''%s''", lpPlayerStatusData->mPlayerName.GetPlayerName());
@@ -993,8 +993,8 @@ namespace BrnGui
             const GuiEventOnlinePostEvent::Record* lpOnlinePlayer = GetOnlinePlayerFromTablePosition(0);
             CGS_ASSERT_AT(lpOnlinePlayer, "lpOnlinePlayer", CGS_ARTIST_FILE, 990);
             CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 991);
-            CGS_ASSERT_AT(lpOnlinePlayer->meActiveRaceCarIndex >= 0, "lpOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 992);
-            CGS_ASSERT_AT(lpOnlinePlayer->meActiveRaceCarIndex < 8, "lpOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 993);
+            CGS_ASSERT_AT(lpOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "lpOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 992);
+            CGS_ASSERT_AT(lpOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "lpOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 993);
             const OnlinePlayerStatus* lpInGamePlayerStatusData = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpOnlinePlayer->meActiveRaceCarIndex));
             CGS_ASSERT_AT(lpInGamePlayerStatusData, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 995);
             GuiEventNetworkOutputPlayerTexture lOutputPlayerTexture =
@@ -1059,11 +1059,11 @@ namespace BrnGui
 
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1586);
         CGS_ASSERT_AT(lpPostEventOnlinePlayer, "lpPostEventOnlinePlayer", CGS_ARTIST_FILE, 1588);
-        CGS_ASSERT_AT(lpPostEventOnlinePlayer->meActiveRaceCarIndex >= 0, "lpPostEventOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1589);
-        CGS_ASSERT_AT(lpPostEventOnlinePlayer->meActiveRaceCarIndex < 8, "lpPostEventOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1590);
+        CGS_ASSERT_AT(lpPostEventOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "lpPostEventOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1589);
+        CGS_ASSERT_AT(lpPostEventOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "lpPostEventOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1590);
         const OnlinePlayerStatus* lpInGamePlayerStatusData = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
         CGS_ASSERT_AT(lpInGamePlayerStatusData, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 1593);
-        CGS_ASSERT_AT(mTable.HasData(), "mTable.HasData() == true", CGS_ARTIST_FILE, 1595);
+        CGS_ASSERT_AT(mTable.HasData() == true, "mTable.HasData() == true", CGS_ARTIST_FILE, 1595);
         mTable.GetSelectable(liTablePositionIndex)->SetActive(true);
         const s32 liTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(static_cast<EActiveRaceCarIndex>(lpPostEventOnlinePlayer->meActiveRaceCarIndex));
         if (IsStuntRunResultsMode(meCurrentGameMode))

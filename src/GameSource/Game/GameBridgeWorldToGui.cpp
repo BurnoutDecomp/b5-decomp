@@ -235,7 +235,7 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
             {
                 CGS_ASSERT_AT(false, "Unknown car type", CGS_ARTIST_FILE, 466);
             }
-            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(rw::math::vpu::VecFloat(lpIcon->mfRotation)), "!RwMath::IsNaN( lpIcon->mfRotation )",
+            CGS_ASSERT_AT(!rw::math::vpu::IsNaN(lpIcon->mfRotation), "!RwMath::IsNaN( lpIcon->mfRotation )",
                           CGS_ARTIST_FILE, 469);
 
             ++lUpdateSatNavMessage.miNumIcons;
@@ -429,8 +429,8 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
         CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
         const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput)
 {
-    CGS_ASSERT_AT(lpGuiInput != 0, "lpGuiInput", CGS_ARTIST_FILE, 126);         // cpp:126 (`li r5, 0x7E` @0x823E5590)
-    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput", CGS_ARTIST_FILE, 127);   // cpp:127 (`li r5, 0x7F` @0x823E55B4)
+    CGS_ASSERT_AT(lpGuiInput, "lpGuiInput", CGS_ARTIST_FILE, 126);         // cpp:126 (`li r5, 0x7E` @0x823E5590)
+    CGS_ASSERT_AT(lpWorldOutput, "lpWorldOutput", CGS_ARTIST_FILE, 127);   // cpp:127 (`li r5, 0x7F` @0x823E55B4)
 
     const CgsModule::Event* lpEvent;   // DWARF :129
     s32                     liEventSize;   // DWARF :130

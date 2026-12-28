@@ -213,7 +213,7 @@ void InterpolateLine::Update(f32 lfDeltaTime)
     if (mbComplete)
         return;
 
-    CGS_ASSERT_AT(mfLength != 0.0f, "mfLength", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 525);   // ARTIST 0x826A1E90's message string is "mfLength"
+    CGS_ASSERT_AT(mfLength, "mfLength", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 525);   // ARTIST 0x826A1E90's message string is "mfLength"
     mfElapsedTime += lfDeltaTime;
     if (mfElapsedTime > mfLength)
     {

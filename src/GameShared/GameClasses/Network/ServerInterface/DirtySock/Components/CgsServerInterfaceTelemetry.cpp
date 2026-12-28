@@ -104,7 +104,7 @@ namespace CgsNetwork
         mpServerInterface      = lpServerInterface;
         mpTelemetryNormalUsage = TelemetryApiCreate(liMaxNormalUsageBufferSize,
                                                     KI_TELEMETRY_BUFFERTYPE_CIRCULAROVERWRITE);
-        CGS_ASSERT_AT(mpTelemetryNormalUsage != 0, "NULL != mpTelemetryNormalUsage",
+        CGS_ASSERT_AT(NULL != mpTelemetryNormalUsage, "NULL != mpTelemetryNormalUsage",
             CGS_ARTIST_FILE, 132 /* ARTIST 0x82888DD8 */);
 
         mpTelemetryCurrent = mpTelemetryNormalUsage;
@@ -114,7 +114,7 @@ namespace CgsNetwork
         if (lbUseFirstUsageBuffer)
         {
             mpTelemetryFirstUsage = TelemetryApiCreate(liMaxFirstUsageBufferSize, KI_TELEMETRY_BUFFERTYPE_FILLANDSTOP);
-            CGS_ASSERT_AT(mpTelemetryFirstUsage != 0, "NULL != mpTelemetryFirstUsage",
+            CGS_ASSERT_AT(NULL != mpTelemetryFirstUsage, "NULL != mpTelemetryFirstUsage",
                 CGS_ARTIST_FILE, 144 /* ARTIST 0x82888E50 */);
 
             // Record into the first-usage buffer until it fills; the normal buffer is held.
@@ -159,7 +159,7 @@ namespace CgsNetwork
             TelemetryApiUpdate(mpTelemetryFirstUsage);
         }
 
-        CGS_ASSERT_AT(mpTelemetryNormalUsage != 0,
+        CGS_ASSERT_AT(NULL != mpTelemetryNormalUsage,
             "NULL != mpTelemetryNormalUsage", CGS_ARTIST_FILE, 228 /* ARTIST 0x8287B1E0 */);
 
         TelemetryApiUpdate(mpTelemetryNormalUsage);
@@ -213,7 +213,7 @@ namespace CgsNetwork
 
     EServerInterfaceError ServerInterfaceTelemetry::Connect(bool lbAbandonFirstUsage)
     {
-        CGS_ASSERT_AT(mpTelemetryNormalUsage != 0,
+        CGS_ASSERT_AT(NULL != mpTelemetryNormalUsage,
             "NULL != mpTelemetryNormalUsage", CGS_ARTIST_FILE, 336 /* ARTIST 0x82888F58 */);
 
 
@@ -235,8 +235,8 @@ namespace CgsNetwork
         bool lbHasString;
         bool lbHasParameter;
 
-        CGS_ASSERT_AT(mpaEventIDsToKeysMapping != 0, "NULL != mpaEventIDsToKeysMapping", CGS_ARTIST_FILE, 371);
-        CGS_ASSERT_AT(mpTelemetryCurrent != 0, "NULL != mpTelemetryCurrent", CGS_ARTIST_FILE, 372);
+        CGS_ASSERT_AT(NULL != mpaEventIDsToKeysMapping, "NULL != mpaEventIDsToKeysMapping", CGS_ARTIST_FILE, 371);
+        CGS_ASSERT_AT(NULL != mpTelemetryCurrent, "NULL != mpTelemetryCurrent", CGS_ARTIST_FILE, 372);
 
         luModuleID = mpaEventIDsToKeysMapping[liEventID].luModuleID;
         luGroupID  = mpaEventIDsToKeysMapping[liEventID].luGroupID;
@@ -307,7 +307,7 @@ namespace CgsNetwork
 
     void ServerInterfaceTelemetry::AbandonFirstUsageBuffer()
     {
-        CGS_ASSERT_AT(mpTelemetryNormalUsage != 0,
+        CGS_ASSERT_AT(NULL != mpTelemetryNormalUsage,
             "NULL != mpTelemetryNormalUsage",
             "..\\..\\..\\GameShared\\GameClasses\\Network\\ServerInterface\\DirtySock\\"
             "Components\\CgsServerInterfaceTelemetry.cpp", 832);  // 0x8287B62C
@@ -351,7 +351,7 @@ namespace CgsNetwork
 
     EServerInterfaceError ServerInterfaceTelemetry::AuthAndConnect()
     {
-        CGS_ASSERT_AT(mpServerInterface != 0, "NULL != mpServerInterface", CGS_ARTIST_FILE, 900 /* ARTIST 0x8287B764 */);
+        CGS_ASSERT_AT(NULL != mpServerInterface, "NULL != mpServerInterface", CGS_ARTIST_FILE, 900 /* ARTIST 0x8287B764 */);
 
         char* lpcAuthString = mpServerInterface->GetMessageBuffer();
         lpcAuthString[0] = 0;
@@ -393,7 +393,7 @@ namespace CgsNetwork
     void ServerInterfaceTelemetry::_FirstUsageBufferFull(TelemetryApiRefT* lpTelemetry, void* lpUserData)
     {
         ServerInterfaceTelemetry* lpServerInterfaceTelemetry = static_cast<ServerInterfaceTelemetry*>(lpUserData);
-        CGS_ASSERT_AT(lpServerInterfaceTelemetry != 0,
+        CGS_ASSERT_AT(NULL != lpServerInterfaceTelemetry,
             "NULL != lpServerInterfaceTelemetry", CGS_ARTIST_FILE, 960 /* ARTIST 0x8287B8AC */);
 
 
@@ -406,7 +406,7 @@ namespace CgsNetwork
                                                                  void* lpUserData)
     {
         ServerInterfaceTelemetry* lpServerInterfaceTelemetry = static_cast<ServerInterfaceTelemetry*>(lpUserData);
-        CGS_ASSERT_AT(lpServerInterfaceTelemetry != 0,
+        CGS_ASSERT_AT(NULL != lpServerInterfaceTelemetry,
             "NULL != lpServerInterfaceTelemetry", CGS_ARTIST_FILE, 989 /* ARTIST 0x8287B924 */);
 
 

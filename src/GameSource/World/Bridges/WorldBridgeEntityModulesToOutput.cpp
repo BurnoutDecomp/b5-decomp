@@ -86,9 +86,9 @@ void WorldModule::BridgeEntityModulesToOutput_PrePhysics(
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics,
     const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PrePhysics* lpTriggerOutput_PrePhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 42);                          // :42
-    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutput_PrePhysics", CGS_ARTIST_FILE, 43);  // :43
-    CGS_ASSERT_AT(lpTriggerOutput_PrePhysics != 0, "lpTriggerOutput_PrePhysics", CGS_ARTIST_FILE, 44);  // :44
+    CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 42);                          // :42
+    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics, "lpRaceCarOutput_PrePhysics", CGS_ARTIST_FILE, 43);  // :43
+    CGS_ASSERT_AT(lpTriggerOutput_PrePhysics, "lpTriggerOutput_PrePhysics", CGS_ARTIST_FILE, 44);  // :44
 
     BridgeRaceCarEntityInfoToOutput_PrePhysics(lpOutputBuffer, lpRaceCarOutput_PrePhysics);
     BridgeTrafficCarEntityInfoToOutput_PrePhysics(lpOutputBuffer, lpTrafficOutput_PrePhysics);
@@ -621,7 +621,7 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 333);                                  // :333
+    CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 333);                                  // :333
     CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics", CGS_ARTIST_FILE, 334);    // :334
 
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8, 0x827ADAEC
@@ -683,8 +683,8 @@ void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 355);                              // :355
-    CGS_ASSERT_AT(lpTrafficOutput_PrePhysics != 0, "lpTrafficOutput_PrePhysics", CGS_ARTIST_FILE, 356);      // :356
+    CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_FILE, 355);                              // :355
+    CGS_ASSERT_AT(lpTrafficOutput_PrePhysics, "lpTrafficOutput_PrePhysics", CGS_ARTIST_FILE, 356);      // :356
 
     if (!lpTrafficOutput_PrePhysics->GetPlayingShowtime())
         return;

@@ -87,15 +87,15 @@ namespace BrnHW
     // ---- postfix increment for the single-step prepare state machine ---------------
     // It advances the stage by one and asserts the result has not run past the final
     // stage, then returns the pre-increment value (postfix semantics).
-    System360HW::EPrepareStage operator++(System360HW::EPrepareStage& reStage, int)
+    System360HW::EPrepareStage operator++(System360HW::EPrepareStage& leEnumIndex, int)
     {
-        System360HW::EPrepareStage lePrevious = reStage;
-        reStage = static_cast<System360HW::EPrepareStage>(reStage + 1);
-        CGS_ASSERT_AT(reStage <= System360HW::E_PREPARESTAGE_DONE,
+        System360HW::EPrepareStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<System360HW::EPrepareStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= System360HW::E_PREPARESTAGE_DONE,
             "leEnumIndex <= System360HW::E_PREPARESTAGE_DONE",
                 CGS_ARTIST_SYSTEMHW_HEADER, 132 /* ARTIST 0x823A8A44 */);
 
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // ---- BrnHW::System360HW::Release @ 0x823C6C70 ----------------------------------
@@ -119,15 +119,15 @@ namespace BrnHW
     }
 
     // ARTIST 0x823A8A78 is the postfix increment for the separate release stage.
-    System360HW::EReleaseStage operator++(System360HW::EReleaseStage& reStage, int)
+    System360HW::EReleaseStage operator++(System360HW::EReleaseStage& leEnumIndex, int)
     {
-        System360HW::EReleaseStage lePrevious = reStage;
-        reStage = static_cast<System360HW::EReleaseStage>(reStage + 1);
-        CGS_ASSERT_AT(reStage <= System360HW::E_RELEASESTAGE_DONE,
+        System360HW::EReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<System360HW::EReleaseStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= System360HW::E_RELEASESTAGE_DONE,
             "leEnumIndex <= System360HW::E_RELEASESTAGE_DONE",
                 CGS_ARTIST_SYSTEMHW_HEADER, 133);
 
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // ---- BrnHW::System360HW::PrepareMassiveMemory @ 0x823C1290 ----------------------

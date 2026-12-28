@@ -43,8 +43,8 @@ namespace BrnStreetData
         int32_t*                lpiScore,
         CgsNetwork::PlayerName*  lpPlayerName ) const
     {
-        CGS_ASSERT_AT( lpiScore, "lpiScore != NULL" , CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 133);
-        CGS_ASSERT_AT( lpPlayerName, "lpPlayerName != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 134 );
+        CGS_ASSERT_AT( lpiScore != NULL, "lpiScore != NULL" , CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 133);
+        CGS_ASSERT_AT( lpPlayerName != NULL, "lpPlayerName != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 134 );
         *lpiScore = ChallengeData::GetScore( leScoreType );
         *lpPlayerName = maPlayerNames[ leScoreType ];
     }
@@ -106,8 +106,8 @@ namespace BrnStreetData
         int32_t*  lpiScore,
         ::CgsID*  lpRivalId ) const
     {
-        CGS_ASSERT_AT( lpiScore, "lpiScore != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 204 );
-        CGS_ASSERT_AT( lpRivalId, "lpRivalId != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 205 );
+        CGS_ASSERT_AT( lpiScore != NULL, "lpiScore != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 204 );
+        CGS_ASSERT_AT( lpRivalId != NULL, "lpRivalId != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 205 );
 
         *lpiScore  = ChallengeData::GetScore( leScoreType );
         *lpRivalId = mRivals[ leScoreType ];

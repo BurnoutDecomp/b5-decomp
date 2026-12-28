@@ -44,7 +44,7 @@ namespace BrnGui
 
     inline bool BrnGuiKeyboard::Prepare(CgsGui::SystemUserProfile* lpSystemUserProfile)
     {
-        CGS_ASSERT_AT(lpSystemUserProfile != 0, "lpSystemUserProfile",
+        CGS_ASSERT_AT(lpSystemUserProfile, "lpSystemUserProfile",
                       "..\\..\\..\\GameSource\\Gui/BrnGuiKeyboard.h", 139);
         CGS_ASSERT_AT(mpSystemUserProfile == 0, "mpSystemUserProfile == NULL",
                       "..\\..\\..\\GameSource\\Gui/BrnGuiKeyboard.h", 140);

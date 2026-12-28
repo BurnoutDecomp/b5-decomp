@@ -68,7 +68,7 @@ void AllVehicleData::Update(CgsContainers::BitArray<8u> lUsedRaceCars,
     mpTrafficVehicleArray = lpTrafficVehicleArray;
 
     CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 69);
-    CGS_ASSERT_AT(mePlayerRaceCarIndex < 8, "mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 70);
+    CGS_ASSERT_AT(mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars, "mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 70);
 
     // The impact space stands on the ground under the car, and holds still through a crash.
     if (!GetPlayer().mRaceCarState.mbCrashing)
@@ -111,7 +111,7 @@ void AllVehicleData::Update(CgsContainers::BitArray<8u> lUsedRaceCars,
     for (leRaceIndex = static_cast<EActiveRaceCarIndex>(mUsedRaceCars.GetFirstNonZeroBit()); leRaceIndex != -1;
          leRaceIndex = static_cast<EActiveRaceCarIndex>(mUsedRaceCars.GetNextNonZeroBit(leRaceIndex)))
     {
-        CGS_ASSERT_AT(lpaVehicleTeams != 0, "lpaVehicleTeams", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 134);
+        CGS_ASSERT_AT(lpaVehicleTeams, "lpaVehicleTeams", CGS_ARTIST_FILE_BRNDIRECTORALLVEHICLEDATA_CPP, 134);
         lTemp.meRaceCarIndex = leRaceIndex;
         lTemp.mfDistance     = rw::math::vpu::MagnitudeSquared(GetPlayer().mRaceCarState.mTransform.GetW() - GetRaceCar(leRaceIndex).mRaceCarState.mTransform.GetW());
         lTemp.miTeam         = lpaVehicleTeams[leRaceIndex];

@@ -220,10 +220,10 @@ void NetworkAdapterX360::Update()
             mbDuplicateLogin = (liStatus == KI_NETCONN_STATUS_DUPLICATE_LOGIN);
             NetConnDisconnect();
 
-            CGS_ASSERT_AT(mpServerInterface != 0,
+            CGS_ASSERT_AT(mpServerInterface,
                 "mpServerInterface",
                 CGS_ARTIST_FILE, 192 /* ARTIST 0x8288C000 */);
-            CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+            CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
                 "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 193 /* ARTIST 0x8288C02C */);
 

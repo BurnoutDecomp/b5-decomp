@@ -53,7 +53,7 @@ bool GenericRwacVoice::CreateVoiceInstance(
 
     mu16PluginCount = static_cast<uint16_t>(lpVoiceConfig->GetPluginCount());
     mu16FirstSendPlugin = static_cast<uint16_t>(lpVoiceConfig->GetFirstSendPlugin());
-    CGS_ASSERT_AT((E_MASTER_VOICE == lVoiceSpec.mu8VoiceType) || (mu16FirstSendPlugin > 0),
+    CGS_ASSERT_AT((E_MASTER_VOICE == lVoiceSpec.GetVoiceType()) || (mu16FirstSendPlugin > 0),
         "(E_MASTER_VOICE == lVoiceSpec.GetVoiceType()) || (mu16FirstSendPlugin > 0)",
             CGS_GENERIC_RWAC_VOICE_CPP_ASSERT_FILE, 84);
 

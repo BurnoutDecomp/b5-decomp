@@ -51,26 +51,24 @@ namespace CgsSceneManager
 // emits these as out-of-line helpers (sub_828AA218 / sub_828AA278); each advances the
 // stage by one and returns the pre-increment value.
 // ---------------------------------------------------------------------------------
-static OverlapGenerationModule::EPrepareStage operator++(OverlapGenerationModule::EPrepareStage& lreStage, int)
+static OverlapGenerationModule::EPrepareStage operator++(OverlapGenerationModule::EPrepareStage& leEnumIndex, int)
 {
-    const OverlapGenerationModule::EPrepareStage eOld = lreStage;
-    const s32 liNextStage = static_cast<s32>(eOld) + 1;
-    lreStage = static_cast<OverlapGenerationModule::EPrepareStage>(liNextStage);
-    CGS_ASSERT_AT(liNextStage <= OverlapGenerationModule::E_PREPARESTAGE_DONE,
+    const OverlapGenerationModule::EPrepareStage leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<OverlapGenerationModule::EPrepareStage>(leOldEnumIndex + 1);
+    CGS_ASSERT_AT(leEnumIndex <= OverlapGenerationModule::E_PREPARESTAGE_DONE,
                   "leEnumIndex <= OverlapGenerationModule::PREPARESTAGE_DONE",
                   KAC_ARTIST_ASSERT_HEADER, 167);
-    return eOld;
+    return leOldEnumIndex;
 }
 
-static OverlapGenerationModule::EReleaseStage operator++(OverlapGenerationModule::EReleaseStage& lreStage, int)
+static OverlapGenerationModule::EReleaseStage operator++(OverlapGenerationModule::EReleaseStage& leEnumIndex, int)
 {
-    const OverlapGenerationModule::EReleaseStage eOld = lreStage;
-    const s32 liNextStage = static_cast<s32>(eOld) + 1;
-    lreStage = static_cast<OverlapGenerationModule::EReleaseStage>(liNextStage);
-    CGS_ASSERT_AT(liNextStage <= OverlapGenerationModule::E_RELEASESTAGE_DONE,
+    const OverlapGenerationModule::EReleaseStage leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<OverlapGenerationModule::EReleaseStage>(leOldEnumIndex + 1);
+    CGS_ASSERT_AT(leEnumIndex <= OverlapGenerationModule::E_RELEASESTAGE_DONE,
                   "leEnumIndex <= OverlapGenerationModule::RELEASESTAGE_DONE",
                   KAC_ARTIST_ASSERT_HEADER, 168);
-    return eOld;
+    return leOldEnumIndex;
 }
 
 // ---------------------------------------------------------------------------------

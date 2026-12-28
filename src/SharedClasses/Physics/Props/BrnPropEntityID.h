@@ -108,7 +108,7 @@ namespace BrnWorld
 
     inline void PropEntityID::AssertIsProp() const
     {
-        CGS_ASSERT_AT(static_cast<u8>(static_cast<u32>(mEntityId) >> KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+        CGS_ASSERT_AT(mEntityId.GetOwner() == E_ENTITYTYPE_PROP,
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP",
                                              BRN_PROPENTITYID_H_ASSERT_FILE, 278);
     }

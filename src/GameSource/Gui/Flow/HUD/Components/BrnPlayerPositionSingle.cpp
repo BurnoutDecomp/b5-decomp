@@ -98,7 +98,7 @@ void PlayerPositionSingleComponent::Construct(const char* /*lpacName*/,
     mpCache              = NULL;
 
     mpLanguageManager = mpStateInterface->GetLanguageManager();
-    CGS_ASSERT_AT(mpLanguageManager != NULL, "mpLanguageManager", CGS_ARTIST_FILE, 202);   // cpp:202, non-gating
+    CGS_ASSERT_AT(mpLanguageManager, "mpLanguageManager", CGS_ARTIST_FILE, 202);   // cpp:202, non-gating
 
     // The two colour animators (virtual Construct; the X360 passes no names).
     mPlayerColourAnimator.Construct(NULL, mpStateInterface, NULL);
@@ -411,7 +411,7 @@ namespace BrnGui
 
     void PlayerPositionSingleComponent::Update(PlayerPositionSingleData* lpPlayerData)
     {
-        CGS_ASSERT_AT(lpPlayerData != 0, "lpPlayerData", CGS_ARTIST_FILE, 276);
+        CGS_ASSERT_AT(lpPlayerData, "lpPlayerData", CGS_ARTIST_FILE, 276);
         CGS_ASSERT_STREAM_AT(lpPlayerData->mePlayerType >= 0, "Player Type is invalid : " << lpPlayerData->mePlayerType << "\n", CGS_ARTIST_FILE, 278);
         CGS_ASSERT_STREAM_AT(lpPlayerData->mePlayerType < E_PLAYERTYPES_COUNT, "Player Type is invalid : " << lpPlayerData->mePlayerType << "\n", CGS_ARTIST_FILE, 279);
         CGS_ASSERT_STREAM_AT(lpPlayerData->meHeadsetStatus >= 0, "Headset Status is invalid : " << lpPlayerData->meHeadsetStatus << "\n", CGS_ARTIST_FILE, 281);

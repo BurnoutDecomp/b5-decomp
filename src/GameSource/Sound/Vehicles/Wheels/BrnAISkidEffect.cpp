@@ -151,9 +151,9 @@ bool AISkidEffect::Attach()
 
     CgsSound::Logic::StateManager* lpPlayerStateMan =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetEnvironment().GetStateManager( 1 );
-    CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 276);
+    CGS_ASSERT_AT( lpPlayerStateMan, "lpPlayerStateMan", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 276);
     const CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( K_SKIDS_CONTENT_NAME );
-    CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 279);
+    CGS_ASSERT_AT( lpSkidsContent, "lpSkidsContent", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 279);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule       = GetLogicModule();

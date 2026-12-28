@@ -166,7 +166,7 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
     // Latch the cache from the first cache-pointer event in the in-queue.
     void OnlineMarkMan::UpdateGetCache()
     {
-        CGS_ASSERT_AT(mpGuiCache == 0, "NULL == mpGuiCache", CGS_ARTIST_FILE, 227);
+        CGS_ASSERT_AT(NULL == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 227);
 
 
         const CgsModule::Event* lpEvent;
@@ -178,13 +178,13 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
                 const GuiEventCachePointer* lpCacheEvent = reinterpret_cast<const GuiEventCachePointer*>(lpEvent);
-                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 237);
+                CGS_ASSERT_AT(NULL != lpCacheEvent->mpCachePointer, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 237);
                 mpGuiCache = lpCacheEvent->mpCachePointer;
                 break;
             }
         }
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 246);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 246);
     }
 
     // ---- UpdateLoadResources ---------------------------------------------------

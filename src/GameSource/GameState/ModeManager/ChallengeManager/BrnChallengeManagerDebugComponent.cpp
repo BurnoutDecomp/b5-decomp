@@ -65,7 +65,7 @@ namespace BrnGameState
     void ChallengeManagerDebugComponent::CompleteAllChallenges(void* lpContext)
     {
         ChallengeManagerDebugComponent* lpDebugComponent = static_cast<ChallengeManagerDebugComponent*>(lpContext);
-        CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_FILE, 148);
+        CGS_ASSERT_AT(lpDebugComponent, "lpDebugComponent", CGS_ARTIST_FILE, 148);
 
         ChallengeManager* lpChallengeManager = lpDebugComponent->mpChallengeManager;
 

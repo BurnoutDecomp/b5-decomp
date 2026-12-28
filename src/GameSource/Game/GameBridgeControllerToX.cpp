@@ -400,10 +400,10 @@ namespace BrnGame
         BrnGameState::GameStateModuleIO::ControllerToGameStateInterface::UnBindResultQueue* const
             lpGameStateInputUnbindResultQueue =
                 lpGameStateInput->GetControllerToGameStateInterface()->GetUnBindResultsQueue();
-        CGS_ASSERT_AT(lpInputBindResultQueue != 0, "lpInputBindResultQueue", CGS_ARTIST_FILE, 797);
-        CGS_ASSERT_AT(lpInputUnbindResultQueue != 0, "lpInputUnbindResultQueue", CGS_ARTIST_FILE, 798);
-        CGS_ASSERT_AT(lpGameStateInputBindResultQueue != 0, "lpGameStateInputBindResultQueue", CGS_ARTIST_FILE, 799);
-        CGS_ASSERT_AT(lpGameStateInputUnbindResultQueue != 0, "lpGameStateInputUnbindResultQueue", CGS_ARTIST_FILE, 800);
+        CGS_ASSERT_AT(lpInputBindResultQueue, "lpInputBindResultQueue", CGS_ARTIST_FILE, 797);
+        CGS_ASSERT_AT(lpInputUnbindResultQueue, "lpInputUnbindResultQueue", CGS_ARTIST_FILE, 798);
+        CGS_ASSERT_AT(lpGameStateInputBindResultQueue, "lpGameStateInputBindResultQueue", CGS_ARTIST_FILE, 799);
+        CGS_ASSERT_AT(lpGameStateInputUnbindResultQueue, "lpGameStateInputUnbindResultQueue", CGS_ARTIST_FILE, 800);
         lpGameStateInputBindResultQueue->Append(*lpInputBindResultQueue);
         lpGameStateInputUnbindResultQueue->Append(*lpInputUnbindResultQueue);
 

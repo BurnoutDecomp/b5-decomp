@@ -103,7 +103,7 @@ namespace Playback
     bool ContentLoader<ResType>::StartResourceModuleLoading(Content& arContent,
                                                             const ContentSpec& /*arSpec*/)
     {
-        CGS_ASSERT_AT(mpLoadData == 0, "0 == mpLoadData", KAC_CONTENT_LOADER_FILE, 243);
+        CGS_ASSERT_AT(0 == mpLoadData, "0 == mpLoadData", KAC_CONTENT_LOADER_FILE, 243);
 
         mpLoadData = static_cast<ResourceModuleLoadData*>(
             arContent.GetFactory().GetEnvironment().Allocate(

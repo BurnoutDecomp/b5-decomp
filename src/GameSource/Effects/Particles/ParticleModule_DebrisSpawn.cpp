@@ -59,7 +59,7 @@ namespace BrnParticle
                 mDebrisSpawnBufferHeader.mu16DebrisCount * sizeof(DebrisBatchSpawnEvent::DebrisSpawnData) + sizeof(DebrisBatchSpawnEvent)));
             if (lpData != 0)
             {
-                CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
+                CGS_ASSERT_AT((((uint32_t)lpData) & 0xf) == 0,
                            "(((uint32_t)lpData) & 0xf) == 0", CGS_ARTIST_FILE_PARTICLEMODULE_CPP, 1971);
                 memcpy(lpData, &mDebrisSpawnBufferHeader, sizeof(DebrisBatchSpawnEvent));
                 memcpy(lpData + sizeof(DebrisBatchSpawnEvent), mpDebrisSpawnBuffer,

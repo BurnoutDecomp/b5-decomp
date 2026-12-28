@@ -612,16 +612,16 @@ void VehicleManager::HandleCrashPredictionForRaceCarAndTrafficVehicle(
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT_AT(lpContactPairAverager != 0,
+    CGS_ASSERT_AT(lpContactPairAverager,
         "lpContactPairAverager", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9523 /* ARTIST 0x82640AF4 */);
-    CGS_ASSERT_AT(lpVehicleOutputInterface != 0,
+    CGS_ASSERT_AT(lpVehicleOutputInterface,
         "lpVehicleOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9524 /* ARTIST 0x82640B18 */);
     CGS_ASSERT_AT(lpManagerOutputInterface != 0,
         "lpVehicleManagerOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9525 /* ARTIST 0x82640B3C */);
 
-    CGS_ASSERT_AT(lpRequestOutputInterface != 0,
+    CGS_ASSERT_AT(lpRequestOutputInterface,
         "lpRequestOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9526 /* ARTIST 0x82640B60 */);
-    CGS_ASSERT_AT(lpDeformationInterface != 0,
+    CGS_ASSERT_AT(lpDeformationInterface,
         "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9527 /* ARTIST 0x82640B84 */);
 
     for (u32 luPair = 0; luPair < lpContactPairAverager->muContactPairCount; ++luPair)
@@ -652,11 +652,11 @@ void VehicleManager::DoCrashPredictionForRaceCarAndTrafficVehicle(
     VehicleManagerOutputInterface* lpManagerOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT_AT(lpContactPairAverager != 0, "lpContactPairAverager", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9479);
-    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9480);
+    CGS_ASSERT_AT(lpContactPairAverager, "lpContactPairAverager", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9479);
+    CGS_ASSERT_AT(lpVehicleOutputInterface, "lpVehicleOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9480);
     CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpVehicleManagerOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9481);
-    CGS_ASSERT_AT(lpRequestOutputInterface != 0, "lpRequestOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9482);
-    CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9483);
+    CGS_ASSERT_AT(lpRequestOutputInterface, "lpRequestOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9482);
+    CGS_ASSERT_AT(lpDeformationInterface, "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9483);
 
     CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lpContact->mNormal), "Invalid contact: " << lpContact->mNormal,
                          CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9486);

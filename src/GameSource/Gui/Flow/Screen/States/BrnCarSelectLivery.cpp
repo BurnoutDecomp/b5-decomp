@@ -220,7 +220,7 @@ namespace BrnGui
     // ---- OnLeave @ 0x824D6C30 ------------------------------------------------------
     void CarSelectLivery::OnLeave()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 169);   // cpp:169
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 169);   // cpp:169
 
         {
             GuiScreenLeaveWire80 lEvent;
@@ -289,7 +289,7 @@ namespace BrnGui
 
         if (mbFirstFrame)
         {
-            CGS_ASSERT_AT(mpGuiCache != 0,
+            CGS_ASSERT_AT(mpGuiCache,
                        "mpGuiCache", CGS_ARTIST_FILE, 239);
 
             const BrnGameState::GameStateModuleIO::ECarSelectType leCarSelectType =
@@ -343,7 +343,7 @@ namespace BrnGui
 
         // DWARF cpp:446 local lpGuiCache = CarSelectMain::GetGuiCache() (ARTIST r30, 0x824BB98C).
         GuiCache* lpGuiCache = GetGuiCache();
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 447);   // cpp:447
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 447);   // cpp:447
 
         // The group forwards each live row's own three names (row / title / item selection).
         mOptionToggles.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, lpGuiCache, true);
@@ -392,11 +392,11 @@ namespace BrnGui
     // it the live drop-in car's entry.
     bool CarSelectLivery::CanCarBePainted(const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData) const
     {
-        CGS_ASSERT_AT(lpVehicleListEntryGamePlayData != 0, "lpVehicleListEntryGamePlayData", CGS_ARTIST_FILE, 1225 /* ARTIST 0x824B5318 */);   // cpp:1225
+        CGS_ASSERT_AT(lpVehicleListEntryGamePlayData, "lpVehicleListEntryGamePlayData", CGS_ARTIST_FILE, 1225 /* ARTIST 0x824B5318 */);   // cpp:1225
         // The assert names the params mirror the mode is read from (ARTIST 0x824B5324: `addis r30,r11,1 ; addi r30,r30,-0x5800`
         // forms the pointer, `lwz 0x1B8(r30)` reads meGameMode).
         const GuiEventNetworkGameParams* lpGameParams = mpGuiCache->GetOnlineGameModeOptions();
-        CGS_ASSERT_AT(lpGameParams != 0, "lpGameParams", CGS_ARTIST_FILE, 1228 /* ARTIST 0x824B5348 */);                           // cpp:1228
+        CGS_ASSERT_AT(lpGameParams, "lpGameParams", CGS_ARTIST_FILE, 1228 /* ARTIST 0x824B5348 */);                           // cpp:1228
 
         const s32 leGameMode = lpGameParams->meGameMode;
         if (leGameMode == KI_GAMEMODE_NO_PAINT_A || leGameMode == KI_GAMEMODE_NO_PAINT_B)
@@ -591,10 +591,10 @@ namespace BrnGui
     // VehicleList::GetVehicleData(CgsID) (VehicleList.h:109), the shape ARTIST expands at 0x824C82E0 and 0x824C83F8.
     void CarSelectLivery::SetupComponents()
     {
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 464);   // cpp:464
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 464);   // cpp:464
 
         GuiCache* lpGuiCache = GetGuiCache();
-        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 467);         // cpp:467
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 467);         // cpp:467
 
         // The whole car-modification surface is suppressed when the flow has already shown
         // its car-select transition, or when this car has nothing to modify (one livery and
@@ -632,12 +632,12 @@ namespace BrnGui
         for (u32 luCurrentCarIndex = 0; luCurrentCarIndex < muNumUnlockedLiveryCars; ++luCurrentCarIndex)
         {
             const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(maUnlockedLiveryCars[luCurrentCarIndex]);
-            CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 508);   // cpp:508
+            CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 508);   // cpp:508
 
             lLiveryIds[luCurrentCarIndex] = luCurrentCarIndex;
 
             Selectable* lpSelectable = mCarSelector.GetSelectable(static_cast<s32>(luCurrentCarIndex));
-            CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 514);     // cpp:514
+            CGS_ASSERT_AT(lpSelectable, "lpSelectable", CGS_ARTIST_FILE, 514);     // cpp:514
 
             lpSelectable->SetId(lpVehicleData->GetId());
             lpSelectable->SetActive(true);       // item slot 0
@@ -839,7 +839,7 @@ namespace BrnGui
     // selects, then re-seat it on liPaintIndex.
     void CarSelectLivery::SetupPaintColourToggle(s32 liPaintIndex, bool lbHighlighted)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 613);   // cpp:613
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 613);   // cpp:613
 
         const s32 liPaintFinishType = mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)
             ->mItemText.GetHighlightedIndex();
@@ -880,7 +880,7 @@ namespace BrnGui
         mColourMenuToggle.SetDirty();                     // *(toggle + 0xC) |= 0x10
         mColourMenuToggle.Update();                       // toggle slot 5
 
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 654);
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 654);
         const BrnResource::VehicleListEntry* lpVehicleData =
             mpVehicleList->GetVehicleData(mCarSelector.GetHighlightedId());
         const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData =
@@ -1032,7 +1032,7 @@ namespace BrnGui
     // ---- HandleControllerInput @ 0x824D6D10 ----------------------------------------
     void CarSelectLivery::HandleControllerInput(const CgsModule::Event* lpEvent, s32 liEventKind)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 674 /* ARTIST 0x824D6D48 */);   // cpp:674
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 674 /* ARTIST 0x824D6D48 */);   // cpp:674
 
         CarSelectMain::HandleControllerInput(lpEvent, liEventKind);
 
@@ -1269,10 +1269,10 @@ namespace BrnGui
     void CarSelectLivery::HandleCarInfoResponseEvent(const CgsModule::Event* lpEvent,
                                                      s32 /*liEventType*/)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 929);   // cpp:929
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 929);   // cpp:929
         // The second assert's baked file is BrnCarSelectMain.cpp:582 (a copy-paste in the
         // original); it tests the same pointer.
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_CARSELECTMAIN_FILE, 582);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_CARSELECTMAIN_FILE, 582);
     }
 
     // ---- HandlePlayerInfoResponse @ 0x824C8758 -------------------------------------
@@ -1306,7 +1306,7 @@ namespace BrnGui
     void CarSelectLivery::HandleUnlockedLiveryResponseEvent(const CgsModule::Event* lpEvent,
                                                             s32 liEventType)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 1033);   // cpp:1033
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1033);   // cpp:1033
 
         if (liEventType != 413)
         {
@@ -1338,7 +1338,7 @@ namespace BrnGui
     void CarSelectLivery::HandlePlayerCarColourResponseEvent(const CgsModule::Event* lpEvent,
                                                              s32 liEventType)
     {
-        CGS_ASSERT_AT(lpEvent != 0,
+        CGS_ASSERT_AT(lpEvent,
             "lpEvent",
                 CGS_ARTIST_FILE, 1068 /* ARTIST 0x824C0E40 */);   // cpp:1068
 

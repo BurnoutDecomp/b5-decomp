@@ -312,8 +312,7 @@ bool AIVehicleStateManager::PrepareAIEngineLoading()
 // ---------------------------------------------------------------------------
 void AIVehicleStateManager::ResourcesAreReady()
 {
-    CGS_ASSERT_AT( meAIEngineLoadingState == E_AI_ENGINE_LOADING_WAITING_FOR_LOAD_ATTRIB
-                || meAIEngineLoadingState == E_AI_ENGINE_LOADING_WAITING_LOADING_ENGINE_COMPONENTS,
+    CGS_ASSERT_AT( E_AI_ENGINE_LOADING_WAITING_FOR_LOAD_ATTRIB == meAIEngineLoadingState || E_AI_ENGINE_LOADING_WAITING_LOADING_ENGINE_COMPONENTS == meAIEngineLoadingState,
         "E_AI_ENGINE_LOADING_WAITING_FOR_LOAD_ATTRIB == meAIEngineLoadingState || E_AI_ENGINE_LOADING_WAITING_LOADING_ENGINE_COMPONENTS == meAIEngineLoadingState",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../Sound/Vehicles/BrnAIVehicleStateManager.cpp", 354 /* ARTIST 0x82684068 */);
@@ -355,7 +354,7 @@ void AIVehicleStateManager::UpdateParams( f32 lfTimeStep )
             GetBrnLogicModule()->GetBrnInputStructure();
         const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lVehicleInterface =  // :394
             lpInput->GetVehicleInterface();
-        CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397 );
+        CGS_ASSERT_AT( lpInput, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397 );
 
         EActiveRaceCarIndex lePlayerActiveRaceCarIndex =                                    // :399
             lVehicleInterface.IsPlayerCarActive() ? lVehicleInterface.GetPlayerActiveRaceCarIndex()

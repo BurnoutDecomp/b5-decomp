@@ -20,7 +20,7 @@ namespace CgsDev
 // stores r4 into *r3 (offset 0) regardless of the assert outcome.
 void DebugGameTalkInterface::Construct(CgsGameTalk::GameTalk* lpGameTalk)
 {
-    CGS_ASSERT_AT(lpGameTalk != 0, "lpGameTalk", CGS_ARTIST_CGSDEBUGGAMETALKINTERFACE_FILE, 52);
+    CGS_ASSERT_AT(lpGameTalk, "lpGameTalk", CGS_ARTIST_CGSDEBUGGAMETALKINTERFACE_FILE, 52);
     mpGameTalk = lpGameTalk;
 }
 

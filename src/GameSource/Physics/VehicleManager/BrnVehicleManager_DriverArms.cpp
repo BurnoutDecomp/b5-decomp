@@ -173,7 +173,7 @@ namespace Vehicle
 
             // 0x825EA1F4..0x825EA214 -- BrnVehicleManager.cpp:3706 (0xE7A). The console really does
             // null-check the element pointer it just computed off `this`; kept as the tripwire it is.
-            CGS_ASSERT_AT(lpRemoteDriverControls != 0, "lpRemoteDriverControls", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3706);
+            CGS_ASSERT_AT(lpRemoteDriverControls, "lpRemoteDriverControls", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3706);
 
             // 0x825EA218 -- the working copy the merge mutates (memcpy 0x48 to the stack).
             BrnPlayerDriverControls lPlayerDriverControls = *lpControls;

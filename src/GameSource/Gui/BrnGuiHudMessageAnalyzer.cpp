@@ -153,13 +153,13 @@ void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent
 {
     // Non-gating tripwires (cpp:3593-3597; the first streamed, folded static).
     CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Live Revenge Update Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3593);
-    CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= 0,
+    CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3594);
-    CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < 8,
+    CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3595);
-    CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex >= 0,
+    CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lpEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3596);
-    CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex < 8,
+    CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3597);
 
     // A running freeburn challenge suppresses the revenge chatter (the accessor
@@ -246,7 +246,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunElimination(
 
     if (lpEliminationEvent->mbIsLocalPlayer)
     {
-        CGS_ASSERT_AT(lpEliminationEvent->mPlayerId == KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lpEliminationEvent->mPlayerId == CgsNetwork::K_INVALID_PLAYER_ID,
                    "lpEliminationEvent->mPlayerId == CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5305 /* ARTIST 0x8251FAFC */);
 
         if (lpEliminationEvent->mbIsTeammate)
@@ -258,7 +258,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunElimination(
         return;
     }
 
-    CGS_ASSERT_AT(lpEliminationEvent->mPlayerId != KI_INVALID_PLAYER_ID,
+    CGS_ASSERT_AT(lpEliminationEvent->mPlayerId != CgsNetwork::K_INVALID_PLAYER_ID,
                "lpEliminationEvent->mPlayerId != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5320 /* ARTIST 0x8251FB70 */);
 
     if (lpEliminationEvent->mbIsLastPlayer)
@@ -298,7 +298,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunLeading(
 
     if (lpLeadingEvent->mbIsLocalPlayer)
     {
-        CGS_ASSERT_AT(lpLeadingEvent->mPlayerId == KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lpLeadingEvent->mPlayerId == CgsNetwork::K_INVALID_PLAYER_ID,
             "lpLeadingEvent->mPlayerId == CgsNetwork::K_INVALID_PLAYER_ID",
                 CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5368 /* ARTIST 0x8251FC68 */);
 
@@ -310,7 +310,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunLeading(
     }
     else
     {
-        CGS_ASSERT_AT(lpLeadingEvent->mPlayerId != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lpLeadingEvent->mPlayerId != CgsNetwork::K_INVALID_PLAYER_ID,
             "lpLeadingEvent->mPlayerId != CgsNetwork::K_INVALID_PLAYER_ID",
                 CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5383 /* ARTIST 0x8251FCDC */);
 
@@ -344,7 +344,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunVictory(
 
     if (lpVictoryEvent->mbIsLocalPlayer)
     {
-        CGS_ASSERT_AT(lpVictoryEvent->mPlayerId == KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lpVictoryEvent->mPlayerId == CgsNetwork::K_INVALID_PLAYER_ID,
             "lpVictoryEvent->mPlayerId == CgsNetwork::K_INVALID_PLAYER_ID",
                 CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5422 /* ARTIST 0x8251FDC8 */);
 
@@ -356,7 +356,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunVictory(
     }
     else
     {
-        CGS_ASSERT_AT(lpVictoryEvent->mPlayerId != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lpVictoryEvent->mPlayerId != CgsNetwork::K_INVALID_PLAYER_ID,
             "lpVictoryEvent->mPlayerId != CgsNetwork::K_INVALID_PLAYER_ID",
                 CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5437 /* ARTIST 0x8251FE3C */);
 
@@ -383,7 +383,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunVictory(
 void HudMessageAnalyzer::HandleOnlineStuntRunLastRun(
         const GuiOnlineStuntRunLastRunEvent* lpLastRunEvent)
 {
-    CGS_ASSERT_AT(lpLastRunEvent != NULL,
+    CGS_ASSERT_AT(lpLastRunEvent,
         "lpLastRunEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5470 /* ARTIST 0x8251FEEC */);
     (void)lpLastRunEvent;   // pointer-only tripwire; no field is read.
 
@@ -396,7 +396,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunLastRun(
 void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
         const GuiOnlineStuntRunMessageEvent* lpMessageEvent)
 {
-    CGS_ASSERT_AT(lpMessageEvent != NULL, "lpMessageEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5492);
+    CGS_ASSERT_AT(lpMessageEvent, "lpMessageEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5492);
 
     GuiHudMessage lMessage;
 
@@ -414,7 +414,7 @@ void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
 
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpEliminatedPlayer =
             mpGuiCache->GetOnlinePlayerInfo(lpMessageEvent->mPlayerId);
-        CGS_ASSERT_AT(lpEliminatedPlayer != NULL, "lpEliminatedPlayer", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5503);
+        CGS_ASSERT_AT(lpEliminatedPlayer, "lpEliminatedPlayer", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5503);
 
         const s32 liScoringPlayerTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(
             static_cast<EActiveRaceCarIndex>(lpEliminatedPlayer->meActiveRaceCarIndex));
@@ -553,8 +553,8 @@ void HudMessageAnalyzer::Construct(HudMessageDirector* lpHudMessageDirector)
 bool HudMessageAnalyzer::AddGamerTagToMessage(GuiHudMessage* lpMessage, const char* lpcStringID,
                                               EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT_AT(lpMessage != NULL, "lpMessage", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5916 /* ARTIST 0x824F3540 */);
-    CGS_ASSERT_AT(lpcStringID != NULL, "lpcStringID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5917 /* ARTIST 0x824F3564 */);
+    CGS_ASSERT_AT(lpMessage, "lpMessage", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5916 /* ARTIST 0x824F3540 */);
+    CGS_ASSERT_AT(lpcStringID, "lpcStringID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5917 /* ARTIST 0x824F3564 */);
     CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5919 /* ARTIST 0x824F3588 */);
     CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -724,8 +724,8 @@ void HudMessageAnalyzer::ConstructTakedownMessage(GuiHudMessage* lpHudMessage,
                                                   const GuiTakedownEvent* lpTakedown)
 {
     // Non-gating tripwires (cpp:2576/2577).
-    CGS_ASSERT_AT(lpHudMessage != NULL, "lpHudMessage", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2576 /* ARTIST 0x824F9C60 */);
-    CGS_ASSERT_AT(lpTakedown != NULL, "lpTakedown", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2577 /* ARTIST 0x824F9C84 */);
+    CGS_ASSERT_AT(lpHudMessage, "lpHudMessage", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2576 /* ARTIST 0x824F9C60 */);
+    CGS_ASSERT_AT(lpTakedown, "lpTakedown", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2577 /* ARTIST 0x824F9C84 */);
 
     // Multi-takedowns get their own dedicated message elsewhere.
     if (lpTakedown->miMultipleTakedownCount <= 1)
@@ -780,7 +780,7 @@ void HudMessageAnalyzer::HandleCrashedEvent(
     CGS_ASSERT_AT(leCrashBarState >= 0, "lCrashingState >= 0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2719);
     CGS_ASSERT_AT(leCrashBarState < GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_COUNT,
                "lCrashingState < BrnGui::GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2720);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2721);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2721);
 
     // ARTIST 0x8251C84C..0x8251C8D0: a compare chain on the state (1, 3, 2, then 0), with its own
     // GuiHudMessage in each arm (DWARF lists six lMessage scopes, cpp:2604 .. :2679).
@@ -834,13 +834,13 @@ void HudMessageAnalyzer::HandleCrashedEvent(
             // stored victim name, then reset the pending trick to the 'none' sentinel.
             CGS_ASSERT_AT(meDirtyTrickPending >= BrnNetwork::E_PAYBACK_TYPE_START,
                        "meDirtyTrickPending >= BrnNetwork::E_PAYBACK_TYPE_START", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2786);
-            CGS_ASSERT_AT(meDirtyTrickPending < 3,
+            CGS_ASSERT_AT(meDirtyTrickPending < BrnNetwork::E_PAYBACK_TYPE_COUNT,
                        "meDirtyTrickPending < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2787);
 
             GuiHudMessage lMessage;
             lMessage.Construct(KAPC_PAYBACK_TAKEDOWN_BD_MESSAGES[meDirtyTrickPending]);
 
-            CGS_ASSERT_AT(macDTPendingVictim != NULL, "macDTPendingVictim", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2795);
+            CGS_ASSERT_AT(macDTPendingVictim, "macDTPendingVictim", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2795);
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, macDTPendingVictim);
             TriggerMessage(&lMessage);
 
@@ -967,10 +967,10 @@ void HudMessageAnalyzer::HandleDirtyTrickTriggered(const GuiDirtyTrickTriggerEve
         // The local player pulled off the dirty trick.
         lMessage.Construct("PbkGdPayBack");
 
-        CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3457);
-        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex ) != NULL,
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3457);
+        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex ),
                    "mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3458);
-        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName() != NULL,
+        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName(),
                    "mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName()", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3459);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                           mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName());
@@ -987,10 +987,10 @@ void HudMessageAnalyzer::HandleDirtyTrickTriggered(const GuiDirtyTrickTriggerEve
                          sizeof(macDTPendingVictim) - 1);
         macDTPendingVictim[sizeof(macDTPendingVictim) - 1] = '\0';
 
-        CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3479);
-        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex ) != NULL,
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3479);
+        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex ),
                    "mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3480);
-        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName() != NULL,
+        CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName(),
                    "mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meVictimActiveRaceCarIndex )->mPlayerName.GetPlayerName()", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3481);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                           mpGuiCache->GetOnlinePlayerInfo( lpDTEvent->meAggressorActiveRaceCarIndex )->mPlayerName.GetPlayerName());
@@ -1202,9 +1202,9 @@ namespace BrnGui
 void HudMessageAnalyzer::HandleNewRoadRulesHighScore(const GuiEventRoadRuleNewHighScore* lpEvent)
 {
     // Non-gating tripwires (cpp:4646/4647; both streamed on the X360, folded static).
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4646 /* ARTIST 0x824F32CC */);
-    CGS_ASSERT_AT(mpGuiCache != NULL,
+    CGS_ASSERT_AT(mpGuiCache,
         "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4647 /* ARTIST 0x824F32F4 */);
 
     mfRoadRulesMessageTimeout = 0.0f;   // flt_82001CC0 == 0.0f
@@ -1219,7 +1219,7 @@ void HudMessageAnalyzer::HandleNewRoadRulesHighScore(const GuiEventRoadRuleNewHi
 void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEvent)
 {
     // Non-gating tripwire (cpp:4855; streamed on the X360, folded static).
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4855);
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4855);
 
     GuiHudMessage lMessage;   // DWARF :4717 (declared before the road-name buffer)
     char lacRoadName[13];     // DWARF :4718 `char lacRoadName[13]`
@@ -1282,8 +1282,8 @@ void HudMessageAnalyzer::HandleRoadRuleFailed(const GuiEventRoadRuleFail* lpEven
 void HudMessageAnalyzer::HandleShowtimeModeSwitch(const GuiShowtimeModeSwitch* lpEvent)
 {
     // Non-gating tripwires (cpp:4923/4924; both streamed on the X360, folded static).
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4923 /* ARTIST 0x8251F278 */);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4924 /* ARTIST 0x8251F2A0 */);
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4923 /* ARTIST 0x8251F278 */);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4924 /* ARTIST 0x8251F2A0 */);
 
     if (lpEvent->meActiveRaceCarIndex !=
             static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex())
@@ -1443,10 +1443,10 @@ void HudMessageAnalyzer::HandlePlayerJoinedLobby(const GuiEventNetworkPlayerJoin
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerData;   // DWARF local
 
     // Non-gating pointer/range tripwires (cpp:5032-5034).
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5032);
-    CGS_ASSERT_AT(lpEvent->mNetworkPlayerID != KI_INVALID_PLAYER_ID,
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5032);
+    CGS_ASSERT_AT(lpEvent->mNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                "lpEvent->mNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5033);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5034);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5034);
 
     // Debug trace of the joining player id (log-category gated).
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -1455,7 +1455,7 @@ void HudMessageAnalyzer::HandlePlayerJoinedLobby(const GuiEventNetworkPlayerJoin
     }
 
     lpPlayerData = mpGuiCache->GetOnlinePlayerInfo(lpEvent->mNetworkPlayerID);
-    CGS_ASSERT_AT(lpPlayerData != NULL, "lpPlayerData", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5039);
+    CGS_ASSERT_AT(lpPlayerData, "lpPlayerData", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5039);
 
     lPlayerName = lpPlayerData->mPlayerName;   // the 16-byte copy (memcpy @0x8251F584)
     lMessage.Construct("OnlFBJoin");
@@ -1501,7 +1501,7 @@ namespace BrnGui
 // GsmIO::E_MODE_ONLINE_BURNING_HOME_RUN (== 13; cache meGameModeType @0x9E58).
 void HudMessageAnalyzer::HandleOnlineTeamChangeMessage(const GuiOnlineTeamChangeEvent* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2271 /* ARTIST 0x82525E3C */);
     CGS_ASSERT_AT(lpEvent->meActiveRaceCarIndex >= 0,
         "lpEvent->meActiveRaceCarIndex >= 0",
@@ -1511,7 +1511,7 @@ void HudMessageAnalyzer::HandleOnlineTeamChangeMessage(const GuiOnlineTeamChange
         "lpEvent->meActiveRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
             CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2273 /* ARTIST 0x82525E8C */);
 
-    CGS_ASSERT_AT(mpGuiCache != NULL,
+    CGS_ASSERT_AT(mpGuiCache,
         "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2274 /* ARTIST 0x82525EB4 */);
 
     if (mpGuiCache->GetGameMode() == 13)   // GsmIO::E_MODE_ONLINE_BURNING_HOME_RUN
@@ -1530,7 +1530,7 @@ void HudMessageAnalyzer::HandleBurningHomeRunTeamChange(EActiveRaceCarIndex leAc
         "leActiveRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
             CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2307 /* ARTIST 0x8251C160 */);
 
-    CGS_ASSERT_AT(mpGuiCache != NULL,
+    CGS_ASSERT_AT(mpGuiCache,
         "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2308 /* ARTIST 0x8251C188 */);
 
     const s32 leOnlinePlayerTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(leActiveRaceCarIndex);
@@ -1637,7 +1637,7 @@ void HudMessageAnalyzer::HandleStuntsComplete(const GuiEventStuntAreaComplete* l
 void HudMessageAnalyzer::HandleFailedToStartBurningRoute(const GuiEventFailedToStartEvent* lpEvent)
 {
     // Non-gating tripwires (cpp:3147/3148; both streamed on the X360, folded static).
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3147 /* ARTIST 0x8251D1CC */);
     CGS_ASSERT_AT(lpEvent->mSpecialCarID != static_cast<CgsID>(0),
         "kCGSID_NULL != lpEvent->mSpecialCarID",
@@ -1733,7 +1733,7 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpEv
                 if (mpGuiCache == NULL)
                 {
                     mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 564);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 564);
                 }
                 break;
 
@@ -2101,7 +2101,7 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpEv
 
             case 542:   // burnout-skillz "X beat Y's record" HUD flash
             {
-                CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1220);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1220);
 
                 // Suppress the flash while a freeburn challenge is live (running / showing results).
                 if (!mpGuiCache->GetFreeburnChallengeManager()->IsStarted())
@@ -2237,7 +2237,7 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpEv
             case 350:   // adopt the player profile delivered by the event
             {
                 mpProfile = *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
-                CGS_ASSERT_AT(mpProfile != NULL, "mpProfile", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1402);
+                CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1402);
                 break;
             }
 
@@ -2293,7 +2293,7 @@ void HudMessageAnalyzer::Update(const CgsGui::GuiEventQueueBase<32768, 16>* lpEv
     // Crash-boundary message (fires the parked takedown / dirty-trick / delayed revenge).
     if (mbCrashBoundaryMessagePending)
     {
-        CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1471);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1471);
         if (mpGuiCache->mbGameplayHudActive)
         {
             HandleCrashedEvent(
@@ -2998,7 +2998,7 @@ void HudMessageAnalyzer::HandleTookLast(const GuiTookLastEvent* lpEvent) const
 void HudMessageAnalyzer::HandleRemotePlayerDisconnect(const GuiNetworkRemotePlayerDisconnectEvent* lpEvent) const
 {
     CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid remote player disconnected event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4584);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4587);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4587);
 
     if (mpGuiCache->GetOnlinePlayerDisconnected(
             static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex())))
@@ -3042,9 +3042,9 @@ namespace BrnGui
 // resolved (an invalid name adds an empty param and the message is suppressed).
 void HudMessageAnalyzer::HandleTraitorousTakedown(const GuiTraitorousTakedownEvent* lpEvent) const
 {
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1800 /* ARTIST 0x8251B10C */);
-    CGS_ASSERT_AT(lpEvent->meAggActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(lpEvent->meAggActiveRaceCarIndex >= 0,
         "lpEvent->meAggActiveRaceCarIndex >= 0",
             CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1801 /* ARTIST 0x8251B134 */);
 
@@ -3095,7 +3095,7 @@ void HudMessageAnalyzer::HandleWreckedEvent(const GuiEventPlayerWrecked* lpEvent
             return;
 
         case E_WRECKED_STATE_WRECKING:
-            CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2857 /* ARTIST 0x8251CB5C */);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2857 /* ARTIST 0x8251CB5C */);
             // @0x8251CB6C lfs f13, 0(mpGuiCache) -- the cache's LEADING frame-delta float
             // (GuiCache::mfTimeStep @ +0x0000, the GetTimeStep() slot); same inlined load
             // as Update's three timer sites (@0x8252777C/0x8252782C/0x82527900), which the
@@ -3345,7 +3345,7 @@ void HudMessageAnalyzer::HandleDeveloperChallengeMessageDEBUG(
     // Non-gating tripwires. MEASURED: both strings and both line numbers are verbatim
     // X360 assert rodata (@0x824F9D78 cpp:0x1755 == 5973, @0x824F9DC4 cpp:0x1756 == 5974) --
     // that rodata is where the parameter name and the event's member name come from.
-    CGS_ASSERT_AT(lpDeveloperChallengeEvent != NULL, "lpDeveloperChallengeEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5973);
+    CGS_ASSERT_AT(lpDeveloperChallengeEvent, "lpDeveloperChallengeEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5973);
 
     // @0x824F9D88..0x824F9DB4 is FastBitArray<15>::IsZero() folded inline: a ldx/cmpldi
     // scan over the bit fields (one, for <15>), with the assert firing when the scan
@@ -3665,7 +3665,7 @@ void HudMessageAnalyzer::HandleAllJunctionsOfTypeFound(
 // E_MODE_ONLINE_FREE_BURN_LOBBY (`cmpwi r11, 0xF` against mpGuiCache+0x9E58).
 void HudMessageAnalyzer::HandlePlayerLeftLobby(const GuiEventNetworkPlayerLeftLobby* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent",
             CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5059 /* ARTIST 0x824F3374 */);   // cpp:5059
 
@@ -4051,7 +4051,7 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
         mpGuiCache->GetWorldDataController()->GetFreeburnChallengeList();
     const CgsID lMessageId =
         KA_CHALLENGE_END_MESSAGE_IDS[mChallengedEndedData.meChallengeStatus];
-    CGS_ASSERT_AT(lpChallengeList != NULL, "lpChallengeList", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5558);            // cpp:5558
+    CGS_ASSERT_AT(lpChallengeList, "lpChallengeList", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5558);            // cpp:5558
 
     // ARTIST 0x82520130 / 0x82520178: a zero id and the final clear share ONE `stb 0, 0x458` (0x825202A4),
     // while the "not allowed yet" return and the failing default skip it (-> the epilogue at 0x825202A8).
@@ -4106,10 +4106,10 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
     // Non-gating tripwires re-evaluated by the console on EVERY arm, not just the failure one
     // (0x82520238 / 0x82520268 call GetChallengeData again after the switch); the second is
     // the compiler's `GetTitleStringID() != NULL` rendered as `entry + 0xB0 != 0`.
-    CGS_ASSERT_AT(lpChallengeList->GetChallengeData(mChallengedEndedData.mChallengeID) != NULL,
+    CGS_ASSERT_AT(lpChallengeList->GetChallengeData(mChallengedEndedData.mChallengeID),
                "lpChallengeList->GetChallengeData( mChallengedEndedData.mChallengeID )", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5604);   // cpp:5604
     CGS_ASSERT_AT(lpChallengeList->GetChallengeData(mChallengedEndedData.mChallengeID)
-                   ->GetTitleStringID() != NULL,
+                   ->GetTitleStringID(),
                "lpChallengeList->GetChallengeData( mChallengedEndedData.mChallengeID )->GetTitleStringID()", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5605);  // cpp:5605
 
     TriggerMessage(&lMessage);
@@ -4227,7 +4227,7 @@ void HudMessageAnalyzer::HandleDriveThrough(const GuiDriveThroughEvent* lpDriveT
 // (`bl PlayerName::Construct` @0x824F3280 precedes the `lbz`/`beq` on the flag). Reproduced.
 void HudMessageAnalyzer::HandleEventFinisher(const GuiInEventFinisher* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3892);   // cpp:3892
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3892);   // cpp:3892
 
     if (!mpGuiCache->IsOnlineStartInProgress())
         return;
@@ -4348,7 +4348,7 @@ void HudMessageAnalyzer::HandleNetworkBattling(const GuiNetworkPlayerBattlingEve
 //       already branched on), so a full bar can never fall through to the lowering path.
 void HudMessageAnalyzer::HandleChainedBoost(const GuiEventBoostInfo* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4519 /* ARTIST 0x8251EA8C */);   // cpp:4519
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4519 /* ARTIST 0x8251EA8C */);   // cpp:4519
 
     if (lpEvent->mbWasChainJustCompleted)
     {
@@ -4479,11 +4479,11 @@ void HudMessageAnalyzer::HandleBurningHomeRunCheckpointReached(
         const GuiBHRCheckpointReachedEvent* lpEvent)
 {
     // Non-gating tripwires (cpp:1829-1832, in the console's order).
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1829 /* ARTIST 0x8251B208 */);
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1829 /* ARTIST 0x8251B208 */);
     CGS_ASSERT_AT(lpEvent->meActiveRaceCarIndex >= 0, "lpEvent->meActiveRaceCarIndex >= 0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1830 /* ARTIST 0x8251B230 */);
     CGS_ASSERT_AT(lpEvent->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lpEvent->meActiveRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1831 /* ARTIST 0x8251B258 */);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1832 /* ARTIST 0x8251B280 */);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1832 /* ARTIST 0x8251B280 */);
 
     GuiHudMessage lMessage;
 
@@ -4543,7 +4543,7 @@ void HudMessageAnalyzer::HandleBurningHomeRunRunnerCrashes(
         const GuiHUDMessageBHRRunnerCrashed* lpEvent)
 {
     // Non-gating tripwires (cpp:1925-1928).
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1925 /* ARTIST 0x8251B46C */);
     CGS_ASSERT_AT(lpEvent->meActiveRaceCarIndex >= 0,
         "lpEvent->meActiveRaceCarIndex >= 0",
@@ -4553,7 +4553,7 @@ void HudMessageAnalyzer::HandleBurningHomeRunRunnerCrashes(
         "lpEvent->meActiveRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
             CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1927 /* ARTIST 0x8251B4BC */);
 
-    CGS_ASSERT_AT(mpGuiCache != NULL,
+    CGS_ASSERT_AT(mpGuiCache,
         "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1928 /* ARTIST 0x8251B4E4 */);
 
     GuiHudMessage lMessage;   // FLAG: deliberately left unconstructed on the <= 0 arms
@@ -4619,7 +4619,7 @@ void HudMessageAnalyzer::HandleBurningHomeRunRunnerCrashes(
 // -------------------------------------------------------------------------------------
 void HudMessageAnalyzer::HandleEventLeaderSplitTime(const GuiInEventLeaderSplit* lpEvent) const
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3785);   // cpp:3785
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3785);   // cpp:3785
 
     // Three messages (DWARF lMessage at cpp:3652 / :3667 / :3675): the online branch's own
     // message encloses the leading-player block's, so the rival message keeps a separate
@@ -4670,7 +4670,7 @@ void HudMessageAnalyzer::HandleEventLeaderSplitTime(const GuiInEventLeaderSplit*
 // -------------------------------------------------------------------------------------
 void HudMessageAnalyzer::HandlePowerParkingResult(const GuiPowerParkResult* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4989);   // cpp:4989
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4989);   // cpp:4989
 
     GuiHudMessage lMessage;
 
@@ -4680,7 +4680,7 @@ void HudMessageAnalyzer::HandlePowerParkingResult(const GuiPowerParkResult* lpEv
         char lacBuffer[32];
 
         uint32_t luRatingIndex = lpEvent->miOverallRating / KI_POWER_PARK_RATING_BAND_SIZE;
-        CGS_ASSERT_AT(luRatingIndex < KU_POWER_PARK_RATING_COUNT, "luRatingIndex<6", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4998);  // cpp:4998
+        CGS_ASSERT_AT(luRatingIndex<6, "luRatingIndex<6", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4998);  // cpp:4998
 
         CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer),
                          "HUDMESSAGE_POWERPARK_RATING%d", luRatingIndex);
@@ -4716,7 +4716,7 @@ void HudMessageAnalyzer::HandleEventDistanceToFinish(const GuiInEventDistanceToF
 {
     // Non-gating tripwires (cpp:3758/3759; the second is a single combined assert on the
     // console, message text verbatim including its spacing).
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3758 /* ARTIST 0x8251E57C */);
     CGS_ASSERT_AT((0 < lpEvent->miPlayerPosition) &&
                (E_ACTIVE_RACE_CAR_INDEX_COUNT >= lpEvent->miPlayerPosition),
@@ -4755,9 +4755,9 @@ void HudMessageAnalyzer::HandleRaceCheckpointReached(const GuiRaceCheckpointReac
 {
     // Non-gating tripwires (cpp:1882/1883 -- note the cache assert comes FIRST here,
     // the reverse of every other handler in this partfile).
-    CGS_ASSERT_AT(mpGuiCache != NULL,
+    CGS_ASSERT_AT(mpGuiCache,
         "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1882 /* ARTIST 0x8251B380 */);
-    CGS_ASSERT_AT(lpEvent != NULL,
+    CGS_ASSERT_AT(lpEvent,
         "lpEvent", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 1883 /* ARTIST 0x8251B3A4 */);
 
     if (!mpGuiCache->IsOnlineStartInProgress())

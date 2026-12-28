@@ -123,7 +123,7 @@ namespace CgsNetwork
                                        u16 lu16CurrentFrame)
     {
         mpPlayerManager = lpPlayerManager;
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
                 "..\\..\\..\\GameShared\\GameClasses\\Network\\Players\\CgsHostMigrationManager.cpp", 180 /* ARTIST 0x828834CC */);
 
@@ -156,7 +156,7 @@ namespace CgsNetwork
     // -------------------------------------------------------------------------------
     bool HostMigrationManager::Release()
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 225 /* ARTIST 0x828998B0 */);
 
@@ -345,7 +345,7 @@ namespace CgsNetwork
         // DWARF CgsHostMigrationManager.cpp:780..: locals liArrayIndex (:782), liNumEntriesToMove (:793),
         // lLocalPlayerID (:817).
         s32 liArrayIndex;
-        CGS_ASSERT_AT(lPlayerID != KI_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 784);
+        CGS_ASSERT_AT(lPlayerID != K_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 784);
 
         // Find the player in the election list and compact the gap. A player missing from
         // the list still has its messages unregistered below.
@@ -405,7 +405,7 @@ namespace CgsNetwork
             if (maHostMigrationPlayerIDs[liArrayIndex] != KI_INVALID_PLAYER_ID)
             {
                 RemovePlayer(maHostMigrationPlayerIDs[liArrayIndex]);
-                CGS_ASSERT_AT(maHostMigrationPlayerIDs[liArrayIndex] == KI_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT(maHostMigrationPlayerIDs[liArrayIndex] == K_INVALID_PLAYER_ID,
                     "maHostMigrationPlayerIDs[liArrayIndex] == K_INVALID_PLAYER_ID",
                         CGS_ARTIST_FILE, 849 /* ARTIST 0x8288F8AC */);
 
@@ -505,7 +505,7 @@ namespace CgsNetwork
         lData.mNewHostMessageRecv.Construct();
 
         NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(liPlayerID);
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer",
             CGS_ARTIST_FILE, 901 /* ARTIST 0x82883824 */);
 
@@ -525,7 +525,7 @@ namespace CgsNetwork
     void HostMigrationManager::UnregisterMessages(NetworkPlayerID liPlayerID)
     {
         NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(liPlayerID);
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer",
             CGS_ARTIST_FILE, 937 /* ARTIST 0x82883908 */);
 
@@ -558,7 +558,7 @@ namespace CgsNetwork
                                                   NetworkPlayerID lNewHostPlayerID,
                                                   NetworkPlayerID* laClientIDs)
     {
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer", CGS_ARTIST_FILE, 405);
 
         Message* lpMessage = lpNetPlayer->GetRegisteredSendMessage(KI_MESSAGE_TYPE_NEW_HOST);
@@ -568,9 +568,9 @@ namespace CgsNetwork
     // -------------------------------------------------------------------------------
     void HostMigrationManager::SendHostKeepAliveMessage(NetworkPlayer* lpNetPlayer, u16 lu16CurrentFrame)
     {
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer", CGS_ARTIST_FILE, 430 /* ARTIST 0x828835A8 */);
-        CGS_ASSERT_AT(mHostPlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(mHostPlayerID != K_INVALID_PLAYER_ID,
             "mHostPlayerID != K_INVALID_PLAYER_ID",
                 CGS_ARTIST_FILE, 432 /* ARTIST 0x828835D0 */);
 
@@ -653,7 +653,7 @@ namespace CgsNetwork
                     if (lpHostKeepAliveMessage->Retrieve())
                     {
                         lFoundHostID = lpNetPlayer->GetPlayerID();
-                        CGS_ASSERT_AT(lFoundHostID != KI_INVALID_PLAYER_ID, "lFoundHostID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 322);
+                        CGS_ASSERT_AT(lFoundHostID != K_INVALID_PLAYER_ID, "lFoundHostID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 322);
                         if (ABecomesHostBeforeB(lBestKeepAliveHostID, lFoundHostID))
                             lBestKeepAliveHostID = lFoundHostID;
                     }
@@ -695,7 +695,7 @@ namespace CgsNetwork
                             CGS_ASSERT_AT(liIndex2 < KI_MAX_PLAYERS, "liIndex2 < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 366);
                             for (; liIndex2 < KI_MAX_PLAYERS; ++liIndex2)
                             {
-                                CGS_ASSERT_AT(laReceivedClientsIDs[liIndex2] == KI_INVALID_PLAYER_ID,
+                                CGS_ASSERT_AT(laReceivedClientsIDs[liIndex2] == K_INVALID_PLAYER_ID,
                                            "laReceivedClientsIDs[liIndex2] == K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 370);
                                 laBestReceivedClientsIDs[liIndex2] = KI_INVALID_PLAYER_ID;
                             }
@@ -708,9 +708,9 @@ namespace CgsNetwork
 
         *lpBestNewHostPlayerID       = lBestNewHostID;
         *lpBestHostKeepAlivePlayerID = lBestKeepAliveHostID;
-        CGS_ASSERT_AT(*lpBestNewHostPlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(*lpBestNewHostPlayerID != K_INVALID_PLAYER_ID,
                    "*lpBestNewHostPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 380);
-        CGS_ASSERT_AT(*lpBestHostKeepAlivePlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(*lpBestHostKeepAlivePlayerID != K_INVALID_PLAYER_ID,
                    "*lpBestHostKeepAlivePlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 381);
     }
 
@@ -881,10 +881,10 @@ namespace CgsNetwork
             // Elect the best host from all received messages.
             FindBestHostIDs(&lBestKeepAliveHostID, &lBestNewHostID, laBestReceivedClientsIDs);
 
-            CGS_ASSERT_AT(lBestKeepAliveHostID != KI_INVALID_PLAYER_ID,
+            CGS_ASSERT_AT(lBestKeepAliveHostID != K_INVALID_PLAYER_ID,
                 "lBestKeepAliveHostID != K_INVALID_PLAYER_ID",
                 CGS_ARTIST_FILE, 669 /* ARTIST 0x82899A2C */);
-            CGS_ASSERT_AT(lBestNewHostID != KI_INVALID_PLAYER_ID,
+            CGS_ASSERT_AT(lBestNewHostID != K_INVALID_PLAYER_ID,
                 "lBestNewHostID != K_INVALID_PLAYER_ID",
                 CGS_ARTIST_FILE, 670 /* ARTIST 0x82899A54 */);
 

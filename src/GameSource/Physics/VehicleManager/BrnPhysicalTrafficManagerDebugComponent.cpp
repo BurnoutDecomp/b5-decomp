@@ -28,8 +28,8 @@ namespace Vehicle
         Vector3 lVehiclePos, const BrnPlayerDriverControls* lpControls,
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT(lpControls != 0, "lpControls", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 695); // :695
-        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 696);   // :696
+        CGS_ASSERT_AT(lpControls, "lpControls", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 695); // :695
+        CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 696);   // :696
 
         Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f); // 0x82005548
         Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBase, lpDisplay->GetViewProjectionMatrix());
@@ -253,9 +253,9 @@ namespace Vehicle
         const VehiclePhysics::AirRamEffect* lpAirRam, const VehiclePhysics* lpVehicle,
         CgsDev::Debug3DImmediateRender* lpDisplay) const
     {
-        CGS_ASSERT_AT(lpAirRam != 0, "lpAirRam", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 562); // :562
-        CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 563); // :563
-        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 564); // :564
+        CGS_ASSERT_AT(lpAirRam, "lpAirRam", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 562); // :562
+        CGS_ASSERT_AT(lpVehicle, "lpVehicle", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 563); // :563
+        CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 564); // :564
 
         // DWARF locals (cpp:566..593); ARTIST loads the impulse and the position before the space test (0x825EDB5C / 0x825EDB70).
         Vector3 lAirRamPos = lpAirRam->mPosition;
@@ -295,7 +295,7 @@ namespace Vehicle
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lConeDir), "IsValid( lConeDir )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 619); // :619
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lfConeLength), "IsValid( lfConeLength )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 620); // :620
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lfTheta), "IsValid( lfTheta )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 621); // :621
-        CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 622); // :622
+        CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 622); // :622
 
         // DWARF locals cpp:625..:640; the basis branch is :627.
         Vector3 lConeRight;
@@ -332,7 +332,7 @@ namespace Vehicle
     void PhysicalTrafficManagerDebugComponent::RenderDriverControls(
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT_AT(mpTrafficManager->mpaTrafficDrivers != 0,
+        CGS_ASSERT_AT(mpTrafficManager->mpaTrafficDrivers,
                    "mpTrafficManager->mpaTrafficDrivers", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 668); // :668
 
         // DWARF locals (cpp:670..676): liUsedTraffic, lpTrafficVehicle, lpControls. The driver is indexed directly:

@@ -129,10 +129,10 @@ bool TrafficSkid::Attach()
     mfTimeAsPhysical = 0.0f;
 
     CgsSound::Logic::StateManager* lpPlayerStateMan = GetLogicModule()->GetEnvironment().GetStateManager( 1 );
-    CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", KAC_TRAFFIC_SKID_FILE, 166);
+    CGS_ASSERT_AT( lpPlayerStateMan, "lpPlayerStateMan", KAC_TRAFFIC_SKID_FILE, 166);
     // ARTIST 0x826F0B8C..0x826F0B9C: the skids content name is the file-scope Name object 0x82FFBF74.
     const CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( BrnSound::Vehicles::K_SKIDS_CONTENT_NAME );
-    CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", KAC_TRAFFIC_SKID_FILE, 169);
+    CGS_ASSERT_AT( lpSkidsContent, "lpSkidsContent", KAC_TRAFFIC_SKID_FILE, 169);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule        = GetLogicModule();
@@ -159,7 +159,7 @@ void TrafficSkid::UpdateParams( f32 lf32TimeStep )
     // DWARF locals BrnTrafficSkid.cpp:212 / 230 / 233 / 236 / 245; asserts on ARTIST's lines
     // 213 and 231 (0x826F0C90, 0x826F0D34).
     const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTrafficSoundEntity = mpTrafficControl->GetTrafficEntity();
-    CGS_ASSERT_AT( lpTrafficSoundEntity != 0,
+    CGS_ASSERT_AT( lpTrafficSoundEntity,
                  "lpTrafficSoundEntity", KAC_TRAFFIC_SKID_FILE, 213  );
 
     if ( !lpTrafficSoundEntity->mbIsPhysical )
@@ -177,7 +177,7 @@ void TrafficSkid::UpdateParams( f32 lf32TimeStep )
 
     BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetBrnInputStructure();
-    CGS_ASSERT_AT( lpInputBuffer != 0,  "lpInputBuffer", KAC_TRAFFIC_SKID_FILE, 231  );
+    CGS_ASSERT_AT( lpInputBuffer,  "lpInputBuffer", KAC_TRAFFIC_SKID_FILE, 231  );
     const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue* lpPhysicalTrafficStates =
         lpInputBuffer->GetPhysicalTrafficStates();
 
@@ -205,7 +205,7 @@ void TrafficSkid::ProcessUpdate()
     BrnReplays::SoundSerialiser& lrSerialiser =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetSoundSerialiser();
     const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTrafficSoundEntity = mpTrafficControl->GetTrafficEntity();
-    CGS_ASSERT_AT( lpTrafficSoundEntity != 0, "lpTrafficSoundEntity", KAC_TRAFFIC_SKID_FILE, 277);
+    CGS_ASSERT_AT( lpTrafficSoundEntity, "lpTrafficSoundEntity", KAC_TRAFFIC_SKID_FILE, 277);
 
     // ARTIST 0x826E3304..0x826E3398: while the replay sound serialiser plays back (modes 4 / 5 / 6) mfDriftFactor comes from
     // the recorded entity state, while it records (modes 1 / 2 / 3) the live value is written there.
@@ -283,7 +283,7 @@ s32 TrafficSkid::FindPhysicalTrafficState(
     const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue* lpPhysicalTrafficStates,
     CgsSceneManager::EntityId lEntityId )
 {
-    CGS_ASSERT_AT( lpPhysicalTrafficStates != 0,
+    CGS_ASSERT_AT( lpPhysicalTrafficStates,
         "lpPhysicalTrafficStates", KAC_ARTIST_ASSERT_FILE,
             413 /* ARTIST 0x826989E4 */ );
     s32 liFound = -1;

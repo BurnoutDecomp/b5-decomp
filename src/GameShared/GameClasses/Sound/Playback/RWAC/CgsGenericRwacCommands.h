@@ -140,7 +140,7 @@ struct RwacCommandPlayerPlayParameters : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 458 /* ARTIST 0x826AD5D4 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS == GetCommandType(),
             "E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 459 /* ARTIST 0x826AD5FC */);
 
@@ -175,7 +175,7 @@ struct RwacCommandPlayerIsRequestDoneParameters : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 499 /* ARTIST 0x826815B0 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS == GetCommandType(),
             "E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 500 /* ARTIST 0x826815D8 */);
 
@@ -207,7 +207,7 @@ struct RwacCommandApplyReverbIRFile : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 565 /* ARTIST 0x826816E0 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA == GetCommandType(),
             "E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 566 /* ARTIST 0x82681708 */);
 
@@ -238,7 +238,7 @@ struct RwacCommandGinsuAttachDataParameters : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 599 /* ARTIST 0x82681778 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS == GetCommandType(),
             "E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 600 /* ARTIST 0x826817A0 */);
 
@@ -275,13 +275,13 @@ struct RwacCommandVoiceCreateInstance : public RwacCommand
         mpConfig        = lpConfig;                          // stw r7,0x10(this)
         mppSubmix       = lppSubmix;                         // stw r8,0x14(this)
 
-        CGS_ASSERT_AT(mpPlaybackVoice != 0,
+        CGS_ASSERT_AT(mpPlaybackVoice,
             "mpPlaybackVoice", CGS_RWAC_FACTORY_H_ASSERT_FILE, 173 /* ARTIST 0x826811BC */);
-        CGS_ASSERT_AT(mppVoice != 0,
+        CGS_ASSERT_AT(mppVoice,
             "mppVoice", CGS_RWAC_FACTORY_H_ASSERT_FILE, 174 /* ARTIST 0x826811E4 */);
-        CGS_ASSERT_AT(mpppPlugin != 0,
+        CGS_ASSERT_AT(mpppPlugin,
             "mpppPlugin", CGS_RWAC_FACTORY_H_ASSERT_FILE, 175 /* ARTIST 0x8268120C */);
-        CGS_ASSERT_AT(mpConfig != 0,
+        CGS_ASSERT_AT(mpConfig,
             "mpConfig", CGS_RWAC_FACTORY_H_ASSERT_FILE, 176 /* ARTIST 0x82681234 */);
     }
     // @ 0x82681268 (DWARF h:181). Copy-construct from a source record of luCommandSize words.
@@ -298,7 +298,7 @@ struct RwacCommandVoiceCreateInstance : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 189);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_VOICE_CREATE_INSTANCE,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_VOICE_CREATE_INSTANCE == GetCommandType(),
             "E_RWAC_COMMAND_VOICE_CREATE_INSTANCE == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 190);
 
@@ -340,7 +340,7 @@ struct RwacCommandVoiceRelease : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 252 /* ARTIST 0x82681360 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_VOICE_RELEASE,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_VOICE_RELEASE == GetCommandType(),
             "E_RWAC_COMMAND_VOICE_RELEASE == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 253 /* ARTIST 0x82681388 */);
 
@@ -376,7 +376,7 @@ struct RwacCommandSendConnectParameters : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 532 /* ARTIST 0x82681648 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS == GetCommandType(),
             "E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 533 /* ARTIST 0x82681670 */);
 
@@ -429,7 +429,7 @@ struct RwacCommandPluginEvent : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 301);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLUGIN_EVENT,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_PLUGIN_EVENT == GetCommandType(),
             "E_RWAC_COMMAND_PLUGIN_EVENT == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 302);
 
@@ -478,7 +478,7 @@ struct RwacCommandPluginGetAttribute : public RwacCommand
             "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 408 /* ARTIST 0x82681518 */);
 
-        CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE,
+        CGS_ASSERT_AT(E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE == GetCommandType(),
             "E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE == GetCommandType()",
                 CGS_RWAC_FACTORY_H_ASSERT_FILE, 409 /* ARTIST 0x82681540 */);
 

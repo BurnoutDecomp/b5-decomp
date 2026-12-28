@@ -190,7 +190,7 @@ void Environment::Update(f32 af32GameDt, f32 af32SimDt)
 // (0x826C4124 .. 0x826C4158); nothing is notified.
 void Environment::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader) const
 {
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ENVIRONMENT_CPP_FILE, 234);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", CGS_ENVIRONMENT_CPP_FILE, 234);
 
     if (!lpMessageHeader->IsStateManagerIdSet())
     {

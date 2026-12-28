@@ -121,7 +121,7 @@ void EnclosureControl::UpdateParams(f32 afTimeStep)
     using BrnGameState::GameStateModuleIO::SoundTriggerAction;
     mfTimeSinceTrigger += afTimeStep;                                          // PS3 :195
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();   // DWARF :197
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_ENCLOSURECONTROL_CPP_FILE, 200);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_ENCLOSURECONTROL_CPP_FILE, 200);
     const CgsSceneManager::EntityId lEntityId = mpPhysicsControl->GetRawPhysicsData()->mEntityId;   // DWARF :202
     const SoundTriggerAction* lpAction = lpLogicModule->GetSoundTriggerAction(                       // DWARF :204
         lEntityId, SoundTriggerAction::E_TYPE_AT_ENTITY);

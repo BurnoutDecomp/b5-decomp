@@ -201,8 +201,8 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
             break;
         }
 
-        CGS_ASSERT_AT(lpVolManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
-        CGS_ASSERT_AT(lpEntityManager != 0, "lpEntityManager", CGS_ARTIST_ASSERT_FILE, 116);
+        CGS_ASSERT_AT(lpVolManager, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
+        CGS_ASSERT_AT(lpEntityManager, "lpEntityManager", CGS_ARTIST_ASSERT_FILE, 116);
 
         mpVolumeManager = lpVolManager;  // +0x230
         mpEntityManager = lpEntityManager;  // +0x234
@@ -356,13 +356,13 @@ void OverlapCullingModule::ProcessAddInternalVolumeQueue(const OverlapCullingIO:
     for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
     {
         const OverlapCullingIO::AddInternalCollisionVolume lEvent = lpQueue->GetEvent(liEvent);
-        CGS_ASSERT_AT(lEvent.muVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
+        CGS_ASSERT_AT(lEvent.muVolumeInstanceIndex < static_cast<uint32_t>(KI_MAX_NUM_VOLUME_INSTANCES),
                    "lEvent.muVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
                       CGS_ARTIST_ASSERT_FILE, 321);          // :321
-        CGS_ASSERT_AT(lEvent.muInternalVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
+        CGS_ASSERT_AT(lEvent.muInternalVolumeInstanceIndex < static_cast<uint32_t>(KI_MAX_NUM_VOLUME_INSTANCES),
                    "lEvent.muInternalVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
                       CGS_ARTIST_ASSERT_FILE, 322);  // :322
-        CGS_ASSERT_AT(lEvent.muEscapeVolumeInstanceIndex < KU_MAX_NUM_VOLUME_INSTANCES,
+        CGS_ASSERT_AT(lEvent.muEscapeVolumeInstanceIndex < static_cast<uint32_t>(KI_MAX_NUM_VOLUME_INSTANCES),
                    "lEvent.muEscapeVolumeInstanceIndex < static_cast<uint32_t>( KI_MAX_NUM_VOLUME_INSTANCES )",
                       CGS_ARTIST_ASSERT_FILE, 323);    // :323
 
@@ -501,16 +501,16 @@ void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
     }
 
     VolumeInstance* lpVolInstA = mpEntityManager->GetVolumeInstance(liVolumeInstanceIndexA);
-    CGS_ASSERT_AT(lpVolInstA != 0, "lpVolInstA", CGS_ARTIST_ASSERT_FILE, 400);   // :400
+    CGS_ASSERT_AT(lpVolInstA, "lpVolInstA", CGS_ARTIST_ASSERT_FILE, 400);   // :400
 
     VolumeInstance* lpVolInstB = mpEntityManager->GetVolumeInstance(liVolumeInstanceIndexB);
-    CGS_ASSERT_AT(lpVolInstB != 0, "lpVolInstB", CGS_ARTIST_ASSERT_FILE, 403);   // :403
+    CGS_ASSERT_AT(lpVolInstB, "lpVolInstB", CGS_ARTIST_ASSERT_FILE, 403);   // :403
 
     const rw::collision::Volume* lpVolA = mpVolumeManager->GetRwVolume(lpVolInstA->miVolumeIndex);
     const rw::collision::Volume* lpVolB = mpVolumeManager->GetRwVolume(lpVolInstB->miVolumeIndex);
 
-    CGS_ASSERT_AT(lpVolA != 0, "lpVolA", CGS_ARTIST_ASSERT_FILE, 408);   // :408
-    CGS_ASSERT_AT(lpVolB != 0, "lpVolB", CGS_ARTIST_ASSERT_FILE, 409);   // :409
+    CGS_ASSERT_AT(lpVolA, "lpVolA", CGS_ARTIST_ASSERT_FILE, 408);   // :408
+    CGS_ASSERT_AT(lpVolB, "lpVolB", CGS_ARTIST_ASSERT_FILE, 409);   // :409
 
     // Two volume instances of the SAME entity never reach the narrow phase.
     if (lpVolInstA->mu16EntityIndex == lpVolInstB->mu16EntityIndex)
@@ -944,9 +944,9 @@ bool OverlapCullingModule::IsInsideEscapeVolume(s32 liVolumeInstanceIndex)
     VolumeInstance* lpEscapeVolInst =
         mpEntityManager->GetVolumeInstance(static_cast<s32>(luEscapeVolumeInstanceIndex));
 
-    CGS_ASSERT_AT(lpVolInst != NULL,
+    CGS_ASSERT_AT(lpVolInst,
         "lpVolInst", CGS_ARTIST_ASSERT_FILE, 614 /* ARTIST 0x828CB0FC */);              // .cpp:614
-    CGS_ASSERT_AT(lpEscapeVolInst != NULL,
+    CGS_ASSERT_AT(lpEscapeVolInst,
         "lpEscapeVolInst", CGS_ARTIST_ASSERT_FILE, 615 /* ARTIST 0x828CB120 */);  // .cpp:615
 
     const rw::collision::Volume* lpVol =
@@ -954,9 +954,9 @@ bool OverlapCullingModule::IsInsideEscapeVolume(s32 liVolumeInstanceIndex)
     const rw::collision::Volume* lpEscapeVol =
         mpVolumeManager->GetRwVolume(lpEscapeVolInst->miVolumeIndex);
 
-    CGS_ASSERT_AT(lpVol != NULL,
+    CGS_ASSERT_AT(lpVol,
         "lpVol", CGS_ARTIST_ASSERT_FILE, 619 /* ARTIST 0x828CB164 */);              // .cpp:619
-    CGS_ASSERT_AT(lpEscapeVol != NULL,
+    CGS_ASSERT_AT(lpEscapeVol,
         "lpEscapeVol", CGS_ARTIST_ASSERT_FILE, 620 /* ARTIST 0x828CB188 */);  // .cpp:620
 
     rw::collision::PrimitivePairIntersectResult lIntersectResult;
@@ -1024,9 +1024,9 @@ void OverlapCullingModule::DoInternalCollision(s32 liVolumeInstanceIndex,
     VolumeInstance* lpIntVolInst =
         mpEntityManager->GetVolumeInstance(static_cast<s32>(luInternalVolumeInstanceIndex));
 
-    CGS_ASSERT_AT(lpVolInst != NULL,
+    CGS_ASSERT_AT(lpVolInst,
         "lpVolInst", CGS_ARTIST_ASSERT_FILE, 657 /* ARTIST 0x828CB234 */);        // .cpp:657
-    CGS_ASSERT_AT(lpIntVolInst != NULL,
+    CGS_ASSERT_AT(lpIntVolInst,
         "lpIntVolInst", CGS_ARTIST_ASSERT_FILE, 658 /* ARTIST 0x828CB258 */);  // .cpp:658
 
     const rw::collision::Volume* lpVol =
@@ -1034,9 +1034,9 @@ void OverlapCullingModule::DoInternalCollision(s32 liVolumeInstanceIndex,
     const rw::collision::Volume* lpIntVol =
         mpVolumeManager->GetRwVolume(lpIntVolInst->miVolumeIndex);
 
-    CGS_ASSERT_AT(lpVol != NULL,
+    CGS_ASSERT_AT(lpVol,
         "lpVol", CGS_ARTIST_ASSERT_FILE, 662 /* ARTIST 0x828CB29C */);        // .cpp:662
-    CGS_ASSERT_AT(lpIntVol != NULL,
+    CGS_ASSERT_AT(lpIntVol,
         "lpIntVol", CGS_ARTIST_ASSERT_FILE, 663 /* ARTIST 0x828CB2C0 */);  // .cpp:663
 
     DoPairQuery(lpOutputBuffer,

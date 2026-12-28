@@ -114,7 +114,7 @@ namespace BrnGui
         // component drives its resource load/unload through (asserts non-NULL).
         void SetCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT_AT(lpGuiCache != 0, "NULL != lpGuiCache",
+            CGS_ASSERT_AT(NULL != lpGuiCache, "NULL != lpGuiCache",
                 CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE, 262 /* ARTIST 0x824CF18C */);
             mpGuiCache = lpGuiCache;
         }
@@ -123,7 +123,7 @@ namespace BrnGui
         // assert (BrnPhotoBoothComponent.h:280, "NULL != lpProfile") and the store `stw r31,0xca4(r30)` itself.
         void SetProfilePointer(BrnProgression::Profile* lpProfile)
         {
-            CGS_ASSERT_AT(lpProfile != 0, "NULL != lpProfile", CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE, 280);
+            CGS_ASSERT_AT(NULL != lpProfile, "NULL != lpProfile", CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE, 280);
             mpProfile = lpProfile;
         }
 

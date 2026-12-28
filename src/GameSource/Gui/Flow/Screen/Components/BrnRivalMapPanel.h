@@ -151,7 +151,7 @@ namespace BrnGui {
     // @ 0x824176C0 -------------------------------------------------------------------
     inline void RivalMapPanel::StorePlayerInfo(const void* lpStatsResponseEvent)
     {
-        CGS_ASSERT_AT(lpStatsResponseEvent != 0,
+        CGS_ASSERT_AT(NULL != lpStatsResponseEvent,
             "NULL != lpStatsResponseEvent",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnRivalMapPanel.h", 153 /* ARTIST 0x824176EC */);   // @0x824176E4
 

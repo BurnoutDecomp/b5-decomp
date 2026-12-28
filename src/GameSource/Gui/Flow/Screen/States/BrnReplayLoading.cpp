@@ -56,7 +56,7 @@ void ReplayLoading::OnLeave()
 // ------------------------------------------------ UpdateLoadResources @ 0x824D49F8
 bool ReplayLoading::UpdateLoadResources()
 {
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 173);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 173);
 
     // Stream the screen's single static resource; keep waiting until it is fully loaded.
     // The loaded arm returns inside the if (ARTIST branches to a shared `return false` tail).

@@ -84,7 +84,7 @@ void PaybackComponent::Construct(const char* lpacName, CgsGui::StateInterface* l
     mRandom.Construct();
     mRandom.SetSeed(static_cast<u64>(static_cast<s64>(static_cast<s32>(suPaybackConstructSeedCounter))));
 
-    mePreviouslyShownPayback = E_AT_EVIL_AXIS;   // +0xD8 = 3
+    mePreviouslyShownPayback = E_AT_COUNT;   // +0xD8 = 3
     mePaybackComponentState  = E_PCS_INVISIBLE;  // +0xD0 = 0
     mePaybackAnimationState  = E_PCA_INVISIBLE;  // +0xD4 = 0
 
@@ -140,7 +140,7 @@ void PaybackComponent::ShowAvailableInstantly(BrnNetwork::EPaybackType lePayback
 {
     CGS_ASSERT_AT(lePaybackType >= BrnNetwork::E_PAYBACK_TYPE_START,
                "lePaybackType >= BrnNetwork::E_PAYBACK_TYPE_START", CGS_ARTIST_FILE, 442 /* ARTIST 0x8241FF7C */);
-    CGS_ASSERT_AT(lePaybackType < 3, "lePaybackType < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_FILE, 443 /* ARTIST 0x8241FFA0 */);
+    CGS_ASSERT_AT(lePaybackType < BrnNetwork::E_PAYBACK_TYPE_COUNT, "lePaybackType < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_FILE, 443 /* ARTIST 0x8241FFA0 */);
 
     meActualPayback         = KAE_PAYBACKS_TO_AWARD_TYPE[lePaybackType];   // +0xDC
     meVictimRaceCarIndex    = leVictimRaceCarIndex;   // +0xE0
@@ -243,7 +243,7 @@ void PaybackComponent::SendAwardTriggerableEvent()
 void PaybackComponent::SetDisplayedIcon(EAwardTypes leAwardType)
 {
     CGS_ASSERT_AT(leAwardType >= E_AT_START, "leAwardType >= E_AT_START", CGS_ARTIST_FILE, 337 /* ARTIST 0x82411700 */);   // cpp:337
-    CGS_ASSERT_AT(leAwardType < 3, "leAwardType < E_AT_COUNT", CGS_ARTIST_FILE, 338 /* ARTIST 0x82411724 */);              // cpp:338 (asm bound == 3)
+    CGS_ASSERT_AT(leAwardType < E_AT_COUNT, "leAwardType < E_AT_COUNT", CGS_ARTIST_FILE, 338 /* ARTIST 0x82411724 */);              // cpp:338 (asm bound == 3)
     AddOutputAptViewState("TargetIconType", KAPC_AWARD_STRINGS[leAwardType], false);
 }
 
@@ -284,7 +284,7 @@ void PaybackComponent::TriggerAptAnimation(EPaybackComponentAnimations lePayback
             break;
         case E_PCA_ATSIDE:
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 407 /* ARTIST 0x82411858 */);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 407 /* ARTIST 0x82411858 */);
             lpacMainFrameState = "ShowText";
             lpacIconFrameState = "Static";
             AddOutputAptViewState("PaybackText", "Payback on", false);

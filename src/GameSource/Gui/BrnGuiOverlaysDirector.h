@@ -39,7 +39,7 @@ namespace BrnGui
         void SetController(const BrnResource::PopupController* lpController)
         {
             mpController = lpController;
-            CGS_ASSERT_AT(mpController != NULL, "mpController", CGS_ARTIST_FILE_BRNGUIOVERLAYSDIRECTOR_H, 125);
+            CGS_ASSERT_AT(mpController, "mpController", CGS_ARTIST_FILE_BRNGUIOVERLAYSDIRECTOR_H, 125);
         }
 
     private:

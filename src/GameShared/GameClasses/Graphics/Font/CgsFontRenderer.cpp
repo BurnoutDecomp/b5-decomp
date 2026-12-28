@@ -1025,7 +1025,7 @@ namespace CgsGraphics
     {
         const Im2dVertex* lpInVert = mapaVertices[leRenderingType];
         u32 luVertexCount = mauVertexCount[leRenderingType];
-        CGS_ASSERT_AT(lpInVert != NULL, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1513);
+        CGS_ASSERT_AT(lpInVert, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1513);
 
         if (mpIm3dRenderBuffer == NULL)
         {
@@ -1081,7 +1081,7 @@ namespace CgsGraphics
         const u32 luVertexCount = mauVertexCount[leRenderingType];
         CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luVertexCount < KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1582);
         const Im2dVertex* lpInVert = mapaVertices[leRenderingType];
-        CGS_ASSERT_AT(lpInVert != NULL, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1586);
+        CGS_ASSERT_AT(lpInVert, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1586);
         Im2dVertex* lpOutVerts = RenderBufferRenderStart(luVertexCount, leRenderingType);
         if (lpOutVerts != NULL)
         {
@@ -1098,7 +1098,7 @@ namespace CgsGraphics
 
             RenderBufferSetBlendState(ImRendererBase::GetStateLibrary().mpBlendState_SubtractiveColour, leRenderingType);
             lpOutVert = mapaVertices[leRenderingType];
-            CGS_ASSERT_AT(lpOutVert != NULL, "lpOutVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1606);
+            CGS_ASSERT_AT(lpOutVert, "lpOutVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1606);
             for (u32 luVertex = 0; luVertex < luVertexCount; ++luVertex)
             {
                 lpOutVert->mv2Pos += KAV2_EMBOSS_OFFSETS;
@@ -1220,7 +1220,7 @@ namespace CgsGraphics
     void TextRenderer::RenderBufferRenderEnd(u32 luPrimitiveType, const Im2dVertex* lpVertices,
                                              u32 luVertexCount, EImRenderingType leRenderingType)
     {
-        CGS_ASSERT_AT(lpVertices != NULL, "lpVertices", CGS_ARTIST_CGSFONTRENDERER_FILE, 1754);
+        CGS_ASSERT_AT(lpVertices, "lpVertices", CGS_ARTIST_CGSFONTRENDERER_FILE, 1754);
         CGS_ASSERT_STREAM_AT(leRenderingType == EImRenderingType_Buffered, "V_APTRENDER_ON_DISPATCH_THREAD is not fully supported!",
                              CGS_ARTIST_CGSFONTRENDERER_FILE, 1756);
         CGS_ASSERT_AT((mpIm2dRenderBuffer != NULL && mpIm3dRenderBuffer == NULL) || (mpIm2dRenderBuffer == NULL && mpIm3dRenderBuffer != NULL),

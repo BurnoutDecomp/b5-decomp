@@ -164,8 +164,8 @@ namespace BrnGui
         mGuiTracker.Construct();
         mWorldDataController.Construct();
 
-        CGS_ASSERT_AT(lpHudMessageController != 0, "lpHudMessageController", CGS_ARTIST_FILE, 229);   // BrnGuiModule.cpp:229
-        CGS_ASSERT_AT(lpPopupController != 0, "lpPopupController", CGS_ARTIST_FILE, 230);
+        CGS_ASSERT_AT(lpHudMessageController, "lpHudMessageController", CGS_ARTIST_FILE, 229);   // BrnGuiModule.cpp:229
+        CGS_ASSERT_AT(lpPopupController, "lpPopupController", CGS_ARTIST_FILE, 230);
 
         mGuiCache.Construct(&mGuiTracker, &mSystemUserProfile);
         mIconManager.Construct(&mGuiCache);
@@ -832,7 +832,7 @@ namespace BrnGui
                 const CgsModule::Event* lpEvent = 0;
                 s32 liSize = 0;
                 const s32 liEventId = mEventReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-                CGS_ASSERT_AT(liEventId == 7, "liEventId == CgsResource::ResourceIO::EVENT_INVALIDATEPOOL", CGS_ARTIST_FILE, 937);
+                CGS_ASSERT_AT(liEventId == CgsResource::ResourceIO::EVENT_INVALIDATEPOOL, "liEventId == CgsResource::ResourceIO::EVENT_INVALIDATEPOOL", CGS_ARTIST_FILE, 937);
                 const CgsResource::Events::InvalidatePoolResponse* lpResponse = reinterpret_cast<const CgsResource::Events::InvalidatePoolResponse*>(lpEvent);
                 CGS_ASSERT_AT(lpResponse->miEventId == BrnResource::E_POOL_TRAFFIC,
                     "lpInvalidatePoolResponse->GetEventId() == BrnResource::E_POOL_TRAFFIC", CGS_ARTIST_FILE, 941);
@@ -864,7 +864,7 @@ namespace BrnGui
                 const CgsModule::Event* lpEvent = 0;
                 s32 liSize = 0;
                 const s32 liEventId = mEventReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-                CGS_ASSERT_AT(liEventId == 8, "liEventId == CgsResource::ResourceIO::EVENT_VALIDATEPOOL", CGS_ARTIST_FILE, 988);
+                CGS_ASSERT_AT(liEventId == CgsResource::ResourceIO::EVENT_VALIDATEPOOL, "liEventId == CgsResource::ResourceIO::EVENT_VALIDATEPOOL", CGS_ARTIST_FILE, 988);
                 const CgsResource::Events::ValidatePoolResponse* lpResponse = reinterpret_cast<const CgsResource::Events::ValidatePoolResponse*>(lpEvent);
                 CGS_ASSERT_AT(lpResponse->miEventId == BrnResource::E_POOL_TRAFFIC,
                     "lpValidatePoolResponse->GetEventId() == BrnResource::E_POOL_TRAFFIC", CGS_ARTIST_FILE, 993);
@@ -922,13 +922,13 @@ void GuiModule::Destruct()
         const char* lpcComponentName, const char* lpcSwfName,
         const char* lpcActionName, const char* lpcLabel)
     {
-        CGS_ASSERT_AT(lpUserData != NULL, "lpUserData", CGS_ARTIST_FILE, 3184);
-        CGS_ASSERT_AT(lpcComponentName != NULL, "lpcComponentName", CGS_ARTIST_FILE, 3185);
-        CGS_ASSERT_AT(lpcSwfName != NULL, "lpcSwfName", CGS_ARTIST_FILE, 3186);
-        CGS_ASSERT_AT(lpcActionName != NULL, "lpcActionName", CGS_ARTIST_FILE, 3187);
-        CGS_ASSERT_AT(lpcLabel != NULL, "lpcLabel", CGS_ARTIST_FILE, 3188);
+        CGS_ASSERT_AT(lpUserData, "lpUserData", CGS_ARTIST_FILE, 3184);
+        CGS_ASSERT_AT(lpcComponentName, "lpcComponentName", CGS_ARTIST_FILE, 3185);
+        CGS_ASSERT_AT(lpcSwfName, "lpcSwfName", CGS_ARTIST_FILE, 3186);
+        CGS_ASSERT_AT(lpcActionName, "lpcActionName", CGS_ARTIST_FILE, 3187);
+        CGS_ASSERT_AT(lpcLabel, "lpcLabel", CGS_ARTIST_FILE, 3188);
         GuiModule* lpThis = static_cast<GuiModule*>(lpUserData);
-        CGS_ASSERT_AT(lpThis->mpOutputBuffer != NULL, "lpThis->mpOutputBuffer", CGS_ARTIST_FILE, 3192);
+        CGS_ASSERT_AT(lpThis->mpOutputBuffer, "lpThis->mpOutputBuffer", CGS_ARTIST_FILE, 3192);
         GuiAudioTriggerEvent lEvent;
         lEvent.Construct(lpcComponentName, lpcActionName, lpcLabel, lpcSwfName);
         lpThis->mpOutputBuffer->AddGuiOutEvent(lEvent);
@@ -989,7 +989,7 @@ void GuiModule::Destruct()
 
     void GuiModule::HandleControllerPressed(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 3344);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 3344);
         // DWARF cpp:3151 lpControllerEvent. ARTIST 0x824F1060: signed compares of 49 then 50, the 50 arm laid out first.
         const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
             static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
@@ -1050,7 +1050,7 @@ void GuiModule::Destruct()
     // Expanded at the only call (ARTIST 0x825283A8); the assertion is the whole body.
     void GuiModule::HandleControllerReleased(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 3399);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 3399);
     }
 
     void GuiModule::Update(BrnUpdateSet luUpdateSet,
@@ -1280,7 +1280,7 @@ void GuiModule::Destruct()
             {
                 const CgsGui::GuiEventNetworkInGameFailed* lpInGameFailedEvent =
                     reinterpret_cast<const CgsGui::GuiEventNetworkInGameFailed*>(lpEvent);   // DWARF lpInGameFailedEvent: the queue record is the payload (ARTIST reads it at +0)
-                CGS_ASSERT_AT(lpInGameFailedEvent != NULL, "lpInGameFailedEvent", CGS_ARTIST_FILE, 2238);
+                CGS_ASSERT_AT(lpInGameFailedEvent, "lpInGameFailedEvent", CGS_ARTIST_FILE, 2238);
                 GuiOverlayWaitFinishRequest lOverlayFinishRequest;
                 lOverlayFinishRequest.Construct("CNOnlEntGame");
                 lpOutput->AddGuiOutEvent(lOverlayFinishRequest);
@@ -1315,7 +1315,7 @@ void GuiModule::Destruct()
                 GuiOverlayRequest lGameJoinFailedOverlayRequest;
                 const GuiEventInviteFailed* lpInviteFailedEvent =
                     reinterpret_cast<const GuiEventInviteFailed*>(lpEvent);   // DWARF lpInviteFailedEvent: the queue record is the payload (ARTIST reads it at +0)
-                CGS_ASSERT_AT(lpInviteFailedEvent != NULL, "lpInviteFailedEvent", CGS_ARTIST_FILE, 2297);
+                CGS_ASSERT_AT(lpInviteFailedEvent, "lpInviteFailedEvent", CGS_ARTIST_FILE, 2297);
                 if (*reinterpret_cast<const s32*>(lpInviteFailedEvent->maData) == 3)   // ARTIST 0x825286E8: lwz of the raw payload word at record +0
                 {
                     lGameJoinFailedOverlayRequest.Construct("OnJoinNoGame");
@@ -1463,7 +1463,7 @@ void GuiModule::Destruct()
             {
                 const CgsGui::GuiEventNetworkConnected* lpConnectedEvent =
                     reinterpret_cast<const CgsGui::GuiEventNetworkConnected*>(lpEvent);   // DWARF lpConnectedEvent: the queue record is the payload (ARTIST reads it at +0)
-                CGS_ASSERT_AT(lpConnectedEvent != NULL, "lpConnectedEvent", CGS_ARTIST_FILE, 2549);
+                CGS_ASSERT_AT(lpConnectedEvent, "lpConnectedEvent", CGS_ARTIST_FILE, 2549);
                 if (lpConnectedEvent->maData[1] && !mGuiCache.mbRoadRuleFriendScoresAvailable)
                 {
                     mGuiCache.GetMenuOptionsData()->SetUnreadNews(true);
@@ -1497,7 +1497,7 @@ void GuiModule::Destruct()
             case 505:
             {
                 const GuiGamePausedEvent* lpPausedEvent = reinterpret_cast<const GuiGamePausedEvent*>(lpEvent);   // DWARF lpPausedEvent: the queue record is the payload (ARTIST reads it at +0)
-                CGS_ASSERT_AT(lpPausedEvent != NULL, "lpPausedEvent", CGS_ARTIST_FILE, 2607);
+                CGS_ASSERT_AT(lpPausedEvent, "lpPausedEvent", CGS_ARTIST_FILE, 2607);
                 if (lpPausedEvent->mbGamePaused && mbProfileAutosavePending)
                     lbForceAutosave = true;
                 break;
@@ -1565,7 +1565,7 @@ void GuiModule::Destruct()
 
         if (CheckForceFreeburnLobbyStartPreconditions() && mbStartLobbyDueToPlayerJoin)
         {
-            CGS_ASSERT_AT(mScreenFlow.GetStateMachine().GetCurrentState() != NULL,
+            CGS_ASSERT_AT(mScreenFlow.GetStateMachine().GetCurrentState(),
                 "mScreenFlow.GetStateMachine().GetCurrentState()", CGS_ARTIST_FILE, 2737);
             if (mScreenFlow.GetStateMachine().GetCurrentState()->GetId() != CgsIDCompress("ON_GAME_ROOM"))
             {
@@ -1805,8 +1805,8 @@ void GuiModule::Destruct()
                            RendererIO::OutputBuffer* lpRenderOutput)
     {
         CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miGuiModuleRender);
-        CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 3113);
-        CGS_ASSERT_AT(lpRenderOutput != 0, "lpRenderOutput", CGS_ARTIST_FILE, 3114);
+        CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 3113);
+        CGS_ASSERT_AT(lpRenderOutput, "lpRenderOutput", CGS_ARTIST_FILE, 3114);
         // ARTIST 0x82514730..0x82514740 tests only the debug component's render byte (+0xE7BD8); the base
         // render is the out-of-line CgsGui::GuiModule::Render (0x8285AF38, 0x82514750).
         if (mDebugComponent.IsGuiRenderingEnabled())

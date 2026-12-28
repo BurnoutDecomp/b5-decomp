@@ -91,7 +91,7 @@ namespace BrnReplays
         // both against the header's absolute-path spelling (string at 0x8209E020).
         CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= static_cast<s32>(KU_STATIC_BUFFER_SIZE),
                    "Static buffer size is too small\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\serialisers\\BrnReplayTrafficEntitySerialiser.h", 422);
-        CGS_ASSERT_AT(GetStaticBuffer() != 0, "GetStaticBuffer()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\serialisers\\BrnReplayTrafficEntitySerialiser.h", 423);
+        CGS_ASSERT_AT(GetStaticBuffer(), "GetStaticBuffer()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\serialisers\\BrnReplayTrafficEntitySerialiser.h", 423);
         return reinterpret_cast<TrafficEntitySerialiserStaticLayout*>(mpStaticBuffer);
     }
 
@@ -102,7 +102,7 @@ namespace BrnReplays
     {
         CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= static_cast<s32>(KU_STATIC_BUFFER_SIZE),
                    "Static buffer size is too small\n", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 430);
-        CGS_ASSERT_AT(GetStaticBuffer() != 0, "GetStaticBuffer()", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 431);
+        CGS_ASSERT_AT(GetStaticBuffer(), "GetStaticBuffer()", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 431);
         return reinterpret_cast<const TrafficEntitySerialiserStaticLayout*>(mpStaticBuffer);
     }
 
@@ -161,7 +161,7 @@ namespace BrnReplays
     // chunks' transform regions.
     inline void TrafficEntitySerialiser::SetVehicleTransforms(const void* lpaTransforms)
     {
-        CGS_ASSERT_AT(lpaTransforms != 0, "lpaTransforms", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 457);
+        CGS_ASSERT_AT(lpaTransforms, "lpaTransforms", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 457);
 
         // ARTIST 0x827071AC..0x827071CC: the chunk array's address (layout + 0x100), then each chunk's transform
         // block (+0x260) one 0x3460 stride apart.
@@ -187,7 +187,7 @@ namespace BrnReplays
                                             s32 liPhysicalPartsIndex)
     {
         // Leading asserts (asm 0x82713E5C / 0x82713E88 / 0x82713EC4).
-        CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 380);
+        CGS_ASSERT_AT(lpVehicle, "lpVehicle", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 380);
         CGS_ASSERT_AT(lpVehicle->IsAlive(), "lpVehicle->IsAlive()", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 381);
 
         // record[0] = vehicle type byte (`lbz 0(r31); stb 0(r29)`), NOT the flags byte.
@@ -263,8 +263,8 @@ namespace BrnReplays
     inline void TrafficEntitySerialiser::SetPhysicsData(const CgsContainers::BitArray<KU_NUM_PHYSICS_INFO>* lpBits,
                                                   const BrnTraffic::TrafficPhysicsInfo* lpaPhysicsInfo)
     {
-        CGS_ASSERT_AT(lpBits != 0, "lpBits", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 520);
-        CGS_ASSERT_AT(lpaPhysicsInfo != 0, "lpaPhysicsInfo", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 521);
+        CGS_ASSERT_AT(lpBits, "lpBits", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 520);
+        CGS_ASSERT_AT(lpaPhysicsInfo, "lpaPhysicsInfo", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 521);
 
         // asm: ld r10,0(a2) ; std r10,0xF0(layout) -- copy all 8 bytes of *lpBits as-is. ARTIST fetches the static
         // layout again for the info block (0x82707320 calls GetStaticLayout twice).
@@ -279,7 +279,7 @@ namespace BrnReplays
     // Copy the 148-byte active-hull header for the local player into the static layout.
     inline void TrafficEntitySerialiser::SetActiveHullsForLocalPlayer(const TrafficSerialiserFrame::ActiveHullSet* lpActiveHulls)
     {
-        CGS_ASSERT_AT(lpActiveHulls != 0,
+        CGS_ASSERT_AT(lpActiveHulls,
             "lpActiveHulls",
                 CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 557 /* ARTIST 0x827073F4 */);
 
@@ -291,7 +291,7 @@ namespace BrnReplays
     // ids at +151..).
     inline void TrafficEntitySerialiser::SetBonusAssets(const u8* lpauBonusAssets, u32 luNumBonusAssets)
     {
-        CGS_ASSERT_AT(lpauBonusAssets != 0, "lpauBonusAssets", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 572);
+        CGS_ASSERT_AT(lpauBonusAssets, "lpauBonusAssets", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 572);
         CGS_ASSERT_AT(luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS,
                    "luNumBonusAssets <= BrnTraffic::KU_MAX_BONUS_STREAMED_ASSETS", CGS_ARTIST_REPLAYTRAFFICSERIALISER_H, 573);
 

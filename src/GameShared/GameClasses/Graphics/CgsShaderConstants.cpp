@@ -107,7 +107,7 @@ __forceinline u64 FastQWmemcmp_Vector(const void* lp0, const void* lp1)
 // CgsShaderConstants.cpp:195. ARTIST expands it at 0x827F3F78: zero when the two blocks are equal.
 __forceinline u64 FastQWmemcmp(const void* lp0, const void* lp1, const u32 luByteCount)
 {
-    CGS_ASSERT_AT((luByteCount % (sizeof(u64) * 2)) == 0,
+    CGS_ASSERT_AT((luByteCount % (sizeof(uint64_t)*2)) == 0,
         "(luByteCount % (sizeof(uint64_t)*2)) == 0", CGS_ARTIST_CGSSHADERCONSTANTS_FILE, 198);
 
     u64 lu64ReturnValue = 0;

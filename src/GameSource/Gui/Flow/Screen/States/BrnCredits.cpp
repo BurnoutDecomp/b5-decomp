@@ -174,7 +174,7 @@ void Credits::Update()
 // @ 0x824CFBD8
 bool Credits::UpdateLoadResources()
 {
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 178);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 178);
 
     if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
     {

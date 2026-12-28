@@ -209,7 +209,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 199);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 199);
                 // A null event still latches (0).
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("DISCONNECT");
@@ -242,7 +242,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 267);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 267);
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -261,7 +261,7 @@ namespace BrnGui
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 293);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 293);
 
                 // Both flags go out clear when the player is already online (the byte the
                 // cache keeps at +0x4B4C); otherwise they are the flags the online menu set.
@@ -282,7 +282,7 @@ namespace BrnGui
     // ================================================================================
     bool OnlineQuickMatch::CheckPrivileges()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 655);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 655);
         return mpGuiCache->IsMultiplayerAllowed();
     }
 

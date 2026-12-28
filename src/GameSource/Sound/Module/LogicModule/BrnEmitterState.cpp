@@ -110,7 +110,7 @@ EmitterState::GetTypeInfo() const
 // ---------------------------------------------------------------------------
 void EmitterState::Attach(void* lpvAttachment)
 {
-    CGS_ASSERT_AT(lpvAttachment != 0, "lpvAttachment", BRN_EMITTERSTATE_CPP_FILE, 73);
+    CGS_ASSERT_AT(lpvAttachment, "lpvAttachment", BRN_EMITTERSTATE_CPP_FILE, 73);
     SetSoundEntity(*static_cast<const BrnSound::World::StaticSoundEntity*>(lpvAttachment));
     State::Attach(0);
 }
@@ -134,7 +134,7 @@ void EmitterState::UpdateParams(f32 lfDeltaTime)
 // ---------------------------------------------------------------------------
 bool EmitterState::IsAttachedToThis(void* lpvTestAttachment)
 {
-    CGS_ASSERT_AT(lpvTestAttachment != 0, "lpvTestAttachment", BRN_EMITTERSTATE_CPP_FILE, 116);
+    CGS_ASSERT_AT(lpvTestAttachment, "lpvTestAttachment", BRN_EMITTERSTATE_CPP_FILE, 116);
     const BrnSound::World::StaticSoundEntity* lpEntity =
         static_cast<const BrnSound::World::StaticSoundEntity*>(lpvTestAttachment);   // DWARF cpp:117
 

@@ -270,7 +270,7 @@ namespace BrnNetwork { namespace BrnNetworkModuleIO {
         // interface's own events stay in front), then take its frame counter.
         inline void NetworkToGameStateInterface::Append(const NetworkToGameStateInterface* lpCopyFrom)
         {
-            CGS_ASSERT_AT(lpCopyFrom != 0,
+            CGS_ASSERT_AT(lpCopyFrom,
                 "lpCopyFrom", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 621 /* ARTIST 0x823C94DC */);
 
             mDirtyTrickEventQueue.Append(lpCopyFrom->mDirtyTrickEventQueue);

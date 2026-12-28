@@ -80,7 +80,7 @@ void TrafficLightRuntimeState::Update(f32 lfTimeDelta)
 // ============================================================================
 void TrafficLightManager::UpdateHull(const Hull* lpHull, f32 lfTimeDelta)
 {
-    CGS_ASSERT_AT(lpHull != NULL, "lpHull", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 269);                    // .cpp 269
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 269);                    // .cpp 269
     CGS_ASSERT_AT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 270);    // .cpp 270
 
     for (u32 luInstance = lpHull->muFirstTrafficLight; luInstance < lpHull->muLastTrafficLight; ++luInstance)

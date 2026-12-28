@@ -139,7 +139,7 @@ namespace BrnGui
         // updates, then cached; hidden panels just cache it for the next show.
         void HandleUpcomingRoadEvent(const GuiEventRoadRuleUpcomingRoads* lpEvent)
         {
-            CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP, 747);   // :747 (non-gating)
+            CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP, 747);   // :747 (non-gating)
 
             if (!mbUpcomingRoadsVisible)
             {
@@ -436,7 +436,7 @@ namespace BrnGui {
 // keeps r11 = 1 for lbIsInFreeburn == 0). The earlier `showtime && gate` reading was the inverse of that.
 inline bool RoadRuleComponent::ShouldUseInEventColouring()
 {
-    CGS_ASSERT_AT(0 != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 731);   // (non-gating)
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 731);   // (non-gating)
 
     // DWARF BrnRoadRuleComponent.h:733 leCurrentMode / :735 lbIsInFreeburn. ARTIST 0x824105B8..0x82410604 materialises the two
     // header-inline bools (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby, then IsShowtimeGameMode when the first is false) into lbIsInFreeburn.
@@ -453,7 +453,7 @@ inline bool RoadRuleComponent::ShouldUseInEventColouring()
 // rewritten onto the named X360-ordered members.)
 inline void RoadRuleComponent::UpdateUpcomingRoadLeaders(GuiEventRoadRuleUpcomingRoads* lpEvent)
 {
-    CGS_ASSERT_AT(NULL != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 795);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 795);
 
     if (mpGuiCache->GetActiveRoadRuleScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE)
     {

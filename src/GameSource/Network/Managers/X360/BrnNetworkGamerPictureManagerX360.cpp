@@ -485,10 +485,10 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 255 /* ARTIST 0x82561708 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 256 /* ARTIST 0x82561730 */);
 

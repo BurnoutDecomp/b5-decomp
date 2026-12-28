@@ -59,7 +59,7 @@ void GuiOverlaysDirector::Construct(CgsGui::ModelModule* lpModelModule)
 void GuiOverlaysDirector::HandleOverlayRequest(const GuiOverlayRequest* lpEvent)
 {
     // DWARF: defined at cpp:250, the assert on cpp:252 (li r5,0xFC @0x825162F0).
-    CGS_ASSERT_AT(mpController != NULL,
+    CGS_ASSERT_AT(mpController,
         "mpController", CGS_ARTIST_FILE, 252 /* ARTIST 0x825162F0 */);
 
     if (mbInOverlay)
@@ -163,7 +163,7 @@ void GuiOverlaysDirector::HandleShowFreeBurnIntroRequest(const GuiEventNetworkSh
 {
     typedef BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData InGamePlayerStatusData;
 
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 435);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 435);
 
     if (lpNotification->mbShow)
     {
@@ -174,7 +174,7 @@ void GuiOverlaysDirector::HandleShowFreeBurnIntroRequest(const GuiEventNetworkSh
         for (s32 liOnlinePlayerIndex = 0; liOnlinePlayerIndex < liOnlinePlayerCount; ++liOnlinePlayerIndex)
         {
             const InGamePlayerStatusData* lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfoByIndex(liOnlinePlayerIndex);
-            CGS_ASSERT_AT(lpPlayerInfo != NULL, "lpPlayerInfo", CGS_ARTIST_FILE, 449);
+            CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 449);
 
             if (lpPlayerInfo->mbIsHost)
                 lpHostPlayerInfo = lpPlayerInfo;
@@ -185,7 +185,7 @@ void GuiOverlaysDirector::HandleShowFreeBurnIntroRequest(const GuiEventNetworkSh
                 break;
         }
 
-        CGS_ASSERT_AT(lpHostPlayerInfo != NULL, "lpHostPlayerInfo", CGS_ARTIST_FILE, 466);
+        CGS_ASSERT_AT(lpHostPlayerInfo, "lpHostPlayerInfo", CGS_ARTIST_FILE, 466);
 
         GuiOverlayRequest lEnterGameOverlayRequest;
         if (lpNotification->mbFinishedOnlineEvent)
@@ -208,7 +208,7 @@ void GuiOverlaysDirector::HandleShowFreeBurnIntroRequest(const GuiEventNetworkSh
         else if (lpHostPlayerInfo->mbIsLocalPlayer && liOnlinePlayerCount > 1)
         {
             // The local host with company: named after the first non-host player.
-            CGS_ASSERT_AT(lpFirstNonHostPlayerInfo != NULL, "lpFirstNonHostPlayerInfo", CGS_ARTIST_FILE, 491);
+            CGS_ASSERT_AT(lpFirstNonHostPlayerInfo, "lpFirstNonHostPlayerInfo", CGS_ARTIST_FILE, 491);
             lEnterGameOverlayRequest.Construct("OnCEnterOn");
             lEnterGameOverlayRequest.AddMessageParam(CgsGui::E_POPUPPARAMTYPES_STRING, lpFirstNonHostPlayerInfo->mPlayerName.GetPlayerName());
         }
@@ -284,7 +284,7 @@ void GuiOverlaysDirector::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput
         case 64:   // the GuiCache is ready (payload = GuiCache*)
         {
             const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
-            CGS_ASSERT_AT(lpCacheEvent != NULL, "lpCacheEvent", CGS_ARTIST_FILE, 95);
+            CGS_ASSERT_AT(lpCacheEvent, "lpCacheEvent", CGS_ARTIST_FILE, 95);
             mpGuiCache = lpCacheEvent->mpCachePointer;
             break;
         }
@@ -395,10 +395,10 @@ void GuiOverlaysDirector::BridgeOutEvents(CgsGui::ModelIO::InputBuffer* lpGuiMod
     if (mOutputQueue.GetLength() == 0)
         return;
 
-    CGS_ASSERT_AT(lpGuiModelInput != NULL,
+    CGS_ASSERT_AT(lpGuiModelInput,
         "lpGuiModelInput", CGS_ARTIST_FILE, 229 /* ARTIST 0x82501200 */);
 
-    CGS_ASSERT_AT(mpModelModule != NULL,
+    CGS_ASSERT_AT(mpModelModule,
         "mpModelModule", CGS_ARTIST_FILE, 230 /* ARTIST 0x82501228 */);
 
     lpGuiModelInput->LockForWrite();

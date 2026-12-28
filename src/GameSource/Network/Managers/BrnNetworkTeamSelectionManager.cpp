@@ -130,7 +130,7 @@ namespace BrnNetwork
         miNumPlayersAssigned     = 0;
         mbReceivedFinalSelection = false;
         mpNetworkManager         = lpNetworkManager;
-        CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 71);
+        CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 71);
 
         mu8ActionIndex        = 0;
         mpfCompletionCallback = 0;
@@ -211,10 +211,10 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void TeamSelectionManager::AddPlayer( NetworkPlayerID lPlayerID )
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 502 /* ARTIST 0x82556F3C */);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 503 /* ARTIST 0x82556F64 */);
 
@@ -226,7 +226,7 @@ namespace BrnNetwork
             // The free slot is the one tracking the invalid id (the sibling SelectedRoutesManager::
             // AddPlayer's DWARF has lpDataEntry but no loop index: the search is the inlined helper).
             TeamSelectionData* lpDataEntry = GetTeamSelectionDataEntry(KI_INVALID_PLAYER_ID);
-            CGS_ASSERT_AT(lpDataEntry != 0,
+            CGS_ASSERT_AT(lpDataEntry,
                 "lpDataEntry",
                 CGS_ARTIST_FILE, 514 /* ARTIST 0x82556FD8 */);
 
@@ -258,10 +258,10 @@ namespace BrnNetwork
             lpEntry->mMessageRecv.Construct();
         }
 
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 554 /* ARTIST 0x825570A4 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 555 /* ARTIST 0x825570CC */);
 
@@ -282,7 +282,7 @@ namespace BrnNetwork
             if (maTeamSelectionData[liPlayerIndex].mPlayerID != KI_INVALID_PLAYER_ID)
             {
                 RemovePlayer(maTeamSelectionData[liPlayerIndex].mPlayerID);
-                CGS_ASSERT_AT(maTeamSelectionData[liPlayerIndex].mPlayerID == KI_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT(maTeamSelectionData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maTeamSelectionData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                         CGS_ARTIST_FILE, 584 /* ARTIST 0x8255714C */);
 
@@ -323,10 +323,10 @@ namespace BrnNetwork
         {
             case KI_LAUNCH_TYPE_AUTOBALANCE: // 12
             {
-                CGS_ASSERT_AT(mpNetworkManager != 0,
+                CGS_ASSERT_AT(mpNetworkManager,
                     "mpNetworkManager",
                     CGS_ARTIST_FILE, 610 /* ARTIST 0x8254BBE0 */);
-                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0,
+                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(),
                     "mpNetworkManager->GetServerInterface()",
                     CGS_ARTIST_FILE, 611 /* ARTIST 0x8254BC08 */);
 
@@ -428,8 +428,8 @@ namespace BrnNetwork
             for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
                 lEvent.maePlayerTeam[leCar] = static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(maActiveRaceCarTeam[leCar].miTeam);
 
-            CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 301);
-            CGS_ASSERT_AT(lpOutput->GetNetworkEventQueue() != 0, "lpOutput->GetNetworkEventQueue()", CGS_ARTIST_FILE, 302);
+            CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 301);
+            CGS_ASSERT_AT(lpOutput->GetNetworkEventQueue(), "lpOutput->GetNetworkEventQueue()", CGS_ARTIST_FILE, 302);
 
             lpOutput->GetNetworkEventQueue()->AddEvent(lEvent);
 
@@ -456,10 +456,10 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     bool TeamSelectionManager::ActionAssignCoopStuntRunTeams()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 734);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 735);
+        CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 734);
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 735);
         CgsNetwork::PlayerManager*       lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 739);
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 739);
         BrnServerInterface*              lpServerInterface = mpNetworkManager->GetServerInterface();
 
         miNumPlayersAssigned = 0;
@@ -496,10 +496,10 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     bool TeamSelectionManager::ActionAssignFFAStuntRunTeams()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 669);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 670);
+        CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 669);
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 670);
         CgsNetwork::PlayerManager*        lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 674);
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 674);
         BrnServerInterface*               lpServerInterface = mpNetworkManager->GetServerInterface();
 
         miNumPlayersAssigned = 0;
@@ -544,10 +544,10 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     bool TeamSelectionManager::ActionAutobalanceStuntRunTeams()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 793);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 794);
+        CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 793);
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 794);
         CgsNetwork::PlayerManager*        lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 798);
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 798);
         BrnServerInterface*               lpServerInterface = mpNetworkManager->GetServerInterface();
 
         miNumPlayersAssigned = 0;
@@ -600,10 +600,10 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     bool TeamSelectionManager::ActionBroadcastFinalTeamSelection()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 864 /* ARTIST 0x825571B0 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 865 /* ARTIST 0x825571D8 */);
 
@@ -619,7 +619,7 @@ namespace BrnNetwork
             if (!lpPlayerManager->IsLocalPlayer(lPlayerID))
             {
                 TeamSelectionData* lpTeamSelectionData = GetTeamSelectionDataEntry(lPlayerID);
-                CGS_ASSERT_AT(lpTeamSelectionData != 0,
+                CGS_ASSERT_AT(lpTeamSelectionData,
                     "lpTeamSelectionData",
                     CGS_ARTIST_FILE, 877 /* ARTIST 0x82557290 */);
 
@@ -655,9 +655,8 @@ namespace BrnNetwork
         bool lbAutobalance;
         bool lbFinalSelection;
 
-        const bool lbRetrieved = lpTeamSelectMessage->Retrieve(
-            laPlayerTeamInfo, &liNumPlayers, &liNumTeams, &lbAutobalance, &lbFinalSelection);
-        CGS_ASSERT_AT(lbRetrieved,
+        CGS_ASSERT_AT(lpTeamSelectMessage->Retrieve(
+            laPlayerTeamInfo, &liNumPlayers, &liNumTeams, &lbAutobalance, &lbFinalSelection),
                    "lpTeamSelectMessage->Retrieve( laPlayerTeamInfo, &liNumPlayers, &liNumTeams, &lbAutobalance, &lbFinalSelection )", CGS_ARTIST_FILE, 968);
         CGS_ASSERT_AT(lbFinalSelection, "lbFinalSelection", CGS_ARTIST_FILE, 971);
 
@@ -665,7 +664,7 @@ namespace BrnNetwork
         {
             TeamSelectionManager* lpTeamSelectionManager =
                 reinterpret_cast<TeamSelectionManager*>(lpUserData);
-            CGS_ASSERT_AT(lpTeamSelectionManager != 0, "lpTeamSelectionManager", CGS_ARTIST_FILE, 980);
+            CGS_ASSERT_AT(lpTeamSelectionManager, "lpTeamSelectionManager", CGS_ARTIST_FILE, 980);
 
             lpTeamSelectionManager->miNumPlayersAssigned = 0;
             for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
@@ -676,7 +675,7 @@ namespace BrnNetwork
 
             for (s32 liPlayer = 0; liPlayer < liNumPlayers; ++liPlayer)
             {
-                CGS_ASSERT_AT(lpTeamSelectionManager->mpNetworkManager != 0,
+                CGS_ASSERT_AT(lpTeamSelectionManager->mpNetworkManager,
                            "lpTeamSelectionManager->mpNetworkManager", CGS_ARTIST_FILE, 994);
 
                 const s32 liActiveRaceCarIndex =

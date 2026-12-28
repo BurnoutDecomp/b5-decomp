@@ -125,10 +125,10 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpVictimPlayerID    != 0,
             "lpVictimNetworkPlayerID",
             CGS_ARTIST_FILE, 132 /* ARTIST 0x8257E550 */);
-        CGS_ASSERT_AT(lpu8DirtyTrickType  != 0,
+        CGS_ASSERT_AT(lpu8DirtyTrickType,
             "lpu8DirtyTrickType",
             CGS_ARTIST_FILE, 133 /* ARTIST 0x8257E574 */);
-        CGS_ASSERT_AT(lpu8DirtyTrickStatus != 0,
+        CGS_ASSERT_AT(lpu8DirtyTrickStatus,
             "lpu8DirtyTrickStatus",
             CGS_ARTIST_FILE, 134 /* ARTIST 0x8257E598 */);
 
@@ -141,7 +141,7 @@ namespace BrnNetwork
             *lpu8DirtyTrickType   = mu8DirtyTrickType;
             *lpu8DirtyTrickStatus = mu8DirtyTrickStatus;
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 146 /* ARTIST 0x8257E5FC */);
             return true;

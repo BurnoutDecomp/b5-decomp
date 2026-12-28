@@ -1641,7 +1641,7 @@ void CarSelectManager::TeleportCurrentVehicle(GameStateModuleIO::GameActionQueue
 void CarSelectManager::SetupSpawnLocations()
 {
     CGS_ASSERT_AT(mJunkyardId != 0, "mJunkyardId != kCGSID_NULL", KAC_CSM_FILE, 1063);
-    CGS_ASSERT_AT(mpTriggerQueryManager != 0, "mpTriggerQueryManager", KAC_CSM_FILE, 1064);
+    CGS_ASSERT_AT(mpTriggerQueryManager, "mpTriggerQueryManager", KAC_CSM_FILE, 1064);
 
     for (u32 luClearIndex = 0; luClearIndex < KU_CARSELECT_SPAWNLOCATION_COUNT; ++luClearIndex)
     {
@@ -1649,12 +1649,12 @@ void CarSelectManager::SetupSpawnLocations()
     }
 
     const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
-    CGS_ASSERT_AT(lpTriggerData != 0, "lpTriggerData", KAC_CSM_FILE, 1082);
+    CGS_ASSERT_AT(lpTriggerData, "lpTriggerData", KAC_CSM_FILE, 1082);
 
     for (s32 liSpawnLocation = 0; liSpawnLocation < lpTriggerData->GetSpawnLocationCount(); ++liSpawnLocation)
     {
         const BrnTrigger::SpawnLocation* lpSpawnLocation = lpTriggerData->GetSpawnLocation(liSpawnLocation);
-        CGS_ASSERT_AT(lpSpawnLocation != 0, "lpSpawnLocation", KAC_CSM_FILE, 1088);
+        CGS_ASSERT_AT(lpSpawnLocation, "lpSpawnLocation", KAC_CSM_FILE, 1088);
 
         if (lpSpawnLocation->GetJunkyardId() == mJunkyardId)
         {
@@ -1688,7 +1688,7 @@ void CarSelectManager::SetupSpawnLocations()
     // the active player's heading opposes the second generic spawn.
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpLastActiveRaceCarInterface =
         mpGameStateModule->GetLastActiveRaceCarInterface();
-    CGS_ASSERT_AT(lpLastActiveRaceCarInterface != 0, "lpLastActiveRaceCarInterface", KAC_CSM_FILE, 1119);
+    CGS_ASSERT_AT(lpLastActiveRaceCarInterface, "lpLastActiveRaceCarInterface", KAC_CSM_FILE, 1119);
 
     if (lpLastActiveRaceCarInterface->IsPlayerCarActive())
     {

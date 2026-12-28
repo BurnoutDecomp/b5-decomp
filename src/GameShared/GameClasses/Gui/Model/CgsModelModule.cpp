@@ -66,13 +66,13 @@ namespace CgsGui
     // ARTIST 0x828471F0: the release-stage post-increment (CgsModelModule.h:229), asserting it never runs past DONE.
     // ModelModule::Release calls it after each successful stage (0x8284797C / 0x8284799C / 0x828479C8 / 0x828479F8);
     // it had been written out by hand in every arm.
-    ModelModule::ModelReleaseStage operator++(ModelModule::ModelReleaseStage& lreStage, int)
+    ModelModule::ModelReleaseStage operator++(ModelModule::ModelReleaseStage& leEnumIndex, int)
     {
-        const ModelModule::ModelReleaseStage lePrevious = lreStage;
-        lreStage = static_cast<ModelModule::ModelReleaseStage>(lreStage + 1);
-        CGS_ASSERT_AT(lreStage <= ModelModule::E_RELEASE_DONE, "leEnumIndex <= ModelModule::E_RELEASE_DONE",
+        const ModelModule::ModelReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<ModelModule::ModelReleaseStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= ModelModule::E_RELEASE_DONE, "leEnumIndex <= ModelModule::E_RELEASE_DONE",
                       CGS_ARTIST_FILE, 229);
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // ARTIST 0x82847920. Base is released first, followed by Interpreter and Resource; this order is intentional.

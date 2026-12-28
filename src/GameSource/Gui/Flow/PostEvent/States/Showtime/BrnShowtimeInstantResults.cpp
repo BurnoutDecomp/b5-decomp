@@ -521,7 +521,7 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::UpdateEventResults()
     {
-        CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RESULTS,
+        CGS_ASSERT_AT(E_ACTIVE_SUBSTATE_EVENT_RESULTS == meActiveSubState,
                    "E_ACTIVE_SUBSTATE_EVENT_RESULTS == meActiveSubState", CGS_ARTIST_FILE, 644);        // cpp:644
 
         switch (meSubStateState)
@@ -708,12 +708,10 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     bool ShowtimeInstantResultsState::TickSubstateAndEndIfDone()
     {
-        CGS_ASSERT_AT(meActiveSubState > E_ACTIVE_SUBSTATE_EVENT_NONE
-                       && meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
+        CGS_ASSERT_AT((E_ACTIVE_SUBSTATE_EVENT_NONE < meActiveSubState) && (E_ACTIVE_SUBSTATE_EVENT_COUNT > meActiveSubState),
                    "(E_ACTIVE_SUBSTATE_EVENT_NONE < meActiveSubState) && "
                    "(E_ACTIVE_SUBSTATE_EVENT_COUNT > meActiveSubState)", CGS_ARTIST_FILE, 894);     // cpp:894
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_TOTALLING
-                       || meSubStateState == E_SUBSTATE_SUMMARY,
+        CGS_ASSERT_AT(E_SUBSTATE_TOTALLING == meSubStateState || E_SUBSTATE_SUMMARY == meSubStateState,
                    "E_SUBSTATE_TOTALLING == meSubStateState || "
                    "E_SUBSTATE_SUMMARY == meSubStateState", CGS_ARTIST_FILE, 896);                  // cpp:896
         bool lbReturn = false;                                                                         // DWARF cpp:898

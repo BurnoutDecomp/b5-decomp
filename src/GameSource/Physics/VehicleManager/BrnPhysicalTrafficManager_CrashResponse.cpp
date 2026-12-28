@@ -73,7 +73,7 @@ void PhysicalTrafficManager::PhysicallyCrashTrafficCar(
     u16 lu16TrafficCarIndex,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface",
+    CGS_ASSERT_AT(NULL != lpDeformationInterface, "NULL != lpDeformationInterface",
         KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2404 /* ARTIST 0x825CAC3C */);
     CGS_ASSERT_AT(lu16TrafficCarIndex < 20u,
         "lu16TrafficCarIndex < ku8TotalMaxNumPhysicalTraffic",
@@ -114,9 +114,9 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2074);
-    CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2075);
-    CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2076);
+    CGS_ASSERT_AT(lpManagerOutputInterface, "lpManagerOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2074);
+    CGS_ASSERT_AT(lpVehicleOutputInterface, "lpVehicleOutputInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2075);
+    CGS_ASSERT_AT(lpDeformationInterface, "lpDeformationInterface", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2076);
 
     u16 lu16TrafficIndex = lTrafficEntityID.GetEntityIndex();   // :2080
     if (!IsTrafficVehicleCrashed(lu16TrafficIndex))             // :2083
@@ -334,9 +334,9 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
     VehicleOutputInterface* lpVehicleOutputInterface,
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == 1u,
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                "lContact.muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 4101);
-    CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityIDOwner() == 2u,
+    CGS_ASSERT_AT(lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                "lContact.muVolumeInstanceIdB.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 4102);
 
     if (lpRaceCarPhysics->GetSpeedMPH() < 60.0f)   // :4105, 0x82092BC4

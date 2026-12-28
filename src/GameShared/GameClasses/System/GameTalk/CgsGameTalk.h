@@ -103,8 +103,8 @@ namespace CgsGameTalk
 
     inline bool GameTalk::SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage)
     {
-        CGS_ASSERT_AT(lpTarget != 0, "lpTarget", CGS_ARTIST_CGSGAMETALK_H_FILE, 178);
-        CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_CGSGAMETALK_H_FILE, 179);
+        CGS_ASSERT_AT(lpTarget, "lpTarget", CGS_ARTIST_CGSGAMETALK_H_FILE, 178);
+        CGS_ASSERT_AT(lpMessage, "lpMessage", CGS_ARTIST_CGSGAMETALK_H_FILE, 179);
 
         return EA::GameTalk::GameTalkManager::SendMessage(lpTarget, lpMessage);
     }

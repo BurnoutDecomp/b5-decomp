@@ -340,7 +340,7 @@ namespace CgsResource
         Entry* lpEntry;
 
         lpOutputBuffer = lpOutput;
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1331);
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1331);
 
         lpEntry = maPools[GetPoolIndex(lpRequest->GetPoolId())].FindResource(lpRequest->GetResourceId(), false, 2, 0);
         if (lpEntry == 0)
@@ -381,7 +381,7 @@ namespace CgsResource
         // ARTIST builds lpList (0x828FCF68) after the list-entry assert.
         PoolIO::OutputBuffer* lpOutputBuffer;                                     // :1369
         lpOutputBuffer = lpOutput;
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1371);
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1371);
 
         Events::AcquireResourceListResponse lResponse;                            // :1373
         Entry* lpListEntry;                                                       // :1376
@@ -563,7 +563,7 @@ namespace CgsResource
         CreatePool(&lInitOptions);
 
         PoolIO::OutputBuffer* lpOutputBuffer = lpOutput;
-        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1297);
+        CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1297);
 
         Events::CreatePoolResponse lResponse;
         lResponse.Construct(lCreatePoolRequest.GetUser(), lCreatePoolRequest.GetEventId(),

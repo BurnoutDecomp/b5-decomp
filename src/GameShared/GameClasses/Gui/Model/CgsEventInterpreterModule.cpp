@@ -34,25 +34,25 @@ namespace CgsGui
 // terminal, and return the value held before the increment.
 // ---------------------------------------------------------------------------------------
 EventInterpreterModule::EventInterpreterPrepareStage operator++(
-    EventInterpreterModule::EventInterpreterPrepareStage& lrStage, int)
+    EventInterpreterModule::EventInterpreterPrepareStage& leEnumIndex, int)
 {
-    const EventInterpreterModule::EventInterpreterPrepareStage leOldStage = lrStage;
-    lrStage = static_cast<EventInterpreterModule::EventInterpreterPrepareStage>(leOldStage + 1);
-    CGS_ASSERT_AT(static_cast<s32>(lrStage) <= EventInterpreterModule::E_PREPARE_DONE,
+    const EventInterpreterModule::EventInterpreterPrepareStage leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<EventInterpreterModule::EventInterpreterPrepareStage>(leOldEnumIndex + 1);
+    CGS_ASSERT_AT(static_cast<s32>(leEnumIndex) <= EventInterpreterModule::E_PREPARE_DONE,
         "leEnumIndex <= EventInterpreterModule::E_PREPARE_DONE",
         CGS_ARTIST_CGSEVENT_INTERPRETER_H, 303);
 
-    return leOldStage;
+    return leOldEnumIndex;
 }
 
 EventInterpreterModule::EventInterpreterReleaseStage operator++(
-    EventInterpreterModule::EventInterpreterReleaseStage& lrStage, int)
+    EventInterpreterModule::EventInterpreterReleaseStage& leEnumIndex, int)
 {
-    const EventInterpreterModule::EventInterpreterReleaseStage leOldStage = lrStage;
-    lrStage = static_cast<EventInterpreterModule::EventInterpreterReleaseStage>(leOldStage + 1);
-    CGS_ASSERT_AT(static_cast<s32>(lrStage) <= EventInterpreterModule::E_RELEASE_DONE,
+    const EventInterpreterModule::EventInterpreterReleaseStage leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<EventInterpreterModule::EventInterpreterReleaseStage>(leOldEnumIndex + 1);
+    CGS_ASSERT_AT(static_cast<s32>(leEnumIndex) <= EventInterpreterModule::E_RELEASE_DONE,
                "leEnumIndex <= EventInterpreterModule::E_RELEASE_DONE", CGS_ARTIST_CGSEVENT_INTERPRETER_H, 304);
-    return leOldStage;
+    return leOldEnumIndex;
 }
 
 // ---------------------------------------------------------------------------------------

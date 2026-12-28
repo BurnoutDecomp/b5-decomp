@@ -114,13 +114,13 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
         s32                     liSize   = 0;
         const s32               liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
 
-        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 136);
-        CGS_ASSERT_AT(liEventId == KI_EVENT_ACQUIRERESOURCE,
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 136);
+        CGS_ASSERT_AT(liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE,
                    "liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE", CGS_ARTIST_FILE, 137);
 
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-        CGS_ASSERT_AT(KI_ACQUIRE_EVENT_ID == lpAcquire->miEventId,
+        CGS_ASSERT_AT(595017 == lpAcquire->GetEventId(),
                    "595017 == lpAcquire->GetEventId()", CGS_ARTIST_FILE, 144);
 
         // Latch the resolved handle and drop the reply.

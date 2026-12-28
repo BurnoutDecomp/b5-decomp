@@ -224,8 +224,8 @@ void AemsPlayerVoice::AddSamplePlayer(AemsRWSamplePlayer* apPlayer)
 // (strings 0x820B03A0 / 0x820B0394, file 0x820AD8A8, line 0x5B) and returns.
 void AemsPlayerVoice::RemoveSamplePlayer(AemsRWSamplePlayer* lpPlayer)
 {
-    CGS_ASSERT_AT(lpPlayer != 0, "lpPlayer", KAC_AEMS_PLAYER_VOICE_CPP_FILE, 65);
-    CGS_ASSERT_AT(mpFirstPlayer != 0, "mpFirstPlayer", KAC_AEMS_PLAYER_VOICE_CPP_FILE, 66);
+    CGS_ASSERT_AT(lpPlayer, "lpPlayer", KAC_AEMS_PLAYER_VOICE_CPP_FILE, 65);
+    CGS_ASSERT_AT(mpFirstPlayer, "mpFirstPlayer", KAC_AEMS_PLAYER_VOICE_CPP_FILE, 66);
 
     AemsRWSamplePlayer* lpPrev = 0;
     AemsRWSamplePlayer* lpCurrent = mpFirstPlayer;

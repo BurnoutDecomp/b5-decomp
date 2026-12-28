@@ -4473,7 +4473,7 @@ namespace Vehicle
         SimpleVehiclePhysics::SetAttributes(lpAttribs, lpaWheelPositions, lpafWheelRadii);
 
         // ---- this function's own body ----------------------------------------------------------
-        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs", CGS_ARTIST_SURFACE_FILE, 410);                 // VehiclePhysics.cpp:410 (0x19A)
+        CGS_ASSERT_AT(lpAttribs, "lpAttribs", CGS_ARTIST_SURFACE_FILE, 410);                 // VehiclePhysics.cpp:410 (0x19A)
         mpAttribs = lpAttribs;                                   // stw r30, 0x720(r31)
         SimpleVehiclePhysics::SetAttributes(lpaWheelPositions, lpafWheelRadii);   // bl @0x8262E1D8
 

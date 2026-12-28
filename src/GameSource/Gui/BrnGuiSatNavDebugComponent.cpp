@@ -29,7 +29,7 @@ namespace BrnGui
     // Actual enclosing module Destruct82507720..A4 inlines this derived body.
     void SatNavDebugComponent::Destruct()
     {
-        CGS_ASSERT_AT(mpGuiModule,
+        CGS_ASSERT_AT(mpGuiModule != NULL,
             "mpGuiModule != NULL", "..\\..\\..\\GameSource\\Gui/BrnGuiSatNavDebugComponent.cpp", 84);
         mpGuiModule = 0;
         mInputQueue.Destruct();
@@ -218,7 +218,7 @@ namespace BrnGui
     // =============================================================================================
     void SatNavDebugComponent::SatNavStateCallback(void* /*lpValue*/, void* lpUserData)
     {
-        CGS_ASSERT_AT(lpUserData != 0,
+        CGS_ASSERT_AT(lpUserData,
             "lpUserData", CGS_ARTIST_FILE, 247 /* ARTIST 0x8250D9EC */);   // BrnGuiSatNavDebugComponent.cpp:247
 
         SatNavDebugComponent* lpThis = static_cast<SatNavDebugComponent*>(lpUserData);
@@ -243,7 +243,7 @@ namespace BrnGui
     // =============================================================================================
     void SatNavDebugComponent::SatNavPositionCallback(void* /*lpValue*/, void* lpUserData)
     {
-        CGS_ASSERT_AT( lpUserData != 0,
+        CGS_ASSERT_AT( lpUserData,
             "lpUserData", CGS_ARTIST_FILE, 281 /* ARTIST 0x8250DB64 */);   // BrnGuiSatNavDebugComponent.cpp:281
 
         static_cast<SatNavDebugComponent*>(lpUserData)->TriggerSatNavPositionUpdate();

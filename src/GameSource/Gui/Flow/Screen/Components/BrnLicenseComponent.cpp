@@ -228,7 +228,7 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::AppendExpectedAptComponent(GuiFlow leFlow)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(NULL != mpGuiCache,
             "NULL != mpGuiCache", CGS_ARTIST_FILE, 145 /* ARTIST 0x8241A7C0 */);                         // cpp:145
         CGS_ASSERT_AT((E_GUIFLOW_FIRST <= leFlow) && (E_GUIFLOW_COUNT > leFlow),
             "(E_GUIFLOW_FIRST <= leFlow) && (E_GUIFLOW_COUNT > leFlow)",
@@ -248,7 +248,7 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::OnLoad()
     {
-        CGS_ASSERT_AT(meCurrentLicenseState == E_LICENSE_DATA_SUPPLIED,
+        CGS_ASSERT_AT(E_LICENSE_DATA_SUPPLIED == meCurrentLicenseState,
                    "E_LICENSE_DATA_SUPPLIED == meCurrentLicenseState", CGS_ARTIST_FILE, 169);   // cpp:169
 
         mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[maLicenseResourcesToLoad[0].muId],
@@ -268,7 +268,7 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::ReleaseResources()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 202);   // cpp:202
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 202);   // cpp:202
 
         mpStateInterface->PlayAptMovie("", KI_LICENSE_APT_LEVEL);
 
@@ -290,10 +290,10 @@ namespace BrnGui
     // ================================================================================
     bool LicenseComponent::HandleAptLoadTriggers(const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger)
     {
-        CGS_ASSERT_AT(lpAptTrigger != 0,
+        CGS_ASSERT_AT(lpAptTrigger,
             "lpAptTrigger",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.cpp", 234);
-        CGS_ASSERT_AT(lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD,
+        CGS_ASSERT_AT(CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD == lpAptTrigger->meEventType,
             "CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD == lpAptTrigger->meEventType",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.cpp", 235);
 
@@ -345,8 +345,8 @@ namespace BrnGui
     // ================================================================================
     bool LicenseComponent::HandleAptTransitionTriggers(const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger)
     {
-        CGS_ASSERT_AT(lpAptTrigger != 0, "lpAptTrigger", CGS_ARTIST_FILE, 296);                                   // cpp:296
-        CGS_ASSERT_AT(lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE,
+        CGS_ASSERT_AT(lpAptTrigger, "lpAptTrigger", CGS_ARTIST_FILE, 296);                                   // cpp:296
+        CGS_ASSERT_AT(CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE == lpAptTrigger->meEventType,
                    "CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE == lpAptTrigger->meEventType", CGS_ARTIST_FILE, 297); // cpp:297
 
         // DWARF cpp:299 names the result local; ARTIST seeds it with 0 (0x8243BE88) and sets 1 once the name matches (0x8243BEC8).
@@ -513,7 +513,7 @@ namespace BrnGui
                                          s32 liPointsToNextRank, bool lbShowUpgradePending,
                                          bool lbShowPoints)
     {
-        CGS_ASSERT_AT(lpcPlayerName != 0, "lpcPlayerName", CGS_ARTIST_FILE, 553);                        // cpp:553
+        CGS_ASSERT_AT(lpcPlayerName, "lpcPlayerName", CGS_ARTIST_FILE, 553);                        // cpp:553
         CGS_ASSERT_AT(lpcPlayerName[0] != '\0', "lpcPlayerName[0]!='\\0'", CGS_ARTIST_FILE, 554);        // cpp:554
         CGS_ASSERT_AT(liPointsToNextRank >= 0, "liPointsToNextRank >= 0", CGS_ARTIST_FILE, 555);         // cpp:555
         // "if you have finished the game you must also be elite" (the X360 tests
@@ -655,7 +655,7 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::ShowLicense(bool lbForceCentred)
     {
-        CGS_ASSERT_AT(meCurrentLicenseState == E_LICENSE_FIRST_RESOURCE_LOADED,
+        CGS_ASSERT_AT(E_LICENSE_FIRST_RESOURCE_LOADED == meCurrentLicenseState,
                    "E_LICENSE_FIRST_RESOURCE_LOADED == meCurrentLicenseState", CGS_ARTIST_FILE, 745);   // cpp:745
 
         mbForceCentred = lbForceCentred;
@@ -686,7 +686,7 @@ namespace BrnGui
         else
             meCurrentLicenseState = E_LICENSE_SHOWING_NORMAL;
 
-        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 787);   // cpp:787
+        CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 787);   // cpp:787
 
         mbShowingProfilePicture = (mpProfile->GetPlayerLicencePicture() != 0);
         if (!mbShowingProfilePicture)
@@ -899,7 +899,7 @@ namespace BrnGui
 
             UpdateDirt();
 
-            CGS_ASSERT_AT(mpProfile != 0, "mpProfile",
+            CGS_ASSERT_AT(mpProfile, "mpProfile",
                           "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.cpp", 1122);
 
             mbShowingProfilePicture = (mpProfile->GetPlayerLicencePicture() != 0);
@@ -995,7 +995,7 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::StartOutputtingGamerpic()
     {
-        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 1231);
+        CGS_ASSERT_AT(mpProfile, "mpProfile", CGS_ARTIST_FILE, 1231);
         CGS_ASSERT_AT(mbShowingProfilePicture == false, "mbShowingProfilePicture == false", CGS_ARTIST_FILE, 1232);
 
         PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_LICENCE_GAMERPIC);

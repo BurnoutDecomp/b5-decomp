@@ -76,7 +76,7 @@ void BehaviourFailsafe::Construct()
 // ----------------------------------------------------------------------------
 bool BehaviourFailsafe::Prepare(const BehaviourSharedPrepareReleaseInfo& lSharedInfo)
 {
-    CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager != 0, "lSharedInfo.mpDirectorResourceManager", CGS_ARTIST_FILE, 73);   // :73
+    CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager, "lSharedInfo.mpDirectorResourceManager", CGS_ARTIST_FILE, 73);   // :73
 
     CGS_ASSERT_AT(lSharedInfo.mpDirectorResourceManager->GetFailsafe().Num_ShotList() > 0,
                "lSharedInfo.mpDirectorResourceManager->GetFailsafe().Num_ShotList() > 0", CGS_ARTIST_FILE, 74);              // :74

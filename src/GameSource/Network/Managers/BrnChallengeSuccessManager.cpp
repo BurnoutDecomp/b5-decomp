@@ -66,11 +66,11 @@ namespace BrnNetwork
         mpPlayerManager = lpPlayerManager;
         mpTimeManager   = lpTimeManager;
 
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule", CGS_ARTIST_FILE, 68 /* ARTIST 0x8255DD0C */);
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager", CGS_ARTIST_FILE, 69 /* ARTIST 0x8255DD34 */);
-        CGS_ASSERT_AT(mpTimeManager != 0,
+        CGS_ASSERT_AT(mpTimeManager,
             "mpTimeManager", CGS_ARTIST_FILE, 70 /* ARTIST 0x8255DD5C */);
 
         for (s32 liIndex = 0; liIndex < KI_MAX_NETWORK_PLAYERS; ++liIndex)
@@ -146,7 +146,7 @@ namespace BrnNetwork
     void ChallengeSuccessManager::ProcessAfterSimulation(
         const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInput)
     {
-        CGS_ASSERT_AT(lpInput != 0,
+        CGS_ASSERT_AT(lpInput,
             "lpInput", CGS_ARTIST_FILE, 290 /* ARTIST 0x8256FEA4 */);
         ProcessNetworkEvents(lpInput->GetNetworkEventQueue());
         CheckForNewUpdateMessages();
@@ -174,7 +174,7 @@ namespace BrnNetwork
             }
         }
 
-        CGS_ASSERT_AT(lpEntry != 0, "lpEntry", CGS_ARTIST_FILE, 733);
+        CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 733);
         return lpEntry;
     }
 
@@ -185,14 +185,14 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     void ChallengeSuccessManager::AddPlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager", CGS_ARTIST_FILE, 607 /* ARTIST 0x8256BF50 */);
 
         CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
         if (lpNetworkPlayer != 0)
         {
             ChallengeSuccessData* lpEntry = GetChallengeSuccessDataEntry(CgsNetwork::KI_INVALID_PLAYER_ID);
-            CGS_ASSERT_AT(lpEntry != 0,
+            CGS_ASSERT_AT(lpEntry,
                 "lpEntry", CGS_ARTIST_FILE, 619 /* ARTIST 0x8256BF9C */);
 
             // Unreliable per-frame update message pair (no arrival/delivery callbacks).
@@ -221,7 +221,7 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     void ChallengeSuccessManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager", CGS_ARTIST_FILE, 654 /* ARTIST 0x82556A28 */);
 
         CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
@@ -231,7 +231,7 @@ namespace BrnNetwork
             lpNetworkPlayer->UnRegisterMessageType(KI_CHALLENGE_SUCCESS_MESSAGE_TYPE);
 
             ChallengeSuccessData* lpEntry = GetChallengeSuccessDataEntry(lPlayerID);
-            CGS_ASSERT_AT(lpEntry != 0,
+            CGS_ASSERT_AT(lpEntry,
                 "lpEntry", CGS_ARTIST_FILE, 669 /* ARTIST 0x82556A88 */);
             lpEntry->mPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
         }
@@ -250,7 +250,7 @@ namespace BrnNetwork
                 RemovePlayer(maChallengeSuccessData[liIndex].mPlayerID);
                 // ARTIST 0x8255DF74 reports line 695; the path is a literal (as __FILE__ is): a
                 // named path array reorders the loop-hoisted message/file registers.
-                CGS_ASSERT_AT(maChallengeSuccessData[liIndex].mPlayerID == CgsNetwork::KI_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT(maChallengeSuccessData[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maChallengeSuccessData[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                     "..\\..\\..\\GameSource\\Network/Managers/BrnChallengeSuccessManager.cpp", 695);
             }
@@ -269,22 +269,22 @@ namespace BrnNetwork
     // -------------------------------------------------------------------------------------------
     void ChallengeSuccessManager::HandleSendingUpdateMessage()
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0, "mpPlayerManager", CGS_ARTIST_FILE, 191);
-        CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 192);
+        CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 191);
+        CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 192);
 
         const u16 lu16CurrentFrame = mpTimeManager->GetU16FrameCount();
 
         for (s32 liIndex = 0; liIndex < KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
             ChallengeSuccessData* lpSuccessData = &maChallengeSuccessData[liIndex];
-            CGS_ASSERT_AT(lpSuccessData != 0, "lpSuccessData", CGS_ARTIST_FILE, 204);
+            CGS_ASSERT_AT(lpSuccessData, "lpSuccessData", CGS_ARTIST_FILE, 204);
 
             const NetworkPlayerID lPlayerID = lpSuccessData->mPlayerID;
             if (lPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID
                 && mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, false, 0))
             {
                 FburnSuccessUpdateMessage* lpUpdateMessage = &lpSuccessData->mUpdateMessageSend;
-                CGS_ASSERT_AT(lpUpdateMessage != 0, "lpUpdateMessage", CGS_ARTIST_FILE, 220);
+                CGS_ASSERT_AT(lpUpdateMessage, "lpUpdateMessage", CGS_ARTIST_FILE, 220);
                 CGS_ASSERT_AT(!lpUpdateMessage->IsMessageValid(), "!lpUpdateMessage->IsMessageValid()", CGS_ARTIST_FILE, 221);
 
                 const s32 liFramesSinceStart = mpTimeManager->GetFramesSinceStart();
@@ -305,21 +305,21 @@ namespace BrnNetwork
                                                                        const bool* lpaAccumulationThisFrame,
                                                                        const f32*  lpaActionScores)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0, "mpPlayerManager", CGS_ARTIST_FILE, 247);
-        CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 248);
+        CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 247);
+        CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 248);
 
         const u16 lu16CurrentFrame = mpTimeManager->GetU16FrameCount();
 
         for (s32 liIndex = 0; liIndex < KI_MAX_NETWORK_PLAYERS; ++liIndex)
         {
             ChallengeSuccessData* lpSuccessData = &maChallengeSuccessData[liIndex];
-            CGS_ASSERT_AT(lpSuccessData != 0, "lpSuccessData", CGS_ARTIST_FILE, 261);
+            CGS_ASSERT_AT(lpSuccessData, "lpSuccessData", CGS_ARTIST_FILE, 261);
 
             if (lpSuccessData->mPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID)
             {
                 FburnChallengeSuccessMessage* lpChallengeSuccessMessage =
                     &lpSuccessData->mChallengeSuccessMessageSend;
-                CGS_ASSERT_AT(lpChallengeSuccessMessage != 0, "lpChallengeSuccessMessage", CGS_ARTIST_FILE, 271);
+                CGS_ASSERT_AT(lpChallengeSuccessMessage, "lpChallengeSuccessMessage", CGS_ARTIST_FILE, 271);
                 CGS_ASSERT_AT(!lpChallengeSuccessMessage->IsMessageValid(),
                            "!lpChallengeSuccessMessage->IsMessageValid()", CGS_ARTIST_FILE, 272);
 
@@ -348,10 +348,10 @@ namespace BrnNetwork
             s32                        liReceivedActionIndex;
 
             ChallengeSuccessData* lpSuccessData = &maChallengeSuccessData[liIndex];
-            CGS_ASSERT_AT(lpSuccessData != 0, "lpSuccessData", CGS_ARTIST_FILE, 322);
+            CGS_ASSERT_AT(lpSuccessData, "lpSuccessData", CGS_ARTIST_FILE, 322);
 
             FburnSuccessUpdateMessage* lpReceivedMessage = &lpSuccessData->mUpdateMessageRecv;
-            CGS_ASSERT_AT(lpReceivedMessage != 0, "lpReceivedMessage", CGS_ARTIST_FILE, 324);
+            CGS_ASSERT_AT(lpReceivedMessage, "lpReceivedMessage", CGS_ARTIST_FILE, 324);
 
             if (lpReceivedMessage->Retrieve(&liFramesSinceStart, &liReceivedActionIndex,
                                             &lLastSecondChallengeSuccess))
@@ -377,25 +377,23 @@ namespace BrnNetwork
         s32 liActionIndex,
         const LastSecondChallengeSuccess* lpSuccessUpdate)
     {
-        CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 359);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 359);
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
                    "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 360);
 
         const s32 leLocalConsoleFrameRate =
             static_cast<s32>(mpNetworkModule->GetNetworkManager()->GetLocalConsoleFrameRate());
-        CGS_ASSERT_AT(leLocalConsoleFrameRate == KI_FRAMERATE_50HZ
-                   || leLocalConsoleFrameRate == KI_FRAMERATE_60HZ,
+        CGS_ASSERT_AT((leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ) || (leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ),
                    "( leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ ) || "
                    "( leLocalConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ )", CGS_ARTIST_FILE, 363);
 
-        CGS_ASSERT_AT(mpPlayerManager != 0, "mpPlayerManager", CGS_ARTIST_FILE, 365);
+        CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 365);
         CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-        CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 367);
+        CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 367);
 
         const s32 leRemoteConsoleFrameRate =
             static_cast<s32>(lpNetworkPlayer->GetRemoteConsoleFrameRate());
-        CGS_ASSERT_AT(leRemoteConsoleFrameRate == KI_FRAMERATE_50HZ
-                   || leRemoteConsoleFrameRate == KI_FRAMERATE_60HZ,
+        CGS_ASSERT_AT((leRemoteConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ) || (leRemoteConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ),
                    "( leRemoteConsoleFrameRate == CgsSystem::E_FRAMERATE_50HZ ) || "
                    "( leRemoteConsoleFrameRate == CgsSystem::E_FRAMERATE_60HZ )", CGS_ARTIST_FILE, 370);
 
@@ -411,7 +409,7 @@ namespace BrnNetwork
         {
             // Sender is 60 Hz, we are 50 Hz.
             TranslateSuccessUpdate60HzTo50Hz(&lTranslatedSuccess, lpSuccessUpdate);
-            CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 390);
+            CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 390);
             // Map a 60 Hz frame index onto the 50 Hz timeline (X360: 5 * frame / 6 - 50).
             liTranslatedFrame = 5 * liFramesSinceNetworkStart / 6 - KI_FRAMERATE_50HZ;
         }
@@ -419,7 +417,7 @@ namespace BrnNetwork
         {
             // Sender is 50 Hz, we are 60 Hz.
             TranslateSuccessUpdate50HzTo60Hz(&lTranslatedSuccess, lpSuccessUpdate);
-            CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 405);
+            CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 405);
             // Map a 50 Hz frame index onto the 60 Hz timeline (X360: 6 * frame / 5 - 60).
             liTranslatedFrame = 6 * liFramesSinceNetworkStart / 5 - KI_FRAMERATE_60HZ;
         }
@@ -435,7 +433,7 @@ namespace BrnNetwork
         lSuccessUpdateEvent.miChallengeUpdateFrame  = liTranslatedFrame;
         lSuccessUpdateEvent.miActionIndex           = liActionIndex;
 
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(),
                    "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 419);
         mpNetworkModule->GetNetworkEventQueue()->AddEvent(lSuccessUpdateEvent);
     }
@@ -456,7 +454,7 @@ namespace BrnNetwork
         s32                     liEventSize;
         s32                     liEventType;
 
-        CGS_ASSERT_AT(lpInputNetworkEventQueue != 0, "lpInputNetworkEventQueue", CGS_ARTIST_FILE, 526);
+        CGS_ASSERT_AT(lpInputNetworkEventQueue, "lpInputNetworkEventQueue", CGS_ARTIST_FILE, 526);
 
         liEventType = lpInputNetworkEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
@@ -467,7 +465,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInFburnSuccessUpdateEvent* lpSuccessEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInFburnSuccessUpdateEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpSuccessEvent != 0, "lpSuccessEvent", CGS_ARTIST_FILE, 540);
+                CGS_ASSERT_AT(lpSuccessEvent, "lpSuccessEvent", CGS_ARTIST_FILE, 540);
                 mbSendUpdateSuccessMessage    = true;
                 mLastSecondChallengeSuccess   = lpSuccessEvent->mChallengeSuccessUpdate;
                 miChallengeSuccessUpdateIndex = lpSuccessEvent->miActionIndex;
@@ -478,7 +476,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInFreeburnChallengeEvent* lpChallengeEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInFreeburnChallengeEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 557);
+                CGS_ASSERT_AT(lpChallengeEvent, "lpChallengeEvent", CGS_ARTIST_FILE, 557);
                 if (lpChallengeEvent->meEventType == BrnNetworkModuleIO::E_CHALLENGE_EVENT_ENDED)
                 {
                     mbSendUpdateSuccessMessage = false;
@@ -490,7 +488,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInFburnChallengeSuccessEvent* lpChallengeSuccessEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInFburnChallengeSuccessEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpChallengeSuccessEvent != 0, "lpChallengeSuccessEvent", CGS_ARTIST_FILE, 573);
+                CGS_ASSERT_AT(lpChallengeSuccessEvent, "lpChallengeSuccessEvent", CGS_ARTIST_FILE, 573);
                 HandleSendingChallengeSuccessMessage(lpChallengeSuccessEvent->mabSuccessfulActions,
                                                      lpChallengeSuccessEvent->mabAccumulationThisFrame,
                                                      lpChallengeSuccessEvent->mafActionScores);
@@ -547,7 +545,7 @@ namespace BrnNetwork
             }
         }
 
-        CGS_ASSERT_AT(liSrcIndex == KI_FRAMERATE_60HZ, "CgsSystem::E_FRAMERATE_60HZ == liSrcIndex", CGS_ARTIST_FILE, 463);
+        CGS_ASSERT_AT(CgsSystem::E_FRAMERATE_60HZ == liSrcIndex, "CgsSystem::E_FRAMERATE_60HZ == liSrcIndex", CGS_ARTIST_FILE, 463);
     }
 
     // -------------------------------------------------------------------------------------------
@@ -590,7 +588,7 @@ namespace BrnNetwork
             }
         }
 
-        CGS_ASSERT_AT(liSrcIndex == KI_FRAMERATE_50HZ, "CgsSystem::E_FRAMERATE_50HZ == liSrcIndex", CGS_ARTIST_FILE, 506);
+        CGS_ASSERT_AT(CgsSystem::E_FRAMERATE_50HZ == liSrcIndex, "CgsSystem::E_FRAMERATE_50HZ == liSrcIndex", CGS_ARTIST_FILE, 506);
 
     }
 
@@ -608,11 +606,11 @@ namespace BrnNetwork
         // DWARF locals (cpp:752..754); the image's assert texts name lChallengeSucessEvent.
         BrnNetworkModuleIO::NetworkOutFburnChallengeSuccessEvent lChallengeSucessEvent;
         ChallengeSuccessManager* lpChallengeManager = static_cast<ChallengeSuccessManager*>(lpUserData);
-        CGS_ASSERT_AT(lpChallengeManager != 0, "lpChallengeManager", CGS_ARTIST_FILE, 758);
+        CGS_ASSERT_AT(lpChallengeManager, "lpChallengeManager", CGS_ARTIST_FILE, 758);
 
         FburnChallengeSuccessMessage* lpChallengeSuccessMessage =
             reinterpret_cast<FburnChallengeSuccessMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpChallengeSuccessMessage != 0, "lpChallengeSuccessMessage", CGS_ARTIST_FILE, 762);
+        CGS_ASSERT_AT(lpChallengeSuccessMessage, "lpChallengeSuccessMessage", CGS_ARTIST_FILE, 762);
 
         // ARTIST's text names the frame member miFramesSinceNetworkStart (+0x08).
         CGS_ASSERT_AT(lpChallengeSuccessMessage->Retrieve(&lChallengeSucessEvent.miFramesSinceNetworkStart,
@@ -623,12 +621,12 @@ namespace BrnNetwork
                    "lChallengeSucessEvent.mabSuccessfulActions, lChallengeSucessEvent.mabAccumulationThisFrame, "
                    "lChallengeSucessEvent.mafActionScores )", CGS_ARTIST_FILE, 768);
 
-        CGS_ASSERT_AT(lpChallengeManager->mpNetworkModule != 0,
+        CGS_ASSERT_AT(lpChallengeManager->mpNetworkModule,
                    "lpChallengeManager->mpNetworkModule", CGS_ARTIST_FILE, 771);
         lChallengeSucessEvent.meActiveRaceCarIndex =
             lpChallengeManager->mpNetworkModule->GetActiveRaceCarIndex(liFromPlayerID);
 
-        CGS_ASSERT_AT(lpChallengeManager->mpNetworkModule->GetNetworkEventQueue() != 0,
+        CGS_ASSERT_AT(lpChallengeManager->mpNetworkModule->GetNetworkEventQueue(),
                    "lpChallengeManager->mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 775);
         lpChallengeManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lChallengeSucessEvent);
     }

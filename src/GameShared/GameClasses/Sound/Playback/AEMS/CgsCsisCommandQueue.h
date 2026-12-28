@@ -121,11 +121,11 @@ inline CsisSetClassHandleCommand::CsisSetClassHandleCommand(uintptr_t luCommandC
     muSystemCrc = lpuCommandBuffer[3];
     muInterfaceCrc = lpuCommandBuffer[4];
 
-    CGS_ASSERT_AT(luCommandCount == 5u,
+    CGS_ASSERT_AT(sizeof(*this) / sizeof(uintptr_t) == luCommandCount,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 137);
 
-    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_SET_CLASS_HANDLE,
+    CGS_ASSERT_AT(E_CSIS_COMMAND_SET_CLASS_HANDLE == GetCommandType(),
         "E_CSIS_COMMAND_SET_CLASS_HANDLE == GetCommandType()",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 138);
 }
@@ -139,11 +139,11 @@ inline CsisCreateCommand::CsisCreateCommand(uintptr_t luCommandCount,
     mpData   = reinterpret_cast<u32*>(lpuCommandBuffer[2]);
     mppClass = reinterpret_cast<Csis::Class**>(lpuCommandBuffer[3]);
 
-    CGS_ASSERT_AT(luCommandCount == 4u,
+    CGS_ASSERT_AT(sizeof(*this) / sizeof(uintptr_t) == luCommandCount,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 169);
 
-    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_CREATE,
+    CGS_ASSERT_AT(E_CSIS_COMMAND_CREATE == GetCommandType(),
         "E_CSIS_COMMAND_CREATE == GetCommandType()",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 170);
 }
@@ -155,11 +155,11 @@ inline CsisReleaseCommand::CsisReleaseCommand(uintptr_t luCommandCount,
 {
     mpClass = reinterpret_cast<Csis::Class*>(lpuCommandBuffer[1]);
 
-    CGS_ASSERT_AT(luCommandCount == 2u,
+    CGS_ASSERT_AT(sizeof(*this) / sizeof(uintptr_t) == luCommandCount,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 195);
 
-    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_RELEASE,
+    CGS_ASSERT_AT(E_CSIS_COMMAND_RELEASE == GetCommandType(),
         "E_CSIS_COMMAND_RELEASE == GetCommandType()",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 196);
 }
@@ -172,11 +172,11 @@ inline CsisUpdateCommand::CsisUpdateCommand(uintptr_t luCommandCount,
     mpClass = reinterpret_cast<Csis::Class*>(lpuCommandBuffer[1]);
     mpData  = reinterpret_cast<u32*>(lpuCommandBuffer[2]);
 
-    CGS_ASSERT_AT(luCommandCount == 3u,
+    CGS_ASSERT_AT(sizeof(*this) / sizeof(uintptr_t) == luCommandCount,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 220);
 
-    CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_UPDATE,
+    CGS_ASSERT_AT(E_CSIS_COMMAND_UPDATE == GetCommandType(),
         "E_CSIS_COMMAND_UPDATE == GetCommandType()",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 221);
 }

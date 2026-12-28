@@ -224,8 +224,8 @@ void AchievementManagerX360::Update(const GameStateModuleIO::PreWorldInputBuffer
         return;
     }
 
-    CGS_ASSERT_AT(miUserIndex >= KI_MIN_USER_INDEX, "miUserIndex >= 0", CGS_ARTIST_FILE, 408);
-    CGS_ASSERT_AT(miUserIndex <= KI_MAX_USER_INDEX, "miUserIndex <= 3", CGS_ARTIST_FILE, 409);
+    CGS_ASSERT_AT(miUserIndex >= 0, "miUserIndex >= 0", CGS_ARTIST_FILE, 408);
+    CGS_ASSERT_AT(miUserIndex <= 3, "miUserIndex <= 3", CGS_ARTIST_FILE, 409);
 
     if (mOverLapped.IsOperationInProgress())
     {
@@ -255,8 +255,8 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
     case KI_STATE_IDLE:
     {
         // This function's own copies of the user-index guard record cpp lines 232 / 233 (0x8238CAB0 / 0x8238CAD8).
-        CGS_ASSERT_AT(miUserIndex >= KI_MIN_USER_INDEX, "miUserIndex >= 0", CGS_ARTIST_FILE, 232);
-        CGS_ASSERT_AT(miUserIndex <= KI_MAX_USER_INDEX, "miUserIndex <= 3", CGS_ARTIST_FILE, 233);
+        CGS_ASSERT_AT(miUserIndex >= 0, "miUserIndex >= 0", CGS_ARTIST_FILE, 232);
+        CGS_ASSERT_AT(miUserIndex <= 3, "miUserIndex <= 3", CGS_ARTIST_FILE, 233);
 
         if (XUserCreateAchievementEnumerator(KU_ACHIEVEMENT_ENUMERATE_TITLE_ID, static_cast<u32>(miUserIndex),
                                              KU_ACHIEVEMENT_ENUMERATE_XUID,
@@ -300,7 +300,7 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
             return false;
         }
 
-        CGS_ASSERT_AT(mAchievementsToWrite.GetFirstNonZeroBit() == CgsContainers::BitArray<KU_NUM_ACHIEVEMENTS>::KI_INVALID_BITINDEX,
+        CGS_ASSERT_AT(mAchievementsToWrite.GetFirstNonZeroBit() == -1,
                    "mAchievementsToWrite.GetFirstNonZeroBit() == -1", CGS_ARTIST_FILE, 318);   // ARTIST 0x8238CCE4: mr r4,r28 (the file)
         mAchievementsToWrite.UnSetAll();
         mAchievementsEarnt.UnSetAll();

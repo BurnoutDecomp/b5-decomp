@@ -68,7 +68,7 @@ namespace CgsGui
     // heap pointer there.)
     void SaveLoadSystem::CopyImageToBuffer(const void* lpImageFile)
     {
-        CGS_ASSERT_AT(lpImageFile != 0, "lpImageFile", CGS_ARTIST_FILE, 818);
+        CGS_ASSERT_AT(lpImageFile, "lpImageFile", CGS_ARTIST_FILE, 818);
 
         const ImageFileInfo* lpRecord = reinterpret_cast<const ImageFileInfo*>(lpImageFile);
 

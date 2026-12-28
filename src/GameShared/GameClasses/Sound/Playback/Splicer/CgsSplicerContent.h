@@ -134,7 +134,7 @@ inline bool SplicerContent::DoOnPostLoad()
 inline bool SplicerContent::DoOnPreUnload()
 {
     mStatistics.~SpliceBankStatistics();
-    CGS_ASSERT_AT(mpSplicerData != 0, "mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 229);
+    CGS_ASSERT_AT(mpSplicerData, "mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 229);
 
     GetSplicerFactory().GetSpliceManager().ClearSplice(meType);
     mpSplicerData = 0;

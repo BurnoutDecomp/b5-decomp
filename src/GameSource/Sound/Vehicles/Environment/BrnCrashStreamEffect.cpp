@@ -163,7 +163,7 @@ void CrashStreamEffect::UpdateParams(f32 lf32TimeStep)
         const BrnSound::Logic::GlobalStateManager* lpMgr =
             static_cast<BrnSound::Logic::GlobalStateManager*>(
                 GetBrnLogicModule()->GetEnvironment().GetStateManager(0));
-        CGS_ASSERT_AT(lpMgr != 0, "lpMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 206);
+        CGS_ASSERT_AT(lpMgr, "lpMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 206);
         mSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()),
                         static_cast<u32>(lpMgr->GetSubmixVoice(
                             BrnSound::Logic::GlobalStateManager::E_SUBMIX_VOICE_COLLISION)
@@ -191,7 +191,7 @@ void CrashStreamEffect::UpdateParams(f32 lf32TimeStep)
     BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMgr =
         static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
             GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT_AT(lpStreamingStateMgr != 0, "lpStreamingStateMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 242);
+    CGS_ASSERT_AT(lpStreamingStateMgr, "lpStreamingStateMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 242);
     BrnSound::Logic::Streaming::StreamStopRequest lStopRequest(this, 0.0f);
     lpStreamingStateMgr->PostStreamRequest(lStopRequest);
 
@@ -230,7 +230,7 @@ bool CrashStreamEffect::Detach()
         static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
             static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
                 ->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_CRASHSTREAMEFFECT_CPP_FILE, 297);
+    CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_CRASHSTREAMEFFECT_CPP_FILE, 297);
     lpStreamingStateMan->PostStreamRequest(
         BrnSound::Logic::Streaming::StreamStopRequest(this, 0.25f));
     return true;

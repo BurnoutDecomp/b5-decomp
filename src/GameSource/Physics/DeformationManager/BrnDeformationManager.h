@@ -773,7 +773,7 @@ namespace Deformation
         if (lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
             const u16 lu16RaceCarIndex = lEntityId.GetEntityIndex();
-            CGS_ASSERT_AT(lu16RaceCarIndex < 8u, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
+            CGS_ASSERT_AT(lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
                           CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 701);
             return ma8RaceCarToModelIndex[lu16RaceCarIndex];
         }
@@ -872,13 +872,13 @@ namespace Deformation
         if (lID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
             const u16 lu16RaceCarIndex = lID.GetEntityIndex();
-            CGS_ASSERT_AT(lu16RaceCarIndex < 8u, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
+            CGS_ASSERT_AT(lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
                           CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 736);
             return ma8RaceCarToModelIndex[lu16RaceCarIndex];
         }
 
         const u16 lu16TrafficGlobalIndex = lID.GetEntityIndex();
-        CGS_ASSERT_AT(lu16TrafficGlobalIndex < 0x258u, "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
+        CGS_ASSERT_AT(lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC, "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
                       CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 745);
         return ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex];
     }

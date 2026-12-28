@@ -186,10 +186,10 @@ namespace BrnNetwork
         CGS_ASSERT_AT(meGetGameIDState == E_GET_ID_STATE_IDLE,
             "meGetGameIDState == E_GET_ID_STATE_IDLE", CGS_ARTIST_FILE, 423 /* ARTIST 0x82548AD8 */);
 
-        CGS_ASSERT_AT(lpPlayerName != 0,
+        CGS_ASSERT_AT(lpPlayerName,
             "lpPlayerName", CGS_ARTIST_FILE, 425 /* ARTIST 0x82548AFC */);
         // X360 checks the first name byte is non-zero (the inlined PlayerName::IsEmpty()).
-        CGS_ASSERT_AT(lpPlayerName->macName[0] != '\0',
+        CGS_ASSERT_AT(!lpPlayerName->IsEmpty(),
             "!lpPlayerName->IsEmpty()", CGS_ARTIST_FILE, 426 /* ARTIST 0x82548B24 */);
 
 

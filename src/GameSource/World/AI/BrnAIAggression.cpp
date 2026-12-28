@@ -926,7 +926,7 @@ void BrnAI::AIAggression::UpdateAggressionStateOvertakeToSlam(const AICar* /*lpP
 // True when the candidate car's speed is below the minimum required to be worth targeting.
 bool AIAggression::CarIsTooSlow(const AICar* lpCar)
 {
-    CGS_ASSERT_AT(lpCar != 0,
+    CGS_ASSERT_AT(lpCar,
         "lpCar",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../World/AI/BrnAIAggression.cpp", 1179 /* ARTIST 0x8276696C */);
@@ -1537,7 +1537,7 @@ void AIAggression::StopAttacking(EStopAttack leStopAttack)
         const f32 lfWaitTime = vpu::Lerp(KF_MAX_POST_ATTACK_WAIT_TIME, KF_MIN_POST_ATTACK_WAIT_TIME, mpCar->GetAggressiveness()->GetAggressionLevel());
 
         // `fcmpu wait, 0.0 ; bge` @0x82793DEC/0x82793DF0 skips the assert on an unordered compare.
-        CGS_ASSERT_AT(!(lfWaitTime < 0.0f), "lfWaitTime >= 0.0f", CGS_ARTIST_FILE, 1971);
+        CGS_ASSERT_AT(lfWaitTime >= 0.0f, "lfWaitTime >= 0.0f", CGS_ARTIST_FILE, 1971);
 
         if ( leStopAttack == E_AGGRESSION_ATTACKAGAIN && lfWaitTime < 0.1f )
         {

@@ -175,7 +175,7 @@ namespace CgsGui
         // and then hashes it with no null arm (0x8284A24C..0x8284A278), reloading the table slot for the hash.
         for (s32 liIndex = 0; liIndex < KI_NUM_RESERVED_VARIABLES; ++liIndex)
         {
-            CGS_ASSERT_AT(mpacReservedVariableNames[liIndex] != 0, "mpacReservedVariableNames[liIndex]",
+            CGS_ASSERT_AT(mpacReservedVariableNames[liIndex], "mpacReservedVariableNames[liIndex]",
                           CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 934);
             mauReservedVariablesHashes[liIndex] = CgsContainers::CgsHash::CalculateHash(
                 mpacReservedVariableNames[liIndex]);

@@ -204,7 +204,7 @@ bool HudMessageDirector::IsMessageAllowed(CgsID lMessageID) const
 // unsupported game mode" arm and every message is suppressed. Reproduced as written.
 bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 307);   // cpp:307
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 307);   // cpp:307
 
     // ARTIST 0x824F2B74..0x824F2B98: a jump table over game mode + 1 (-1, 0 and 2..9 offline, 10..17 online, mode 1
     // and everything else the default arm), then the shared crashed-state tail. DWARF: GuiCache::GetGameMode().
@@ -279,7 +279,7 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
     char lacMessageId[13];   // DWARF cpp:214 (char[13]; CgsID converts to at most 12 characters + NUL)
     CgsIDConvertToString(lpMessage->mMessageIdHash, lacMessageId);
 
-    CGS_ASSERT_AT(mpController != 0, "mpController", CGS_ARTIST_FILE, 222);   // cpp:222
+    CGS_ASSERT_AT(mpController, "mpController", CGS_ARTIST_FILE, 222);   // cpp:222
 
     const s32 liIndex = mpController->GetIndexFromMessageHash(lpMessage->mMessageIdHash);
     if (liIndex == -1)
@@ -335,7 +335,7 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
 void HudMessageDirector::AddMessage(const GuiHudMessage* lpMessage, bool lbForce)
 {
     CGS_ASSERT_STREAM_AT(lpMessage != NULL, "Message is invalid", CGS_ARTIST_FILE, 162);   // cpp:162
-    CGS_ASSERT_AT(mpController != 0, "mpController", CGS_ARTIST_FILE, 163);         // cpp:163
+    CGS_ASSERT_AT(mpController, "mpController", CGS_ARTIST_FILE, 163);         // cpp:163
 
     FilterAndSendOffMessage(lpMessage, lbForce);
 }
@@ -403,7 +403,7 @@ void HudMessageDirector::Construct(CgsGui::ModelModule* lpModelModule,
     // ARTIST82508FA0: retain the original owner diagnostic and continuation.
     CGS_ASSERT_AT(lpModelModule,
         "lpModelModule", "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageDirector.cpp", 80);
-    CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 81);         // cpp:81
+    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 81);         // cpp:81
 
     mpModelModule = lpModelModule;
     mpGuiCache    = lpGuiCache;

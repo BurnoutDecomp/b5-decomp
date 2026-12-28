@@ -198,7 +198,7 @@ void BehaviourFixedCam::SetupTweaker(Utils::Tweaker& lrTweaker)
 {
     lrTweaker.Construct();
 
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters", "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourFixedCam.cpp", 180);   // cpp:180
+    CGS_ASSERT_AT(mpParameters, "mpParameters", "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourFixedCam.cpp", 180);   // cpp:180
 
     Parameters* lpParams = const_cast<Parameters*>(mpParameters);
     lrTweaker.AddMapping("Roll", &lpParams->mfMaxDutch, 0.5f /* 0x82001DA0 */,

@@ -384,7 +384,7 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------
     void PostRoundManager::StartProcess(EProcess leProcess, Callback lCallback, void* lpCallbackUserData)
     {
-        CGS_ASSERT_AT(lCallback != 0, "lCallback", CGS_ARTIST_FILE, 429);
+        CGS_ASSERT_AT(lCallback, "lCallback", CGS_ARTIST_FILE, 429);
         CGS_ASSERT_STREAM_AT(mCallback == 0,
             "Process already started! meCurrentProcess=" << static_cast<s32>(meCurrentProcess)
             << " when trying to start leProcess=" << static_cast<s32>(leProcess),
@@ -417,13 +417,13 @@ namespace BrnNetwork
     {
         mbDidTheUserQuit = lbQuit;
 
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 562 /* ARTIST 0x82567710 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(),
             "mpNetworkManager->GetServerInterface()",
             CGS_ARTIST_FILE, 563 /* ARTIST 0x82567738 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetConnectionComponent(),
             "mpNetworkManager->GetServerInterface()->GetConnectionComponent()",
             CGS_ARTIST_FILE, 564 /* ARTIST 0x82567764 */);
 
@@ -474,7 +474,7 @@ namespace BrnNetwork
         // assert (one store; a block-local declaration stores the base and derived vftables).
         PlayerParams lLocalPlayerParams;
 
-        CGS_ASSERT_AT(mCallback != 0,
+        CGS_ASSERT_AT(mCallback,
             "mCallback",
             CGS_ARTIST_FILE, 460 /* ARTIST 0x825674B8 */);
 
@@ -483,12 +483,12 @@ namespace BrnNetwork
             << "ProcessComplete " << lbSuccess << "\n";
 
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface",
             CGS_ARTIST_FILE, 465 /* ARTIST 0x82567558 */);
 
         CgsNetwork::ServerInterfaceGames* lpServerInterfaceGames = lpServerInterface->GetGameComponent();
-        CGS_ASSERT_AT(lpServerInterfaceGames != 0,
+        CGS_ASSERT_AT(lpServerInterfaceGames,
             "lpServerInterfaceGames",
             CGS_ARTIST_FILE, 468 /* ARTIST 0x82567580 */);
 
@@ -525,10 +525,10 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager != 0,
+        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager,
             "lpPostRoundManager->mpNetworkManager",
             CGS_ARTIST_FILE, 885 /* ARTIST 0x82567CCC */);
-        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager->GetServerInterface() != 0,
+        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager->GetServerInterface(),
             "lpPostRoundManager->mpNetworkManager->GetServerInterface()",
             CGS_ARTIST_FILE, 886 /* ARTIST 0x82567CF4 */);
 
@@ -546,7 +546,7 @@ namespace BrnNetwork
                 << liLastError << "\n";
         }
 
-        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent(),
             "lpPostRoundManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent()",
             CGS_ARTIST_FILE, 900 /* ARTIST 0x82567D7C */);
 
@@ -585,12 +585,12 @@ namespace BrnNetwork
             << "Starting action " << __FUNCTION__ << "\n";
 
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface",
             CGS_ARTIST_FILE, 665 /* ARTIST 0x825450D8 */);
 
         CgsNetwork::ServerInterfaceGames* lpServerInterfaceGames = lpServerInterface->GetGameComponent();
-        CGS_ASSERT_AT(lpServerInterfaceGames != 0,
+        CGS_ASSERT_AT(lpServerInterfaceGames,
             "lpServerInterfaceGames",
             CGS_ARTIST_FILE, 668 /* ARTIST 0x82545100 */);
 
@@ -691,12 +691,12 @@ namespace BrnNetwork
             << "Starting action " << __FUNCTION__ << "\n";
 
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface",
             CGS_ARTIST_FILE, 698 /* ARTIST 0x825678B4 */);
 
         CgsNetwork::ServerInterfaceGames* lpServerInterfaceGames = lpServerInterface->GetGameComponent();
-        CGS_ASSERT_AT(lpServerInterfaceGames != 0,
+        CGS_ASSERT_AT(lpServerInterfaceGames,
             "lpServerInterfaceGames",
             CGS_ARTIST_FILE, 701 /* ARTIST 0x825678DC */);
 
@@ -732,12 +732,12 @@ namespace BrnNetwork
             << "Starting action " << __FUNCTION__ << "\n";
 
         BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface",
             CGS_ARTIST_FILE, 750 /* ARTIST 0x82567A40 */);
 
         CgsNetwork::ServerInterfaceGames* lpServerInterfaceGames = lpServerInterface->GetGameComponent();
-        CGS_ASSERT_AT(lpServerInterfaceGames != 0,
+        CGS_ASSERT_AT(lpServerInterfaceGames,
             "lpServerInterfaceGames",
             CGS_ARTIST_FILE, 753 /* ARTIST 0x82567A68 */);
 

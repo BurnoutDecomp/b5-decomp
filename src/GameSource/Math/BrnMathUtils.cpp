@@ -37,11 +37,11 @@ namespace BrnMath
     // DWARF BrnMathUtils.cpp:83 (ARTIST 0x82540AB8), local lPointCenterVector :93. A point on a face is outside.
     bool IsPointInsideBox(Vector3 lPoint, Matrix44Affine lBoxTransform, Vector3 lBoxDimensions)
     {
-        CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lBoxTransform, VecFloat(rw::math::fpu::EPSILON)),
+        CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lBoxTransform),
                       "RwMath::IsOrthogonal3x3( lBoxTransform )", CGS_ARTIST_BRNMATHUTILS_FILE, 85);
-        CGS_ASSERT_AT(IsNormal(lBoxTransform.GetX()), "IsNormal( lBoxTransform.XAxis() )", CGS_ARTIST_BRNMATHUTILS_FILE, 86);
-        CGS_ASSERT_AT(IsNormal(lBoxTransform.GetY()), "IsNormal( lBoxTransform.YAxis() )", CGS_ARTIST_BRNMATHUTILS_FILE, 87);
-        CGS_ASSERT_AT(IsNormal(lBoxTransform.GetZ()), "IsNormal( lBoxTransform.ZAxis() )", CGS_ARTIST_BRNMATHUTILS_FILE, 88);
+        CGS_ASSERT_AT(IsNormal(lBoxTransform.XAxis()), "IsNormal( lBoxTransform.XAxis() )", CGS_ARTIST_BRNMATHUTILS_FILE, 86);
+        CGS_ASSERT_AT(IsNormal(lBoxTransform.YAxis()), "IsNormal( lBoxTransform.YAxis() )", CGS_ARTIST_BRNMATHUTILS_FILE, 87);
+        CGS_ASSERT_AT(IsNormal(lBoxTransform.ZAxis()), "IsNormal( lBoxTransform.ZAxis() )", CGS_ARTIST_BRNMATHUTILS_FILE, 88);
         CGS_ASSERT_AT(lBoxDimensions.X() >= 0.0f, "lBoxDimensions.X() >= 0.0f", CGS_ARTIST_BRNMATHUTILS_FILE, 89);
         CGS_ASSERT_AT(lBoxDimensions.Y() >= 0.0f, "lBoxDimensions.Y() >= 0.0f", CGS_ARTIST_BRNMATHUTILS_FILE, 90);
         CGS_ASSERT_AT(lBoxDimensions.Z() >= 0.0f, "lBoxDimensions.Z() >= 0.0f", CGS_ARTIST_BRNMATHUTILS_FILE, 91);

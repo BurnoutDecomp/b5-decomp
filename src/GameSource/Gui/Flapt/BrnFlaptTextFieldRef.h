@@ -173,8 +173,8 @@ inline void TextFieldRef::Construct(void* lpTextFieldInstance,
                                       void* lpTransform)
 {
     CGS_ASSERT_AT(lpTextFieldInstance != 0, "lpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 210 /* ARTIST 0x8246B030 */);
-    CGS_ASSERT_AT(lpParentMovie != 0, "lpParentMovie", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 211 /* ARTIST 0x8246B054 */);
-    CGS_ASSERT_AT(lpTransform != 0, "lpTransform", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 212 /* ARTIST 0x8246B078 */);
+    CGS_ASSERT_AT(lpParentMovie, "lpParentMovie", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 211 /* ARTIST 0x8246B054 */);
+    CGS_ASSERT_AT(lpTransform, "lpTransform", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_H_FILE, 212 /* ARTIST 0x8246B078 */);
 
     mpTextFieldInst = lpTextFieldInstance;
     mpParentMovie       = lpParentMovie;

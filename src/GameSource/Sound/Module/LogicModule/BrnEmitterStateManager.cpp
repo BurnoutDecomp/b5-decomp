@@ -160,7 +160,7 @@ bool EmitterStateManager::Prepare()
         mePrepareState = E_PREPARE_BEGIN;
         BrnSound::Module::SoundLogicModule* lpLogicModule =
             static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_EMITTERSTATEMANAGER_CPP_FILE, 72);
+        CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_EMITTERSTATEMANAGER_CPP_FILE, 72);
         mSoundScene.Construct();
         mSoundScene.Prepare(lpLogicModule, KPC_RESOURCE_EXT);
         LoadAsset(KPC_EMITTERS_BUNDLE, 0,

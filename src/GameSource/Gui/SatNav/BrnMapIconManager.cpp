@@ -165,7 +165,7 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetDriveThroughOrJun
         liIconIndex = liIndex - GetNumRivalIcons();
     }
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2668);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2668);
 
     bool lbIsMarkedManOrRoadRage =
         (mpGuiCache->GetGameMode() == E_MODE_ROAD_RAGE ||
@@ -229,7 +229,7 @@ void MapIconManager::AppendExpectedAptComponents()
 // really does read it twice on the console.
 s32 MapIconManager::GetDriveThroughAndJunkyardCount() const
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2720);   // :2720 (non-gating)
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2720);   // :2720 (non-gating)
 
     s32 liDriveThroughCount = 0;
     s32 liIconIndex;
@@ -351,7 +351,7 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetRivalIconAtIndex(
 void MapIconManager::GetSatNavIconPositions(Vector2* lpav2Positions, s32* lpiNumIcons)
 {
     CGS_ASSERT_AT(lpiNumIcons != 0, "lpiNumIcons != NULL", "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.cpp", 2484 /* ARTIST 0x8250A744 */);   // :2484 (non-gating)
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.cpp", 2485 /* ARTIST 0x8250A774 */);             // :2485 (non-gating)
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.cpp", 2485 /* ARTIST 0x8250A774 */);             // :2485 (non-gating)
 
     *lpiNumIcons = 0;
 
@@ -429,7 +429,7 @@ void MapIconManager::GetSatNavIconPositions(Vector2* lpav2Positions, s32* lpiNum
 // controller/cache/zoom tail).
 void MapIconManager::Construct(GuiCache* lpGuiCache)
 {
-    CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 144 /* ARTIST 0x824FA124 */);   // BrnMapIconManager.cpp:144 (non-gating)
+    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 144 /* ARTIST 0x824FA124 */);   // BrnMapIconManager.cpp:144 (non-gating)
     mpGuiCache = lpGuiCache;
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -489,8 +489,8 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
     GuiEventDrawEventIcons::EIconDisplayType leEventIconDisplayType,
     const char* lpcIconParentName)
 {
-    CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 263);   // :263 (non-gating)
-    CGS_ASSERT_AT(lpcComponentName != 0, "lpcComponentName", CGS_ARTIST_FILE, 264);   // :264 (non-gating)
+    CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE, 263);   // :263 (non-gating)
+    CGS_ASSERT_AT(lpcComponentName, "lpcComponentName", CGS_ARTIST_FILE, 264);   // :264 (non-gating)
 
     // ARTIST 0x82520D78..0x82520E00: the verbose trace (message filter bit 0, CgsDev::Log::gpDebugPrint 0x82F31904)
     // runs on every call, before the owner handshake.
@@ -541,14 +541,14 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
         mbAllowRivalSelection     = false;                            // +0x7081
         mbAllowPlayerSelection    = (lCurrentOwnerId != E_CRASHNAV_MAP_ONLINE_SELECT_ROUTE); // +0xA1B1
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 313);   // :313 (non-gating)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 313);   // :313 (non-gating)
         mRoadSignIconManager.Prepare(lpStateInterface, mpGuiCache);
         mRoadSignIconManager.SetSignsVisible(lbUseRoadSigns);
         mbUseRoadSigns = lbUseRoadSigns;                              // +0xA1B0
 
         if (leEventIconDisplayType != GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 321);   // :321 (non-gating)
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 321);   // :321 (non-gating)
             // The console passes the constant display type 0 (offline events), no fade and
             // no ignore list here, whatever leEventIconDisplayType is; the requested type is
             // only latched below.
@@ -626,7 +626,7 @@ void MapIconManager::SetIconsVisible(bool lbVisible)
 // (their icons clamp to its edge); the other records are tested against the zoomed world rect.
 void MapIconManager::UpdateSatNavInfo(const GuiEventUpdateSatNav* lpSatNavInfo)
 {
-    CGS_ASSERT_AT(lpSatNavInfo != 0, "NULL != lpSatNavInfo", CGS_ARTIST_FILE, 354);
+    CGS_ASSERT_AT(NULL != lpSatNavInfo, "NULL != lpSatNavInfo", CGS_ARTIST_FILE, 354);
 
     if (!mbShowingOnlineRoute && !mbShowingPreRaceRoute)
     {
@@ -707,7 +707,7 @@ void MapIconManager::UpdateSatNavInfo(const GuiEventUpdateSatNav* lpSatNavInfo)
 // the flag tail (+0xAA19..+0xAA1D).
 void MapIconManager::UpdateSatNavParams(const GuiEventSatNavParameters* lpParams)
 {
-    CGS_ASSERT_AT(lpParams != 0, "lpParams", CGS_ARTIST_FILE, 766 /* ARTIST 0x824F4494 */);   // :766 (non-gating)
+    CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_FILE, 766 /* ARTIST 0x824F4494 */);   // :766 (non-gating)
     mbRivalFovFreeburn          = lpParams->mbRivalFovFreeBurn;           // +0xAA19
     mbRivalFovRace              = lpParams->mbRivalFovRace;               // +0xAA1A
     mbUseTrajectory             = lpParams->mbViewTrajectory;             // +0xAA1B
@@ -833,7 +833,7 @@ MapIconBrnBase::IconState MapIconManager::GetSatNavIconStateForRival(GuiEventUpd
 
     if (lpSatNavIconInfo->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2253);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2253);
         leRivalActiveRaceCarIndex = lpSatNavIconInfo->GetActiveRaceCarIndex();
         CGS_ASSERT_AT(leRivalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                       "leRivalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2256);
@@ -957,7 +957,7 @@ MapIconBrnBase::IconState MapIconManager::GetCrashNavIconStateForRival(
                          "Unexpected sat nav icon type: " << lpIcon->GetIconType() << "\n", CGS_ARTIST_FILE, 2414);
     if (lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2419);   // cpp2419
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2419);   // cpp2419
         const EActiveRaceCarIndex leRivalActiveRaceCarIndex =
             static_cast<EActiveRaceCarIndex>(lpIcon->GetActiveRaceCarIndex());
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerData = mpGuiCache->GetOnlinePlayerInfo(leRivalActiveRaceCarIndex);
@@ -1027,7 +1027,7 @@ bool MapIconManager::IsTrackedIcon(const SatNavIconInfo* lpIcon)
         {
             s32        liIndex;                                              // DWARF :2753
             const u16* lpLandmarkIndex = mpGuiCache->GetTargetLandmarks();   // DWARF :2754
-            CGS_ASSERT_AT(lpLandmarkIndex != 0, "lpLandmarkIndex", CGS_ARTIST_FILE, 2788);
+            CGS_ASSERT_AT(lpLandmarkIndex, "lpLandmarkIndex", CGS_ARTIST_FILE, 2788);
             for (liIndex = 0; liIndex < mpGuiCache->GetNumTargetLandmarks(); ++liIndex)
             {
                 if (lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_LANDMARK &&
@@ -1062,12 +1062,12 @@ bool MapIconManager::IsTrackedIcon(const SatNavIconInfo* lpIcon)
 bool MapIconManager::IsStartIcon(const SatNavIconInfo* lpIcon)
 {
     CGS_ASSERT_AT(lpIcon != 0, "lpSatNavIconInfo", CGS_ARTIST_FILE, 2835 /* ARTIST 0x824F4BF8 */);
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2836 /* ARTIST 0x824F4C28 */);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2836 /* ARTIST 0x824F4C28 */);
     if ((mbIsDisplayingEventInfo || mpGuiCache->GetInEventColouringGate()) && mpGuiCache->GetNumPresetRaces() > 0)
     {
         CGS_ASSERT_AT(mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces(), "mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces()", CGS_ARTIST_FILE, 2842 /* ARTIST 0x824F4C90 */);
         const PresetRace* lpPresetRace = mpGuiCache->GetPresetRace(mi8CurrentEventIndex);
-        CGS_ASSERT_AT(lpPresetRace != 0, "lpPresetRace", CGS_ARTIST_FILE, 2844 /* ARTIST 0x824F4CC8 */);
+        CGS_ASSERT_AT(lpPresetRace, "lpPresetRace", CGS_ARTIST_FILE, 2844 /* ARTIST 0x824F4CC8 */);
         if (static_cast<u16>(lpPresetRace->GetStartLandmarkIndex()) == static_cast<u16>(lpIcon->mLandmarkIndex))
         {
             return true;
@@ -1080,20 +1080,20 @@ bool MapIconManager::IsStartIcon(const SatNavIconInfo* lpIcon)
 bool MapIconManager::IsPendingRaceLandmark(const SatNavIconInfo* lpIcon) const
 {
     CGS_ASSERT_AT(lpIcon != 0, "lpSatNavIconInfo", CGS_ARTIST_FILE, 2868 /* ARTIST 0x824F4D38 */);
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2869 /* ARTIST 0x824F4D68 */);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2869 /* ARTIST 0x824F4D68 */);
     // The lobby test is the header-inline GsmIO::IsOnlineFreeBurnLobby: ARTIST materialises its bool
     // (0x824F4D80..0x824F4DAC) after the gate test.
     if (mpGuiCache->GetInEventColouringGate() &&
         !BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetGameMode()))
     {
         GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT_AT(lpTracker != 0, "lpTracker", CGS_ARTIST_FILE, 2881 /* ARTIST 0x824F4DD0 */);
+        CGS_ASSERT_AT(lpTracker, "lpTracker", CGS_ARTIST_FILE, 2881 /* ARTIST 0x824F4DD0 */);
         const s32 liNumTracked = lpTracker->GetNumTracked();
         const s32 liCurrentlyTrackedIndex = lpTracker->GetCurrentlyTrackedIndex();
         if (liCurrentlyTrackedIndex < liNumTracked - 1)
         {
             const GuiTracker::TrackerInfo* lpTrackerInfo = lpTracker->GetTrackerInformation(liCurrentlyTrackedIndex + 1);
-            CGS_ASSERT_AT(lpTrackerInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 2889 /* ARTIST 0x824F4E20 */);
+            CGS_ASSERT_AT(lpTrackerInfo, "lpTrackerInfo", CGS_ARTIST_FILE, 2889 /* ARTIST 0x824F4E20 */);
             if (static_cast<u16>(lpTrackerInfo->mTargetLandmarkIndex) == static_cast<u16>(lpIcon->mLandmarkIndex))
             {
                 return true;
@@ -1119,7 +1119,7 @@ bool MapIconManager::IsFinishIcon(const SatNavIconInfo* lpIcon)
         CGS_ASSERT_AT(mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces(),
                       "mi8CurrentEventIndex >= 0 && mi8CurrentEventIndex < mpGuiCache->GetNumPresetRaces()", CGS_ARTIST_FILE, 2925);
         const PresetRace* lpPresetRace = mpGuiCache->GetPresetRace(mi8CurrentEventIndex);
-        CGS_ASSERT_AT(lpPresetRace != 0, "lpPresetRace", CGS_ARTIST_FILE, 2927);
+        CGS_ASSERT_AT(lpPresetRace, "lpPresetRace", CGS_ARTIST_FILE, 2927);
         if (static_cast<u16>(lpPresetRace->GetFinishLandmarkIndex()) == static_cast<u16>(lpIcon->mLandmarkIndex))
         {
             return true;
@@ -1158,14 +1158,14 @@ bool MapIconManager::IsActiveLandmark(const SatNavIconInfo* lpSatNavIconInfo)
              && mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT)
     {
         GuiTracker* lpGuiTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT_AT(lpGuiTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 2979);
+        CGS_ASSERT_AT(lpGuiTracker, "lpGuiTracker", CGS_ARTIST_FILE, 2979);
         luNumActiveLandmarks    = static_cast<u8>(lpGuiTracker->GetNumActivelyTrackedLandmarks());
         lpActiveLandmarkIndices = lpGuiTracker->GetActivelyTrackedLandmarks();
     }
     else if (mpGuiCache->GetInEventColouringGate())
     {
         GuiTracker* lpGuiTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT_AT(lpGuiTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 2997);
+        CGS_ASSERT_AT(lpGuiTracker, "lpGuiTracker", CGS_ARTIST_FILE, 2997);
         luNumActiveLandmarks    = static_cast<u8>(lpGuiTracker->GetNumActivelyTrackedLandmarks());
         lpActiveLandmarkIndices = lpGuiTracker->GetActivelyTrackedLandmarks();
     }
@@ -1177,7 +1177,7 @@ bool MapIconManager::IsActiveLandmark(const SatNavIconInfo* lpSatNavIconInfo)
             mpGuiCache->GetLandmarkInfoAtPositionInList(liIndex, &lLandmarkInfo);
             if (IsLandmark(&lLandmarkInfo))
             {
-                CGS_ASSERT_AT(liNumLandmarkIcons < 512,
+                CGS_ASSERT_AT(liNumLandmarkIcons < static_cast<int32_t>(sizeof(laBuiltLandmarkList) / sizeof(laBuiltLandmarkList[0])),
                               "liNumLandmarkIcons < static_cast<int32_t>( sizeof(laBuiltLandmarkList) / sizeof(laBuiltLandmarkList[0]) )",
                               CGS_ARTIST_FILE, 3014);
                 laBuiltLandmarkList[liNumLandmarkIcons] = lLandmarkInfo.mLandmarkIndex;
@@ -1617,7 +1617,7 @@ void MapIconManager::UpdateSatNavIcons()
                         if (mbRotateSatNav)
                         {
                             const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                            CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1739);
+                            CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 1739);
                             lfRotation = lpPlayerInfo->mfRotation - lpSatNavIconInfo->mfRotation;
                         }
                         else
@@ -1646,7 +1646,7 @@ void MapIconManager::UpdateSatNavIcons()
                 if (mbRotateSatNav)
                 {
                     const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                    CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1776);
+                    CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 1776);
                     lpSatNavIcon->SetRotation(lpPlayerInfo->mfRotation - lpSatNavIconInfo->mfRotation);
                 }
                 else
@@ -1658,7 +1658,7 @@ void MapIconManager::UpdateSatNavIcons()
             case SatNavIconInfo::E_SATNAVICON_LANDMARK:
                 if (meIconSizeMode == E_ICONSIZE_SMALL)
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1791);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1791);
                     if (mpGuiCache->GetInEventColouringGate())
                     {
                         if (IsTrackedIcon(lpSatNavIconInfo))
@@ -1675,14 +1675,14 @@ void MapIconManager::UpdateSatNavIcons()
                         }
                         else if (IsPendingRaceLandmark(lpSatNavIconInfo))
                         {
-                            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1810);
+                            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1810);
                             const GuiTracker* lpGuiTracker = mpGuiCache->GetGuiTracker();
-                            CGS_ASSERT_AT(lpGuiTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 1813);
+                            CGS_ASSERT_AT(lpGuiTracker, "lpGuiTracker", CGS_ARTIST_FILE, 1813);
 
                             // The pending landmark only shows while the tracked one is in view.
                             s32 liTrackedIndex = lpGuiTracker->GetCurrentlyTrackedIndex();
                             const GuiTracker::TrackerInfo* lpTrackerInfo = lpGuiTracker->GetTrackerInformation(liTrackedIndex);
-                            CGS_ASSERT_AT(lpTrackerInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 1819);
+                            CGS_ASSERT_AT(lpTrackerInfo, "lpTrackerInfo", CGS_ARTIST_FILE, 1819);
                             if (MapTransform::IsWithinViewport(lpTrackerInfo->mv3Position, 0.0f, 0.0f))
                             {
                                 if (IsFinishIcon(lpSatNavIconInfo))
@@ -2110,7 +2110,7 @@ void MapIconManager::UpdateCrashNavIcons()
                         if (mbRotateSatNav)
                         {
                             const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                            CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1077);
+                            CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 1077);
                             lfRotation = lpPlayerInfo->mfRotation - lpSatNavIconInfo->mfRotation;
                         }
                         else
@@ -2139,7 +2139,7 @@ void MapIconManager::UpdateCrashNavIcons()
                 if (mbRotateSatNav)
                 {
                     const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                    CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 1114);
+                    CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 1114);
                     lpSatNavIcon->SetRotation(lpPlayerInfo->mfRotation - lpSatNavIconInfo->mfRotation);
                 }
                 else
@@ -2151,7 +2151,7 @@ void MapIconManager::UpdateCrashNavIcons()
             case SatNavIconInfo::E_SATNAVICON_LANDMARK:
                 if (meIconSizeMode == E_ICONSIZE_SMALL)
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1129);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1129);
                     if (mpGuiCache->GetInEventColouringGate())
                     {
                         if (IsTrackedIcon(lpSatNavIconInfo))
@@ -2168,14 +2168,14 @@ void MapIconManager::UpdateCrashNavIcons()
                         }
                         else if (IsPendingRaceLandmark(lpSatNavIconInfo))
                         {
-                            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1148);
+                            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1148);
                             const GuiTracker* lpGuiTracker = mpGuiCache->GetGuiTracker();
-                            CGS_ASSERT_AT(lpGuiTracker != 0, "lpGuiTracker", CGS_ARTIST_FILE, 1151);
+                            CGS_ASSERT_AT(lpGuiTracker, "lpGuiTracker", CGS_ARTIST_FILE, 1151);
 
                             // The pending landmark only shows while the tracked one is in view.
                             s32 liTrackedIndex = lpGuiTracker->GetCurrentlyTrackedIndex();
                             const GuiTracker::TrackerInfo* lpTrackerInfo = lpGuiTracker->GetTrackerInformation(liTrackedIndex);
-                            CGS_ASSERT_AT(lpTrackerInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 1157);
+                            CGS_ASSERT_AT(lpTrackerInfo, "lpTrackerInfo", CGS_ARTIST_FILE, 1157);
                             if (MapTransform::IsWithinViewport(lpTrackerInfo->mv3Position, 0.0f, 0.0f))
                             {
                                 if (IsFinishIcon(lpSatNavIconInfo))
@@ -2497,7 +2497,7 @@ void MapIconManager::SetAllowRivalSelection(bool lbAllowRivalSelection)
 // the unchanged path latches nothing (the console falls straight through to the epilogue).
 void MapIconManager::SetUseRoadSigns(bool lbUseRoadSigns, CgsGui::StateInterface* lpStateInterface)
 {
-    CGS_ASSERT_AT(lpStateInterface != 0,
+    CGS_ASSERT_AT(lpStateInterface,
         "lpStateInterface",
             "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.cpp", 3457 /* ARTIST 0x82512404 */);   // cpp:3457
 
@@ -2535,7 +2535,7 @@ void MapIconManager::SetUseEventIcons(GuiEventDrawEventIcons::EIconDisplayType l
                                       u32* lpuUnknown,
                                       s32 liUnknown)
 {
-    CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 3493);   // cpp:3493
+    CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE, 3493);   // cpp:3493
 
     if (meEventIconDisplayType != leIconDisplayType)
     {

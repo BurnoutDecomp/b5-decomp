@@ -320,10 +320,10 @@ namespace BrnTraffic
         VecFloat lfDistance;
         bool lbFoundLane;
 
-        CGS_ASSERT_AT(lpuOutHull != 0, "lpuOutHull", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 339);
-        CGS_ASSERT_AT(lpuOutSection != 0, "lpuOutSection", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 340);
-        CGS_ASSERT_AT(lpfOutParam != 0, "lpfOutParam", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 341);
-        CGS_ASSERT_AT(lpuOutSegment != 0, "lpuOutSegment", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 342);
+        CGS_ASSERT_AT(lpuOutHull, "lpuOutHull", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 339);
+        CGS_ASSERT_AT(lpuOutSection, "lpuOutSection", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 340);
+        CGS_ASSERT_AT(lpfOutParam, "lpfOutParam", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 341);
+        CGS_ASSERT_AT(lpuOutSegment, "lpuOutSegment", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 342);
         CGS_ASSERT_AT(lfMaxDistance < mpPvs->GetCellSize(), "lfMaxDistance < mpPvs->GetCellSize()",
                       CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 343);
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )",

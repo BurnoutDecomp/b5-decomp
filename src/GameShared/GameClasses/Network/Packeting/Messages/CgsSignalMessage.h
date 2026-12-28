@@ -84,9 +84,9 @@ namespace CgsNetwork {
     {
         CGS_ASSERT_AT(!IsMessageValid(),
             "!IsMessageValid()", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 126);
-        CGS_ASSERT_AT(lSendingPlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lSendingPlayerID != K_INVALID_PLAYER_ID,
             "lSendingPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 127);
-        CGS_ASSERT_AT(lRecvingPlayerID != KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lRecvingPlayerID != K_INVALID_PLAYER_ID,
             "lRecvingPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_CGSSIGNALMESSAGE_H_FILE, 128);
         SetSendingPlayerID(lSendingPlayerID);
         SetRecvingPlayerID(lRecvingPlayerID);

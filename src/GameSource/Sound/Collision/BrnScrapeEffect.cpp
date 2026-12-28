@@ -286,7 +286,7 @@ void ScrapeEffect::UpdateParams(f32 /*lf32TimeStep*/)
 {
     mScrapeVoice.Update();                                                              // cpp:234
     CollisionState* lpCollisionState = mpCollisionControl->GetCollisionState();         // cpp:236
-    CGS_ASSERT_AT(lpCollisionState != 0, "lpCollisionState", BRN_SCRAPEEFFECT_CPP_FILE, 237);
+    CGS_ASSERT_AT(lpCollisionState, "lpCollisionState", BRN_SCRAPEEFFECT_CPP_FILE, 237);
     CgsSound::Utils::DataPoint<CollisionState::ELifetime> leLifeTime = lpCollisionState->GetLifetime();   // cpp:239
 
     mfParam_AEMS_pitch = GetPitch();

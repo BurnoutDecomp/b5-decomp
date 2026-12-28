@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Network/Buddies/DirtySock/CgsBuddyManagerDirtySock.h"
+#include "GameShared/GameClasses/System/CgsXOverlapped.h"
 
 // =============================================================================
 // CgsNetwork::BuddyManagerX360 -- the Xbox 360 platform buddy-list manager.
@@ -107,8 +108,8 @@ namespace CgsNetwork
         s32             miCurrentProfile;                              // +0x138B4 (80052)
 
         // -- async-I/O overlapped wrappers (28 bytes each) --
-        u8              mInviteOverlapped[28];                         // +0x138B8 (80056)
-        u8              mGamerPicOverlapped[28];                       // +0x138D4 (80084)
+        CgsSystem::CgsXOverlapped mInviteOverlapped;                         // +0x138B8 (80056)
+        CgsSystem::CgsXOverlapped mGamerPicOverlapped;                       // +0x138D4 (80084)
 
         // -- pending-invite buffer (XUIDs queued for XInviteSend) --
         u64             maInvitesToBeSent[KI_MAX_INVITES_TO_BUFFER];   // +0x138F0 (80112)

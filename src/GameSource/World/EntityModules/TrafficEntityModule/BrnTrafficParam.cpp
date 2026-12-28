@@ -117,18 +117,18 @@ void Param::Initialise(u32 luHullIndex,
     // The asserts carry ARTIST's unity path and lines (0x82755F98.., read from the image: 126 / 127 / 130 / 131 /
     // 132 / 133 / 135 / 137); the luParam range check is the inlined FastBitArray::IsBitSet assert (h:396), not a
     // check of its own.
-    CGS_ASSERT_AT(lpVehicleTypeData != 0, "lpVehicleTypeData", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 126);
-    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 127);
+    CGS_ASSERT_AT(lpVehicleTypeData, "lpVehicleTypeData", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 126);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 127);
     CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 130);
     CGS_ASSERT_AT(!IsDying(), "!IsDying()", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 131);
     CGS_ASSERT_AT(!lParamSoaData.mAliveParams.IsBitSet(luParam),
                   "!lParamSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 132);
     CGS_ASSERT_AT(!lParamSoaData.mDyingParams.IsBitSet(luParam),
                   "!lParamSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 133);
-    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 135);
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 135);
 
     lpSection = lpHull->GetSection(luSectionIndex);
-    CGS_ASSERT_AT(lpSection != 0, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 137);
+    CGS_ASSERT_AT(lpSection, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 137);
 
     muSectionIndex      = static_cast<u8>(luSectionIndex);
     muStartHullIndex    = KU_INVALID_HULL;
@@ -209,10 +209,10 @@ void Param::ReinsertInLanes(u32 luHullIndex,
     u32 luSide;
 
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 217);
-    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 219);
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 219);
 
     lpSection = lpHull->GetSection(luSectionIndex);
-    CGS_ASSERT_AT(lpSection != 0, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 221);
+    CGS_ASSERT_AT(lpSection, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 221);
 
     muStartHullIndex    = muHullIndex;
     muStartSectionIndex = muSectionIndex;

@@ -74,7 +74,7 @@ bool SaveLoadSystem::Prepare(CgsMemory::HeapMalloc* pHeap,
     mpMemcardInterface->SetMonitor(1);
     mpMugshotBufferData = pLinear->Malloc(miExtraFilesSizeBytes *
         miNumberOfMugshotsPerType * miNumberOfMugshotTypes);
-    CGS_ASSERT_AT(mpMugshotBufferData != 0, "mpMugshotBufferData", CGS_ARTIST_SAVELOAD_FILE, 247);
+    CGS_ASSERT_AT(mpMugshotBufferData, "mpMugshotBufferData", CGS_ARTIST_SAVELOAD_FILE, 247);
     HANDLE file = CreateFileA(mpacSaveFilePath, GENERIC_READ, FILE_SHARE_READ,
                              0, OPEN_EXISTING, 0, 0);
     XenonFileInputStream stream(file);

@@ -432,7 +432,7 @@ namespace BrnGui
             }
             else if (CgsSystem::HardwareSku::GetSku() == CgsLanguage::E_SKU_EURO_2)
             {
-                CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 793);   // ARTIST 0x824CD304
+                CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 793);   // ARTIST 0x824CD304
 
                 if (mpGuiCache->GetLanguage() == CgsLanguage::E_LANGUAGE_FRENCH)   // ARTIST 0x824CD328
                 {
@@ -718,7 +718,7 @@ namespace BrnGui
             {
                 const GuiEventKeyboardResponse* lpKeyboardResponse =
                     reinterpret_cast<const GuiEventKeyboardResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard != 0, "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 237);   // cpp:237
+                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard, "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 237);   // cpp:237
 
                 mpGuiKeyboard = lpKeyboardResponse->lpKeyboard;   // `stw r11, 0x1284` -- a real store
 

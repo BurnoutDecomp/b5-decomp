@@ -102,7 +102,7 @@ namespace CgsNetwork
 
         if (GetData() != 0 && GetDataSize() != 0)
         {
-            CGS_ASSERT_AT(strlen(GetPattern()) < static_cast<size_t>(GetPatternLength()),
+            CGS_ASSERT_AT(strlen(GetPattern()) < (size_t) GetPatternLength(),
                 "strlen( GetPattern()) < (size_t) GetPatternLength()", lpcSource, 110);
             TagFieldSetStructure(lpcString, liLength, "PARAMS",
                                  GetData(), static_cast<s32>(GetDataSize()), GetPattern());
@@ -155,7 +155,7 @@ namespace CgsNetwork
 
         if (GetData() != 0 && GetDataSize() != 0)
         {
-            CGS_ASSERT_AT(strlen(GetPattern()) < static_cast<size_t>(GetPatternLength()),
+            CGS_ASSERT_AT(strlen(GetPattern()) < (size_t) GetPatternLength(),
                           "strlen( GetPattern()) < (size_t) GetPatternLength()",
                           CGS_ARTIST_FILE, 175 /* ARTIST 0x82877798 */);
             TagFieldGetStructure(lpRecord->strParams, GetData(), GetDataSize(), GetPattern());

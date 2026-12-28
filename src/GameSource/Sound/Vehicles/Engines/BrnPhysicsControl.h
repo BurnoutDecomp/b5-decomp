@@ -169,7 +169,7 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     {
         const BrnSound::Vehicles::VehicleState* lpVehicleState =
             static_cast<const BrnSound::Vehicles::VehicleState*>(GetStateBase());
-        CGS_ASSERT_AT(lpVehicleState != 0, "lpVehicleState", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 435);
+        CGS_ASSERT_AT(lpVehicleState, "lpVehicleState", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 435);
         return lpVehicleState->GetEngineComponentName(aeComponentType);
     }
     // @ 0x82682D10 (DWARF h:269). Read VehicleState's mEngineComponentKey[type].
@@ -179,7 +179,7 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     // the body into the rest (EnclosureControl::UpdateParams 0x826F4F8C..0x826F4FB4).
     const BrnSound::Vehicles::VehicleData* GetRawPhysicsData() const
     {
-        CGS_ASSERT_AT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
+        CGS_ASSERT_AT(mpVehiclePhysicsData, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
         return mpVehiclePhysicsData;
     }
     const PhysicsData& GetPhysicsData() const { return mProcessedPhysicsData; }

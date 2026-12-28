@@ -299,7 +299,7 @@ namespace BrnPhysics { namespace Deformation {
         {
             do
             {
-                CGS_ASSERT_AT(liIndex < mpSpec->GetNumberOfDrivenPoints(),
+                CGS_ASSERT_AT(liIndex < GetNumberOfDrivenPoints(),
                     "liIndex < GetNumberOfDrivenPoints()",
                         BRN_IKBODYPART_H_ASSERT_FILE, 236 /* ARTIST 0x825E773C */);
 

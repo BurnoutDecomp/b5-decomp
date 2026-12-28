@@ -2392,18 +2392,18 @@ namespace BrnGame
     // "leEnumIndex <= BrnGameModule::E_RELEASESTAGE_DONE" at BrnGameModule.h:1443. We use the
     // committed CGS_ASSERT macro with that same expression text (the macro supplies __FILE__ /
     // __LINE__); the original's BrnGameModule.h:1443 site is NOT baked in.
-    BrnGameModule::EReleaseStage operator++(BrnGameModule::EReleaseStage& leStage, int)
+    BrnGameModule::EReleaseStage operator++(BrnGameModule::EReleaseStage& leEnumIndex, int)
     {
-        BrnGameModule::EReleaseStage leOld = leStage;
-        leStage = static_cast<BrnGameModule::EReleaseStage>(leStage + 1);
-        if (leStage > BrnGameModule::E_RELEASESTAGE_DONE)
+        BrnGameModule::EReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<BrnGameModule::EReleaseStage>(leEnumIndex + 1);
+        if (leEnumIndex > BrnGameModule::E_RELEASESTAGE_DONE)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("leEnumIndex <= BrnGameModule::E_RELEASESTAGE_DONE",
                 CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\game\\BrnGameModule.h", 1443));
             CgsDev::Assert::EndAssert();
         }
-        return leOld;
+        return leOldEnumIndex;
     }
 
     // ARTIST823EFBD0; DecFIGS329400 confirms bool GamePrepare().

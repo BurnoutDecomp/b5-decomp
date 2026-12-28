@@ -129,10 +129,10 @@ enum GuiFlow
 #define CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
 inline GuiFlow operator++(GuiFlow& leEnumIndex, int)
 {
-    const GuiFlow leOld = leEnumIndex;
+    const GuiFlow leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<GuiFlow>(leEnumIndex + 1);
     CGS_ASSERT_AT(leEnumIndex <= E_GUIFLOW_COUNT, "leEnumIndex <= E_GUIFLOW_COUNT", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 923);
-    return leOld;
+    return leOldEnumIndex;
 }
 
 // BrnGuiAudioEvent.h:102 `struct BrnGui::GuiAudioEvent : public GuiEvent<451>` (DWARF, PS3 id;
@@ -710,9 +710,9 @@ inline void GuiEventDrawEventIcons::Construct(bool lbDrawIcons,
 inline void GuiEventDrawEventIcons::GetIgnoreIcons(u32* lpuIconsToIgnore,
                                                    s32* lpiNumIconsToIgnore) const
 {
-    CGS_ASSERT_AT( lpuIconsToIgnore != 0,
+    CGS_ASSERT_AT( lpuIconsToIgnore,
         "lpuIconsToIgnore", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2815 /* ARTIST 0x82443548 */);
-    CGS_ASSERT_AT( lpiNumIconsToIgnore != 0,
+    CGS_ASSERT_AT( lpiNumIconsToIgnore,
         "lpiNumIconsToIgnore", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2816 /* ARTIST 0x8244356C */);
 
     *lpiNumIconsToIgnore = miNumIconsToIgnore;

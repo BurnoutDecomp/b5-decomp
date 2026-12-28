@@ -638,7 +638,7 @@ namespace BrnWorld
     // two stores itself. No ARTIST copy of this helper exists.
     inline void PropGraphicsManager::AddPropGraphics(const PropGraphics* lpPropGraphics)
     {
-        CGS_ASSERT(lpPropGraphics != 0, "lpPropGraphics");
+        CGS_ASSERT(lpPropGraphics, "lpPropGraphics");
 
         const u32 luType = lpPropGraphics->muTypeId;
         CGS_ASSERT(luType < KU_MAX_PROP_TYPES, "luType < BrnPhysics::Props::KU_MAX_PROP_TYPES");
@@ -894,12 +894,12 @@ namespace BrnWorld
     // reproduces the X360's per-pass count reload + the container's inlined constructed-check.
     inline void PropZoneManager::SendTrafficLightRestoreEvents(PropEntityIO::OutputBuffer_PrePhysics* lpOutput)
     {
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 1091);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 1091);
 
         // Write-lock handle to the prop->traffic hand-off interface (X360 returns this+11296).
         PropEntityIO::PropToTrafficInterface* lpPropToTrafficInterface =
             reinterpret_cast<PropEntityIO::PropToTrafficInterface*>(lpOutput->GetPropToTrafficInterface());
-        CGS_ASSERT_AT(lpPropToTrafficInterface != 0, "lpPropToTrafficInterface", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 1095);
+        CGS_ASSERT_AT(lpPropToTrafficInterface, "lpPropToTrafficInterface", CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 1095);
 
         for (u32 luIndex = 0; luIndex < mauTrafficLightsToRestore.GetLength(); ++luIndex)
         {

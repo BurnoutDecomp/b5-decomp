@@ -1657,7 +1657,7 @@ void ICETake::SetSubTake(s32 liGuid, bool lbForce)
 {
     const ICETakeData* lpSubTakeData = mpResourceManager->GetTakeData(liGuid);
 
-    CGS_ASSERT_AT(lpSubTakeData != 0, "lpSubTakeData", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 2575);
+    CGS_ASSERT_AT(lpSubTakeData, "lpSubTakeData", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 2575);
 
     SetDataPointers(const_cast<ICETakeData*>(lpSubTakeData), true);
 

@@ -41,7 +41,7 @@ void NativeParticleVertex::Construct(rw::IResourceAllocator* lpAllocator)
     CGS_ASSERT_AT(mpVertexDescriptor == 0, "mpVertexDescriptor == NULL",
                   CGS_ARTIST_UNITY_BRNNATIVEPARTICLEVERTEX_CPP_FILE, 87);
     mpVertexDescriptor = renderengine::VertexDescriptor::Initialize(&lVertexDescriptorRes, &lVertexDescriptorParameters);
-    CGS_ASSERT_AT(mpVertexDescriptor != 0, "mpVertexDescriptor",
+    CGS_ASSERT_AT(mpVertexDescriptor, "mpVertexDescriptor",
                   CGS_ARTIST_UNITY_BRNNATIVEPARTICLEVERTEX_CPP_FILE, 89);
 }
 

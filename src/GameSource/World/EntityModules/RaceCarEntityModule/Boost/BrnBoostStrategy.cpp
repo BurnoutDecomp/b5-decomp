@@ -167,7 +167,7 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
         {
             BrnGameState::GameStateModuleIO::BoostTimeCompleteEvent lBoostTimeCompleteEvent;
             lBoostTimeCompleteEvent.mfTimeSpentBoosting = mfCurrentBoostingTime;
-            CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_UNITY_BRNBOOSTSTRATEGY_CPP_FILE, 253);
+            CGS_ASSERT_AT(lpEventQueue, "lpEventQueue", CGS_ARTIST_UNITY_BRNBOOSTSTRATEGY_CPP_FILE, 253);
             lpEventQueue->AddGameEvent(lBoostTimeCompleteEvent);
         }
         mfCurrentBoostingTime = 0.0f;
@@ -339,7 +339,7 @@ void BoostStrategy::UpdateMaxBoost(bool lbFillToMax) // 0x822C0EB0
 
 bool BoostStrategy::GetIsChainNotifyPending(u32* lpOutNumChained) // 0x822A5DF0
 {
-    CGS_ASSERT_AT(lpOutNumChained != 0,
+    CGS_ASSERT_AT(lpOutNumChained,
         "lpOutNumChained",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.cpp", 471 /* ARTIST 0x822A5E14 */);

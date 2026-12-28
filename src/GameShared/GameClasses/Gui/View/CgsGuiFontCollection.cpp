@@ -59,7 +59,7 @@ namespace CgsGui
     // KA_FONT_MAP row whose original name is in the request then retries with its replacement name.
     const CgsResource::SafeResourceHandle<CgsResource::Font>& FontCollection::FindFont(const char* lpcFontName) const
     {
-        CGS_ASSERT_AT(lpcFontName != 0, "lpcFontName", CGS_ARTIST_FILE, 100);
+        CGS_ASSERT_AT(lpcFontName, "lpcFontName", CGS_ARTIST_FILE, 100);
 
         char lacFontNameLower[KU_MAX_TYPEFACE_NAME_LENGTH];
         CgsCore::StrnCpy(lacFontNameLower, lpcFontName, KU_MAX_TYPEFACE_NAME_LENGTH);

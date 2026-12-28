@@ -138,7 +138,7 @@ namespace BrnGui
     // @ 0x82417738 -------------------------------------------------------------------
     void RivalMapPanel::AppendExpectedAptComponents(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0,
+        CGS_ASSERT_AT(lpGuiCache,
             "lpGuiCache",
                 CGS_ARTIST_FILE, 91 /* ARTIST 0x82417760 */);   // cpp:91
 
@@ -165,9 +165,9 @@ namespace BrnGui
 
         SetState(KAC_STATE_PLAYER);
 
-        CGS_ASSERT_AT(meCurrentRivalType == E_RIVAL_TYPE_OFFLINE_PLAYER,
+        CGS_ASSERT_AT(E_RIVAL_TYPE_OFFLINE_PLAYER == meCurrentRivalType,
                    "E_RIVAL_TYPE_OFFLINE_PLAYER == meCurrentRivalType", CGS_ARTIST_FILE, 127);   // cpp:127
-        CGS_ASSERT_AT(lpGuiCache != 0, "NULL != lpGuiCache", CGS_ARTIST_FILE, 128);                 // cpp:128
+        CGS_ASSERT_AT(NULL != lpGuiCache, "NULL != lpGuiCache", CGS_ARTIST_FILE, 128);                 // cpp:128
 
         if (!mbHasPlayerInfo)   // lbz 0x7A0 -- no response cached yet, nothing to draw
         {
@@ -352,7 +352,7 @@ namespace BrnGui
     // @ 0x82417900 -------------------------------------------------------------------
     void RivalMapPanel::TransitionIn(ERivalType leRivalType)
     {
-        CGS_ASSERT_AT(static_cast<s32>(leRivalType) >= 0 && leRivalType < E_RIVAL_TYPE_COUNT,
+        CGS_ASSERT_AT((0 <= leRivalType) && (E_RIVAL_TYPE_COUNT > leRivalType),
                    "(0 <= leRivalType) && (E_RIVAL_TYPE_COUNT > leRivalType)", CGS_ARTIST_FILE, 325 /* ARTIST 0x82417944 */);   // cpp:325
 
         // Already showing this exact rival type -> nothing to animate.

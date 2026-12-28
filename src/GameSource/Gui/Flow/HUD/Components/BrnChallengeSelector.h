@@ -77,7 +77,7 @@ namespace BrnGui
 
         void SetGuiCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE_BRNCHALLENGESELECTOR_H, 277);   // BrnChallengeSelector.h:277
+            CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE_BRNCHALLENGESELECTOR_H, 277);   // BrnChallengeSelector.h:277
             mpGuiCache = lpGuiCache;
         }
 

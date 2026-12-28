@@ -1403,18 +1403,18 @@ WorldModule::EntityModulePrePhysicsUpdate(
 
     CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3883);
     CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3884);
-    CGS_ASSERT_AT( lpTriggerModuleInputBuffer_PrePhysics != 0, "lpTriggerModuleInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3885);
-    CGS_ASSERT_AT( lpTriggerModuleOutputBuffer_PrePhysics != 0, "lpTriggerModuleOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3886);
-    CGS_ASSERT_AT( lpSceneContactsFromWorld != 0, "lpSceneContactsFromWorld", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3887);
-    CGS_ASSERT_AT( lpTrafficInputBuffer_PrePhysics != 0, "lpTrafficInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3888);
-    CGS_ASSERT_AT( lpTrafficOutputBuffer_PrePhysics != 0, "lpTrafficOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3889);
-    CGS_ASSERT_AT( lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3890);
-    CGS_ASSERT_AT( lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3891);
-    CGS_ASSERT_AT( lpRaceCarOutputBuffer_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3892);
-    CGS_ASSERT_AT( lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3893);
-    CGS_ASSERT_AT( lpPropOutputBuffer_PrePhysics != 0, "lpPropOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3894);
-    CGS_ASSERT_AT( lpWorldInputBuffer_PrePhysics != 0, "lpWorldInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3895);
-    CGS_ASSERT_AT( lpWorldOutputBuffer_PrePhysics != 0, "lpWorldOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3896);
+    CGS_ASSERT_AT( lpTriggerModuleInputBuffer_PrePhysics, "lpTriggerModuleInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3885);
+    CGS_ASSERT_AT( lpTriggerModuleOutputBuffer_PrePhysics, "lpTriggerModuleOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3886);
+    CGS_ASSERT_AT( lpSceneContactsFromWorld, "lpSceneContactsFromWorld", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3887);
+    CGS_ASSERT_AT( lpTrafficInputBuffer_PrePhysics, "lpTrafficInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3888);
+    CGS_ASSERT_AT( lpTrafficOutputBuffer_PrePhysics, "lpTrafficOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3889);
+    CGS_ASSERT_AT( lpTrafficOutputBuffer_PostScene, "lpTrafficOutputBuffer_PostScene", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3890);
+    CGS_ASSERT_AT( lpRaceCarInputBuffer_PrePhysics, "lpRaceCarInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3891);
+    CGS_ASSERT_AT( lpRaceCarOutputBuffer_PrePhysics, "lpRaceCarOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3892);
+    CGS_ASSERT_AT( lpPropInputBuffer_PrePhysics, "lpPropInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3893);
+    CGS_ASSERT_AT( lpPropOutputBuffer_PrePhysics, "lpPropOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3894);
+    CGS_ASSERT_AT( lpWorldInputBuffer_PrePhysics, "lpWorldInputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3895);
+    CGS_ASSERT_AT( lpWorldOutputBuffer_PrePhysics, "lpWorldOutputBuffer_PrePhysics", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3896);
 
     using namespace CgsDev;
 

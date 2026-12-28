@@ -112,7 +112,7 @@ bool SkidEffect::Attach()
         return false;
 
     const CgsSound::Logic::Content* lpSkidsContent = GetStateBase()->GetStateManager()->GetContent(K_SKIDS_CONTENT_NAME);
-    CGS_ASSERT_AT(lpSkidsContent != 0, "lpSkidsContent", CGS_ARTIST_BRNSKIDEFFECT_FILE, 355);
+    CGS_ASSERT_AT(lpSkidsContent, "lpSkidsContent", CGS_ARTIST_BRNSKIDEFFECT_FILE, 355);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();

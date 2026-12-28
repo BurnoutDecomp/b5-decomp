@@ -224,7 +224,7 @@ namespace BrnGame
                    "lpReplayModuleInputBuffer && lpGuiOutputBuffer", CGS_ARTIST_FILE, 1721);
 
         const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue = lpGuiOutputBuffer->GetOutEventQueue();
-        CGS_ASSERT_AT(lpGuiEventQueue != 0, "lpGuiEventQueue", CGS_ARTIST_FILE, 1726);
+        CGS_ASSERT_AT(lpGuiEventQueue, "lpGuiEventQueue", CGS_ARTIST_FILE, 1726);
 
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
@@ -290,7 +290,7 @@ namespace BrnGame
                 case 99:
                 {
                     const BrnGui::GuiEventOnlineShowProfile* lpGuiProfileEvent = static_cast<const BrnGui::GuiEventOnlineShowProfile*>(lpEvent);
-                    CGS_ASSERT_AT(lpGuiProfileEvent != 0, "lpGuiProfileEvent", CGS_ARTIST_FILE, 949);
+                    CGS_ASSERT_AT(lpGuiProfileEvent, "lpGuiProfileEvent", CGS_ARTIST_FILE, 949);
                     NetworkInShowProfile lShowProfileEvent;
                     lShowProfileEvent.mBuddyToShowProfile = lpGuiProfileEvent->mFriendToView;
                     lpNetworkInputEventQueue->AddEvent(lShowProfileEvent);
@@ -469,7 +469,7 @@ namespace BrnGame
                 {
                     NetworkInShowGamerCard lShowGamerCardEvent;
                     const BrnGui::GuiEventScoreboardRequestGamercardEvent* lpGuiGamercardEvent = static_cast<const BrnGui::GuiEventScoreboardRequestGamercardEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpGuiGamercardEvent != 0, "lpGuiGamercardEvent", CGS_ARTIST_FILE, 1154);
+                    CGS_ASSERT_AT(lpGuiGamercardEvent, "lpGuiGamercardEvent", CGS_ARTIST_FILE, 1154);
                     lShowGamerCardEvent.mPlayerName = lpGuiGamercardEvent->mPlayerName;
                     lpNetworkInputEventQueue->AddEvent(lShowGamerCardEvent);
                     break;
@@ -479,7 +479,7 @@ namespace BrnGame
                 {
                     NetworkInScoreTargetEvent lScoreTargetEvent;
                     const BrnGui::GuiEventScoreboardRequestEvScoreTarget* lpGuiReqScoreTargetEvent = static_cast<const BrnGui::GuiEventScoreboardRequestEvScoreTarget*>(lpEvent);
-                    CGS_ASSERT_AT(lpGuiReqScoreTargetEvent != 0, "lpGuiReqScoreTargetEvent", CGS_ARTIST_FILE, 1169);
+                    CGS_ASSERT_AT(lpGuiReqScoreTargetEvent, "lpGuiReqScoreTargetEvent", CGS_ARTIST_FILE, 1169);
                     lScoreTargetEvent.mPlayerName = lpGuiReqScoreTargetEvent->mPlayerName;
                     lScoreTargetEvent.miScore = lpGuiReqScoreTargetEvent->miScore;
                     lScoreTargetEvent.miCategory = lpGuiReqScoreTargetEvent->miCategory;
@@ -512,7 +512,7 @@ namespace BrnGame
                 {
                     NetworkInReqCamPicEvent lReqCamPicEvent;
                     const BrnGui::GuiEventRequestCompressedCamPic* lpReqCompCamPicEvent = static_cast<const BrnGui::GuiEventRequestCompressedCamPic*>(lpEvent);
-                    CGS_ASSERT_AT(lpReqCompCamPicEvent != 0, "lpReqCompCamPicEvent", CGS_ARTIST_FILE, 1218);
+                    CGS_ASSERT_AT(lpReqCompCamPicEvent, "lpReqCompCamPicEvent", CGS_ARTIST_FILE, 1218);
                     lReqCamPicEvent.miQualitySetting = lpReqCompCamPicEvent->miQualitySetting;
                     lReqCamPicEvent.meCompressedFormat = lpReqCompCamPicEvent->meCompressedFormat;
                     lReqCamPicEvent.mpTextureToCompressedInto = lpReqCompCamPicEvent->mpTextureToCompressedInto;
@@ -998,7 +998,7 @@ namespace BrnGame
                 case 189:
                 {
                     const BrnGui::GuiOverlayCompleteEvent* lpCompleteEvent = static_cast<const BrnGui::GuiOverlayCompleteEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpCompleteEvent != 0, "lpCompleteEvent", CGS_ARTIST_FILE, 484);
+                    CGS_ASSERT_AT(lpCompleteEvent, "lpCompleteEvent", CGS_ARTIST_FILE, 484);
                     if (lpCompleteEvent->mOverlayId == CgsIDCompress("GMInvAccept") &&
                         lpCompleteEvent->meLeaveMethod == BrnGui::GuiOverlayCompleteEvent::E_LEAVEMETHOD_OK)
                     {
@@ -1058,7 +1058,7 @@ namespace BrnGame
                 case 331:
                 {
                     const BrnGui::GuiEventChallengedEventDataRequest* lpRequest = reinterpret_cast<const BrnGui::GuiEventChallengedEventDataRequest*>(lpEvent);
-                    CGS_ASSERT_AT(lpRequest != 0, "lpRequest", CGS_ARTIST_FILE, 562);
+                    CGS_ASSERT_AT(lpRequest, "lpRequest", CGS_ARTIST_FILE, 562);
                     EventDataRequestEvent lEvent;
                     lEvent.mEventId = *reinterpret_cast<const CgsID*>(lpRequest->maData);
                     lpGameEventQueue->AddGameEvent(lEvent);
@@ -1098,7 +1098,7 @@ namespace BrnGame
                 case 517:
                 {
                     const BrnGui::GuiImageGalleryRequestEvent* lpGuiImageGalleryRequest = static_cast<const BrnGui::GuiImageGalleryRequestEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpGuiImageGalleryRequest != 0, "lpGuiImageGalleryRequest", CGS_ARTIST_FILE, 607);
+                    CGS_ASSERT_AT(lpGuiImageGalleryRequest, "lpGuiImageGalleryRequest", CGS_ARTIST_FILE, 607);
                     BrnGameState::ImageGalleryRequestEvent lImageGalleryRequestEvent;
                     lImageGalleryRequestEvent.meImageGalleryRequest = lpGuiImageGalleryRequest->meImageGalleryRequest;
                     lImageGalleryRequestEvent.meImageGalleryImageType = lpGuiImageGalleryRequest->meImageGalleryImageType;
@@ -1136,7 +1136,7 @@ namespace BrnGame
                 case 329:
                 {
                     const BrnGui::GuiEventRoadRuleTickerScoreRequest* lpScoreRequestEvent = static_cast<const BrnGui::GuiEventRoadRuleTickerScoreRequest*>(lpEvent);
-                    CGS_ASSERT_AT(lpScoreRequestEvent != 0, "lpScoreRequestEvent", CGS_ARTIST_FILE, 655);
+                    CGS_ASSERT_AT(lpScoreRequestEvent, "lpScoreRequestEvent", CGS_ARTIST_FILE, 655);
                     RoadRulesScoreRequestEvent lRoadRulesScoreRequestEvent;
                     lRoadRulesScoreRequestEvent.mRoadChallengeIndex = lpScoreRequestEvent->mRoadChallengeIndex;
                     lpGameEventQueue->AddGameEvent(lRoadRulesScoreRequestEvent);
@@ -1146,7 +1146,7 @@ namespace BrnGame
                 case 357:
                 {
                     const BrnGui::GuiEventAutosaveCompleted* lpAutosaveCompletedEvent = static_cast<const BrnGui::GuiEventAutosaveCompleted*>(lpEvent);
-                    CGS_ASSERT_AT(lpAutosaveCompletedEvent != 0, "lpAutosaveCompletedEvent", CGS_ARTIST_FILE, 670);
+                    CGS_ASSERT_AT(lpAutosaveCompletedEvent, "lpAutosaveCompletedEvent", CGS_ARTIST_FILE, 670);
                     if (lpAutosaveCompletedEvent->miNumberOfImageFiles > 0)
                     {
                         BrnGameState::ImageFilesSavedEvent lImageFileSavedEvent;
@@ -1161,7 +1161,7 @@ namespace BrnGame
                 case 360:
                 {
                     const BrnGui::GuiEventImageFilesLoaded* lpImagesLoadedEvent = static_cast<const BrnGui::GuiEventImageFilesLoaded*>(lpEvent);
-                    CGS_ASSERT_AT(lpImagesLoadedEvent != 0, "lpImagesLoadedEvent", CGS_ARTIST_FILE, 695);
+                    CGS_ASSERT_AT(lpImagesLoadedEvent, "lpImagesLoadedEvent", CGS_ARTIST_FILE, 695);
                     BrnGameState::ImageFilesLoadedEvent lImagesLoadedEvent;
                     CgsCore::MemCpy(lImagesLoadedEvent.maFileInfos, lpImagesLoadedEvent->mImageFileInfo, sizeof(lImagesLoadedEvent.maFileInfos));
                     lpGameEventQueue->AddGameEvent(lImagesLoadedEvent);
@@ -1185,7 +1185,7 @@ namespace BrnGame
                 case 573:
                 {
                     const BrnGui::GuiChallengeSelectedEvent* lpChallengeSelectedEvent = reinterpret_cast<const BrnGui::GuiChallengeSelectedEvent*>(lpEvent);
-                    CGS_ASSERT_AT(lpChallengeSelectedEvent != 0, "lpChallengeSelectedEvent", CGS_ARTIST_FILE, 727);
+                    CGS_ASSERT_AT(lpChallengeSelectedEvent, "lpChallengeSelectedEvent", CGS_ARTIST_FILE, 727);
                     FreeburnChallengeSelectedEvent lSelectedChallenge;
                     lSelectedChallenge.mChallengeID = lpChallengeSelectedEvent->mChallengeID;
                     lSelectedChallenge.meFreeburnChallengeStyle = lpChallengeSelectedEvent->meFreeburnChallengeStyle;
@@ -1329,7 +1329,7 @@ namespace BrnGame
 
         const CgsModule::VariableEventQueue<18432, 16>* lpGuiEventQueue =
             GetGuiOutEventQueue(lpGuiOutputBuffer);
-        CGS_ASSERT_AT(lpGuiEventQueue != 0, "lpGuiEventQueue", CGS_ARTIST_FILE, 1699);
+        CGS_ASSERT_AT(lpGuiEventQueue, "lpGuiEventQueue", CGS_ARTIST_FILE, 1699);
         lpSoundModuleInputBuffer->SetGuiEventQueue(
             reinterpret_cast<const BrnSound::Module::Io::RootInputBuffer::GuiEventQueue*>(
                 lpGuiEventQueue));

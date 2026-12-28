@@ -94,7 +94,7 @@ struct StreamingState : public BrnSound::Logic::BrnState
     // (line 0xBA = 186, "GetUpdateState() == E_UPDATE_DETATCHING") inside the inlined body.
     f32 GetFadeOut() const
     {
-        CGS_ASSERT_AT(GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_DETATCHING,
+        CGS_ASSERT_AT(GetUpdateState() == E_UPDATE_DETATCHING,
                       "GetUpdateState() == E_UPDATE_DETATCHING",
                       "..\\..\\..\\GameSource\\Sound/Streaming/BrnStreamingState.h", 186);
         return mfFadeOut;

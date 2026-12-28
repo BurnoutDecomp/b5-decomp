@@ -1999,7 +1999,7 @@ static void _AssertRenderLayout()
         // 0x822EF578. The write-locked prop-manager input interface this whole body feeds.
         BrnPhysics::Props::PropInputInterface* lpPropManagerInterface =
             lpOutput->GetPropInputInterface();
-        CGS_ASSERT_AT(lpPropManagerInterface != NULL, "lpPropManagerInterface", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1565);            // :1565
+        CGS_ASSERT_AT(lpPropManagerInterface, "lpPropManagerInterface", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1565);            // :1565
 
         // 0x822EF5AC. The assert's own two terms, as its message at 0x8201DFAC spells them; not CanChangeState.
         CGS_ASSERT_AT((leOldState < leNewState) || (leOldState == E_MOVED),
@@ -2007,7 +2007,7 @@ static void _AssertRenderLayout()
 
         // 0x822EF5D8. See the NaN-polarity note in this file's banner: `vcmpgtfp.` is the
         // ordered compare, so plain `>` is the faithful (and NaN-correct) spelling.
-        CGS_ASSERT_AT(lpProp->GetWorldTransform().Pos().GetY() > BrnPhysics::Props::KVF_PROP_FLOOR,
+        CGS_ASSERT_AT(lpProp->GetWorldTransform().Pos().Y() > BrnPhysics::Props::KVF_PROP_FLOOR,
                    "lpProp->GetWorldTransform().Pos().Y() > BrnPhysics::Props::KVF_PROP_FLOOR", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1569); // :1569
 
         // 0x822EF628 / 0x822EF664 -- the legality pair. Each is a chain of `cmpwi/beq` over
@@ -2034,7 +2034,7 @@ static void _AssertRenderLayout()
         // ResourcePtr's GetMemoryResource. The type id is `lhz 0x44(prop)` == muTypeId.
         const BrnPhysics::Props::PropTypeData* lpPropTypeData =
             mpPropPhysicsDataHeader->GetType(lpProp->GetTypeId());
-        CGS_ASSERT_AT(lpPropTypeData != NULL, "lpPropTypeData", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1590);                            // :1590
+        CGS_ASSERT_AT(lpPropTypeData, "lpPropTypeData", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1590);                            // :1590
 
         const bool lbAlreadyInSim = (leOldState == E_STATIC) || (leOldState == E_LEANING);   // DWARF :1570, @0x822EF6F4
 
@@ -3823,7 +3823,7 @@ PropEntityModule::RenderPropAndCoronas(
 
             // BrnPropZoneManager.cpp:693, verbatim rodata text. The console reads the byte at
             // prop+0x4B (mi8RotationParamsIndex) and sign-extends it before the compare.
-            CGS_ASSERT_AT( lpPropToUpdate->mi8RotationParamsIndex == liAnimationIndex,
+            CGS_ASSERT_AT( lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex,
                         "lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex" , CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP, 693);
 
             lpPropToUpdate->Update( lfTimeStep, lpRotationParams );
@@ -4408,7 +4408,7 @@ PropEntityModule::GenerateDispatchLists(
     // here and falls through either way: "Invalid (NULL) Corona Submission Interface" at
     // BrnPropEntityModule.cpp:2551 (0x9F7) and "lpShadowMap" at :2554 (0x9FA).
     CGS_ASSERT_AT( lpCoronaSubmissionInterface != 0, "Invalid (NULL) Corona Submission Interface" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2551);   // 0x822FB5B4..0x822FB5CC (li r5,0x9F7)
-    CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2554);
+    CGS_ASSERT_AT( lpShadowMap, "lpShadowMap" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2554);
 
     // @0x822FB5F8..0x822FB618: the shadow map's two bytes, ANDed. ARTIST loads both through the
     // pointer straight after the non-gating assert, with no null test in between.
@@ -4570,7 +4570,7 @@ PropEntityModule::GenerateDispatchLists(
                 continue;
             }
 
-            CGS_ASSERT_AT( liPartTypeId < static_cast< s32 >( mpPropPhysicsDataHeader->GetType( liPropTypeId )->GetNumberOfParts() ),
+            CGS_ASSERT_AT( liPartTypeId < mpPropPhysicsDataHeader->GetType(liPropTypeId)->muNumberOfParts,
                         "liPartTypeId < mpPropPhysicsDataHeader->GetType( liPropTypeId )->muNumberOfParts" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2721);
 
             const BrnPhysics::Props::PropPartGraphics* lpPartGraphics =

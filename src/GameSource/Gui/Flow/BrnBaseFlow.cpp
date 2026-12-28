@@ -37,7 +37,7 @@ namespace BrnGui
 
     void BrnBaseFlow::SetInEventQueue(InputBuffer::GuiEventQueue* lpInEventQueue)
     {
-        CGS_ASSERT_AT(lpInEventQueue != 0,
+        CGS_ASSERT_AT(lpInEventQueue,
             "lpInEventQueue",
                 "..\\..\\..\\GameSource\\Gui/Flow/BrnBaseFlow.h", 162 /* ARTIST 0x827E28D4 */);
 

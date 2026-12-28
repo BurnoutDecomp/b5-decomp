@@ -726,8 +726,7 @@ void SoundLogicModule::ProcessCarDataLoadingQueue(
     for (u8 liCount = 0; liCount < lpAudioCarLoadedDataQueue->GetLength(); ++liCount)
     {
         const AudioCarDataLoadedEvent& lAudioCarDataLoadedEvent = lpAudioCarLoadedDataQueue->GetEvent(liCount);
-        CGS_ASSERT_AT(lAudioCarDataLoadedEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA ||
-                   lAudioCarDataLoadedEvent.meMessageType == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA,
+        CGS_ASSERT_AT(lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA || lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA,
                    "lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_LOAD_DATA || lAudioCarDataLoadedEvent.GetMessageType() == AudioCarDataLoadedEvent::E_REQUEST_UNLOAD_DATA", CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 1808);
         switch (lAudioCarDataLoadedEvent.meMessageType)
         {

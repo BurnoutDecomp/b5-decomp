@@ -389,7 +389,7 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePostWorld(
         {
             const GameStateModuleIO::TrafficCheckingChainEvent* lpTrafficCheckEvent =
                 reinterpret_cast<const GameStateModuleIO::TrafficCheckingChainEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpTrafficCheckEvent, "lpEvent", CGS_ARTIST_FILE, 964);
+            CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 964);
             lbTrafficChainRecieved = true;
             miCurrentTrafficChain = lpTrafficCheckEvent->miChainSize;
             break;

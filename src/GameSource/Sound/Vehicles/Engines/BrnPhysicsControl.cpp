@@ -384,10 +384,10 @@ void PhysicsControl::SetupLoadData()
 {
     BrnSound::Vehicles::VehicleState* lpVehicleState =
         static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT_AT(lpVehicleState != 0, "lpVehicleState", BRN_PHYSICSCONTROL_CPP_FILE, 467);
+    CGS_ASSERT_AT(lpVehicleState, "lpVehicleState", BRN_PHYSICSCONTROL_CPP_FILE, 467);
 
     mpVehiclePhysicsData = lpVehicleState->GetVehicleData();
-    CGS_ASSERT_AT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData", BRN_PHYSICSCONTROL_CPP_FILE, 470);
+    CGS_ASSERT_AT(mpVehiclePhysicsData, "mpVehiclePhysicsData", BRN_PHYSICSCONTROL_CPP_FILE, 470);
 
     if (GetStateId() == 1)
     {
@@ -443,7 +443,7 @@ bool PhysicsControl::Attach()
         BrnSound::Vehicles::VehicleStateManager* lpVehicleStateManager =
             static_cast<BrnSound::Vehicles::VehicleStateManager*>(
                 GetLogicModule()->GetEnvironment().GetStateManager(1));
-        CGS_ASSERT_AT(lpVehicleStateManager != 0, "lpVehicleStateManager", BRN_PHYSICSCONTROL_CPP_FILE, 552);
+        CGS_ASSERT_AT(lpVehicleStateManager, "lpVehicleStateManager", BRN_PHYSICSCONTROL_CPP_FILE, 552);
         lpVehicleStateManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE), false);
         lpVehicleStateManager->AddRegistry(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST), false);
     }
@@ -518,7 +518,7 @@ void PhysicsControl::UpdateParams(f32 lf32TimeStep)
         mProcessedPhysicsData.mThrottle.GetCurrent() - mProcessedPhysicsData.mThrottle.GetPrevious());   // :669
 
     const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo = lpState->GetBoostInfo();   // :672
-    CGS_ASSERT_AT(lpBoostInfo != 0, "lpBoostInfo", BRN_PHYSICSCONTROL_CPP_FILE, 673);
+    CGS_ASSERT_AT(lpBoostInfo, "lpBoostInfo", BRN_PHYSICSCONTROL_CPP_FILE, 673);
     mProcessedPhysicsData.IsBoosting = lpBoostInfo->mbIsBoosting;                           // :674
     mProcessedPhysicsData.IsBlueBoost = lpBoostInfo->mbIsBlueMode;                          // :675
     if (rw::math::fpu::IsZero(lpBoostInfo->mfMaxBoost))                                     // :678
@@ -590,10 +590,10 @@ void PhysicsControl::UpdateParams(f32 lf32TimeStep)
     else
     {
         BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();            // :800
-        CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 801);
+        CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 801);
         const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =   // :803
             lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
-        CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
+        CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
         BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();   // :805
         f32 lfDot = 0.0f;                                                                   // :808
         if (leState == 1 || leState == 0)                                                   // :809
@@ -675,10 +675,10 @@ void PhysicsControl::UpdateCollisionPassbys(f32 lf32TimeStep)
 void PhysicsControl::UpdateStartLineReving(f32 lf32TimeStep)
 {
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 1007);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_PHYSICSCONTROL_CPP_FILE, 1007);
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 1010);
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 1010);
     BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
     switch (meIntroRevingState)                                                             // :1013
@@ -759,7 +759,7 @@ u64 PhysicsControl::GetEngineComponentKey(
 {
     const BrnSound::Vehicles::VehicleState* lpVehicleState =
         static_cast<const BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT_AT(lpVehicleState != 0, "lpVehicleState",
+    CGS_ASSERT_AT(lpVehicleState, "lpVehicleState",
         "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h", 446 /* ARTIST 0x82682D3C */);
     return lpVehicleState->GetEngineComponentKey(aeComponentType);
 }

@@ -211,13 +211,13 @@ namespace CgsGui
     }
 
     // ARTIST 0x828474A0: the release-stage post-increment (CgsGuiViewModule.h:340), asserting it never runs past DONE.
-    ViewModule::EReleaseStage operator++(ViewModule::EReleaseStage& lreStage, int)
+    ViewModule::EReleaseStage operator++(ViewModule::EReleaseStage& leEnumIndex, int)
     {
-        const ViewModule::EReleaseStage lePrevious = lreStage;
-        lreStage = static_cast<ViewModule::EReleaseStage>(lreStage + 1);
-        CGS_ASSERT_AT(lreStage <= ViewModule::E_RELEASESTAGE_DONE,
+        const ViewModule::EReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<ViewModule::EReleaseStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= ViewModule::E_RELEASESTAGE_DONE,
                       "leEnumIndex <= ViewModule::E_RELEASESTAGE_DONE", CGS_ARTIST_FILE, 340);
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // Destruct @0x82858688.
@@ -328,7 +328,7 @@ namespace CgsGui
             case 62:
             {
                 const f32* lpSpacingEvent = reinterpret_cast<const f32*>(lpEvent);
-                CGS_ASSERT_AT(lpSpacingEvent != 0, "lpSpacingEvent", CGS_ARTIST_FILE_CPP, 545);
+                CGS_ASSERT_AT(lpSpacingEvent, "lpSpacingEvent", CGS_ARTIST_FILE_CPP, 545);
                 mAptAux.DebugChangeFontSpacing(*lpSpacingEvent);
                 break;
             }
@@ -703,13 +703,13 @@ namespace CgsGui
         // DWARF lists no local here: ARTIST 0x82858830..0x828588F8 calls GetImRenderers (0x824F7A10) for each of the four
         // asserts (lines 826 / 830 / 831 / 832) and once more for the whole-set assignment (the five slots, then
         // Camera::operator= 0x82218ED0).
-        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm2dRenderBuffer != 0,
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm2dRenderBuffer,
                    "lpViewInput->GetImRenderers().mpIm2dRenderBuffer", CGS_ARTIST_FILE_CPP, 826);
-        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferUntex != 0,
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferUntex,
                    "lpViewInput->GetImRenderers().mpIm3dRenderBufferUntex", CGS_ARTIST_FILE_CPP, 830);
-        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferRacePosition != 0,
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferRacePosition,
                    "lpViewInput->GetImRenderers().mpIm3dRenderBufferRacePosition", CGS_ARTIST_FILE_CPP, 831);
-        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferMenusAndHud != 0,
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferMenusAndHud,
                    "lpViewInput->GetImRenderers().mpIm3dRenderBufferMenusAndHud", CGS_ARTIST_FILE_CPP, 832);
 
         mImRenderers = lpViewInput->GetImRenderers();

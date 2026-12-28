@@ -37,7 +37,7 @@ void TextFieldInstance::Construct(const MovieClip* lpMovieClip,
                                   const RGBA* lpAlternateTextColours,
                                   s32 liNumAlternateColours)
 {
-    CGS_ASSERT_AT(lpMovieClip != 0,
+    CGS_ASSERT_AT(lpMovieClip,
         "lpMovieClip", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 48 /* ARTIST 0x8246F584 */);
     CGS_ASSERT_AT(luTextFieldIndex < lpMovieClip->muNumTextFields,
         "luTextFieldIndex < lpMovieClip->muNumTextFields",
@@ -79,13 +79,13 @@ void TextFieldInstance::SetUpAptStringParams(const TextField* lpTextField,
                                              const CgsUnicode::CgsUtf8* lpInitialText,
                                              AptAllocateStringParameters* lpOutAptStringParams)
 {
-    CGS_ASSERT_AT(lpTextField != 0,
+    CGS_ASSERT_AT(lpTextField,
         "lpTextField", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 81 /* ARTIST 0x8246DF8C */);
-    CGS_ASSERT_AT(lpFontStyle != 0,
+    CGS_ASSERT_AT(lpFontStyle,
         "lpFontStyle", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 82 /* ARTIST 0x8246DFB0 */);
-    CGS_ASSERT_AT(lpInitialText != 0,
+    CGS_ASSERT_AT(lpInitialText,
         "lpInitialText", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 83 /* ARTIST 0x8246DFD4 */);
-    CGS_ASSERT_AT(lpOutAptStringParams != 0,
+    CGS_ASSERT_AT(lpOutAptStringParams,
         "lpOutAptStringParams", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 84 /* ARTIST 0x8246DFF8 */);
 
     // Flags byte (TextField+0x0B): bit0 -> word-wrap, bit1 -> multiline.

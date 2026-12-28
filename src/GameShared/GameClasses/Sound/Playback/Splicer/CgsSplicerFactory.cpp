@@ -119,7 +119,7 @@ bool SplicerFactory::DoCreateVoice(const VoiceSpec& lVoiceSpec,
                                    Handle<Voice>& lhVoiceOut,
                                    u32 luiIdent)
 {
-    CGS_ASSERT_AT(E_PLAYER_VOICE == lVoiceSpec.mu8VoiceType,
+    CGS_ASSERT_AT(E_PLAYER_VOICE == lVoiceSpec.GetVoiceType(),
                   "E_PLAYER_VOICE == lVoiceSpec.GetVoiceType()",
                   KAC_SPLICER_FACTORY_FILE, 104);
     lhVoiceOut = FactoryNew<SplicerPlayerVoice>(lVoiceSpec, luiIdent);

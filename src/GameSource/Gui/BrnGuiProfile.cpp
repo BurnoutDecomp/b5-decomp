@@ -380,7 +380,7 @@ void ProfileManager::HandleOption(u32 luOption)
 {
     HideMessage();   // X360: virtual dispatch through the MessageDisplay base
 
-    CGS_ASSERT_AT(mpOptionFunc != 0,
+    CGS_ASSERT_AT(mpOptionFunc,
         "mpOptionFunc", CGS_ARTIST_FILE, 1312 /* ARTIST 0x824EF834 */);
     (this->*mpOptionFunc)(luOption);
 }
@@ -1157,19 +1157,19 @@ void ProfileManager::ReadProfileData()
             0, &mStoredData.mProgressionProfileDLC1);
     }
 
-    CGS_ASSERT_AT(mpLiveRevengeProfile != 0, "mpLiveRevengeProfile", CGS_ARTIST_FILE, 860);
+    CGS_ASSERT_AT(mpLiveRevengeProfile, "mpLiveRevengeProfile", CGS_ARTIST_FILE, 860);
     std::memcpy(&mStoredData.mLiveRevengeProfile, mpLiveRevengeProfile,
                 KI_LIVEREVENGE_PROFILE_SIZE_BYTES);
 
     OptionsDataProfile* lpOptionsDataProfile = mpGuiCache->GetMenuOptionsData();
-    CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 867);
+    CGS_ASSERT_AT(lpOptionsDataProfile, "lpOptionsDataProfile", CGS_ARTIST_FILE, 867);
     std::memcpy(&mStoredData.mOptionsDataProfile, lpOptionsDataProfile,
                 KI_OPTIONSDATA_PROFILE_SIZE_BYTES);
 
     // The live DLC1 options block sits right after the live options in the cache
     // (X360 cache+76776).
     const OptionsDataProfileDLC1* lpOptionsDataProfileDLC1 = mpGuiCache->GetOptionsDataProfileDLC1();
-    CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 873);
+    CGS_ASSERT_AT(lpOptionsDataProfile, "lpOptionsDataProfile", CGS_ARTIST_FILE, 873);
     mStoredData.mOptionsDataProfileDLC1 = *lpOptionsDataProfileDLC1; // ARTIST 0x824FF3CC–0x824FF3F0
 }
 
@@ -1303,7 +1303,7 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
             {
                 const CgsResource::Events::LoadBundleResponse* lpResponse =
                     reinterpret_cast<const CgsResource::Events::LoadBundleResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpResponse != 0, "lpResponse", CGS_ARTIST_FILE, 296);
+                CGS_ASSERT_AT(lpResponse, "lpResponse", CGS_ARTIST_FILE, 296);
             }
             lpResponseQueue->Clear();
 
@@ -1335,7 +1335,7 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
             {
                 const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 335);
+                CGS_ASSERT_AT(lpAcquire, "lpAcquire", CGS_ARTIST_FILE, 335);
                 // ARTIST 0x825137FC passes the response's +0x18 handle by reference.
                 mProfileUpgradeResourcePtr = lpAcquire->GetHandle();
             }

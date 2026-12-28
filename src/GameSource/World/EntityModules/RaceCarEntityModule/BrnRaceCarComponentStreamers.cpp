@@ -307,7 +307,7 @@ void RaceCarAudioStreamer::OnUnloadComplete( const BrnResource::GameDataIO::Unlo
 
     RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
 
-    CGS_ASSERT_AT( lpEvent != 0,
+    CGS_ASSERT_AT( lpEvent,
         "lpEvent", KAC_ARTIST_ASSERT_FILE, 397 /* ARTIST 0x822A5660 */);
     CGS_ASSERT_AT( lEntry.mLoadedBundleId != 0,
         "lpEntry->mLoadedBundleId", KAC_ARTIST_ASSERT_FILE, 398 /* ARTIST 0x822A5688 */);
@@ -524,7 +524,7 @@ void RaceCarStreamer::AppendGameDataRequests(
 {
     // ARTIST bakes BrnRaceCarStreamer.cpp:378 (li r5,0x17A at 0x82302064) and appends with no
     // null guard after the assert (the early return that stood here was a PC-side addition).
-    CGS_ASSERT_AT( lpInterface != 0,
+    CGS_ASSERT_AT( lpInterface,
          "lpInterface",
             CGS_ARTIST_FILE,
             378  );
@@ -544,17 +544,17 @@ void RaceCarStreamer::AppendGameDataRequests(
 // ---------------------------------------------------------------------------
 bool RaceCarAudioStreamer::SendUnLoadRequest( RaceCarStreamingSound* lpEntry )
 {
-    CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 659);
+    CGS_ASSERT_AT( lpEntry, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 659);
     CGS_ASSERT_STREAM_AT( lpEntry->mLoadedBundleId != 0, "Removing an already unloaded car. =" << static_cast<s32>( lpEntry->miUserID ),
                 KAC_ARTIST_ASSERT_FILE, 660);
 
     char lacVehicleID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress( lpEntry->mLoadedBundleId, lacVehicleID );
-    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 669 );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ), "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 669 );
 
     const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
 
-    CGS_ASSERT_AT( lpEntry->mLoadedBundleId != 0, "lpEntry->mLoadedBundleId" , KAC_ARTIST_ASSERT_FILE, 672);
+    CGS_ASSERT_AT( lpEntry->mLoadedBundleId, "lpEntry->mLoadedBundleId" , KAC_ARTIST_ASSERT_FILE, 672);
     CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH,
                 "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACH" , KAC_ARTIST_ASSERT_FILE, 673);
 
@@ -585,7 +585,7 @@ bool RaceCarAudioStreamer::SendUnLoadRequest( RaceCarStreamingSound* lpEntry )
 // ---------------------------------------------------------------------------
 bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
 {
-    CGS_ASSERT_AT( lpEntry != 0, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 700);
+    CGS_ASSERT_AT( lpEntry, "lpEntry" , KAC_ARTIST_ASSERT_FILE, 700);
     CGS_ASSERT_AT( lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH,
                 "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACH" , KAC_ARTIST_ASSERT_FILE, 703);
 
@@ -595,7 +595,7 @@ bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
     // bare model id used to key the vehicle list (the X360 decodes then re-compresses [+4]).
     char lacVehicleID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress( lpEntry->mDesiredId, lacVehicleID );
-    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 712 );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ), "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 712 );
 
     const CgsID lModelId = CgsIDCompress( lacVehicleID + 4 );
 
@@ -631,7 +631,7 @@ bool RaceCarAudioStreamer::SendLoadRequest( RaceCarStreamingSound* lpEntry )
 // ---------------------------------------------------------------------------
 bool RaceCarAudioStreamer::AddEntry( CgsID luAssetID, u64 luUserId, bool lbIsPlayer )
 {
-    CGS_ASSERT_AT( luUserId < static_cast<u64>( KI_MAX_ACTIVE_RACE_CARS ),
+    CGS_ASSERT_AT( luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS),
                 "luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS)" , KAC_ARTIST_ASSERT_FILE, 750);
 
     // The index narrows once to 32 bits and stays in a callee-saved register across the asserts (ARTIST 0x822A5778:
@@ -646,7 +646,7 @@ bool RaceCarAudioStreamer::AddEntry( CgsID luAssetID, u64 luUserId, bool lbIsPla
 
     char lacVehicleID[KI_CGSID_STRING_LEN];
     CgsIDUnCompress( luAssetID, lacVehicleID );
-    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ) != 0, "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 761 );
+    CGS_ASSERT_AT( strstr( lacVehicleID, "VEH_" ), "strstr(lacVehicleID, \"VEH_\")", KAC_ARTIST_ASSERT_FILE, 761 );
 
     lEntry.mDesiredId = luAssetID;
 
@@ -684,7 +684,7 @@ bool RaceCarAudioStreamer::AddEntry( CgsID luAssetID, u64 luUserId, bool lbIsPla
 // ---------------------------------------------------------------------------
 bool RaceCarAudioStreamer::RemoveEntry( CgsID lAssetID, u64 luUserId )
 {
-    CGS_ASSERT_AT( luUserId < static_cast<u64>( KI_MAX_ACTIVE_RACE_CARS ),
+    CGS_ASSERT_AT( luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS),
                 "luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS)" , KAC_ARTIST_ASSERT_FILE, 812);
 
     RaceCarStreamingSound* lpEntry = &maEntries[luUserId];  // DWARF cpp:814

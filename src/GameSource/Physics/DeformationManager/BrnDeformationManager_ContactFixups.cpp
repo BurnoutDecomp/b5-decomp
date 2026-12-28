@@ -253,7 +253,7 @@ namespace Deformation
         lBodyId = lpInContact->mIDA;
         u16 liPartPoolIndex = lBodyId.GetPartPoolIndex();
         const PhysicalBodyPart* lpPart = mDetachedPartManager.GetPartFromIndex(liPartPoolIndex);
-        CGS_ASSERT_AT(lpPart != 0, "lpPart", BRN_DEFORMATIONMANAGER_CPP_FILE, 1947);
+        CGS_ASSERT_AT(lpPart, "lpPart", BRN_DEFORMATIONMANAGER_CPP_FILE, 1947);
 
         // The event tail.
         lpOutPhysicalCarPartContact->meType =

@@ -69,7 +69,7 @@ const SubRegionDescriptor* StaticSoundMap::GetSubRegionDescriptor(const rw::math
 // retired (2026-08-25, audio-faithfulness wave 2).
 const StaticSoundEntity& StaticSoundMap::GetEntity(s32 liEntityIndex) const
 {
-    CGS_ASSERT_AT(mpEntities != 0,
+    CGS_ASSERT_AT(mpEntities,
         "mpEntities", CGS_ARTIST_STATIC_SOUND_MAP_CPP, 222 /* ARTIST 0x826755A8 */);
     CGS_ASSERT_AT(liEntityIndex < miNumEntities,
         "liEntityIndex < miNumEntities", CGS_ARTIST_STATIC_SOUND_MAP_CPP, 223 /* ARTIST 0x826755D0 */);

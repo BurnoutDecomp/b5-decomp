@@ -136,7 +136,7 @@ void TrafficCarStreamer::SetAssetList( u32 luNumAssets, const VehicleAsset* lpaA
     char* lpcLastChar;
 
     CGS_ASSERT_AT( luNumAssets < KU_MAX_VEHICLE_ASSETS, "luNumAssets < KU_MAX_VEHICLE_ASSETS" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 115);
-    CGS_ASSERT_AT( lpaAssets != 0, "lpaAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 116);
+    CGS_ASSERT_AT( lpaAssets, "lpaAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 116);
 
     muNumAssets = luNumAssets;
 
@@ -184,7 +184,7 @@ void TrafficCarStreamer::AddVehiclesToTargetList( u32 luNumVehicles, const u8* l
     CGS_ASSERT_AT( luNumVehicles <= muNumAssets,
         "luNumVehicles <= muNumAssets", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 169 /* ARTIST 0x8274F6D4 */);
 
-    CGS_ASSERT_AT( lpauVehicleAssetIds != 0,
+    CGS_ASSERT_AT( lpauVehicleAssetIds,
         "lpauVehicleAssetIds", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 170 /* ARTIST 0x8274F6F8 */);
 
     for( u32 luVehicle = 0; luVehicle < luNumVehicles; luVehicle++ )
@@ -288,9 +288,9 @@ void TrafficCarStreamer::Update( const u8* lpauOverrideBonusAssets, u32 luNumBon
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::GetBonusAssets( u8* lpauOutBonusAssets, u32* lpuOutNumBonusAssets ) const
 {
-    CGS_ASSERT_AT( lpauOutBonusAssets != 0,
+    CGS_ASSERT_AT( lpauOutBonusAssets,
         "lpauOutBonusAssets", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 269 /* ARTIST 0x8274F8F0 */);
-    CGS_ASSERT_AT( lpuOutNumBonusAssets != 0,
+    CGS_ASSERT_AT( lpuOutNumBonusAssets,
         "lpuOutNumBonusAssets", CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 270 /* ARTIST 0x8274F914 */);
 
     u32 luBonusAssetsUsed = 0;
@@ -414,7 +414,7 @@ void TrafficCarStreamer::OnUnloadBegin( s32 liListIndex )
 void TrafficCarStreamer::OnLoadComplete( const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent,
                                          s32 liListIndex )
 {
-    CGS_ASSERT_AT( lpEvent != 0, "lpEvent" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 382);
+    CGS_ASSERT_AT( lpEvent, "lpEvent" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 382);
 
     const u64 luAsset = GetUserId( liListIndex );
     CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 385);

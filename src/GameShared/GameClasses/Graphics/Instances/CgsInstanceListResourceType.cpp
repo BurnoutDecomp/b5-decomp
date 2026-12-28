@@ -105,7 +105,7 @@ namespace CgsGraphics
             Instance* lpInstance = lpInstanceList->GetInstance(luI);
             Model* lpModel = lpInstance->GetModel();
 
-            CGS_ASSERT_AT(lpModel != 0, "lpModel", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 245);                          // :245
+            CGS_ASSERT_AT(lpModel, "lpModel", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 245);                          // :245
             CGS_ASSERT_AT(lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 246); // :246
 
             lpInstance->mfMaxDrawDistanceSq = lpModel->GetLodDistance(lpModel->GetNumLods() - 1);

@@ -55,7 +55,7 @@ namespace BrnNetwork
             }
         }
 
-        CGS_ASSERT_AT(lpEntry != 0,
+        CGS_ASSERT_AT(lpEntry,
             "lpEntry", CGS_ARTIST_FILE, 370 /* ARTIST 0x825486FC */);
         return lpEntry;
     }
@@ -160,7 +160,7 @@ namespace BrnNetwork
                 RemovePlayer(maDirtyTrickData[liIndex].mPlayerID);
                 // ARTIST 0x82553774 reports line 395; the path is a literal (as __FILE__ is): a
                 // named path array reorders the loop-hoisted message/file registers.
-                CGS_ASSERT_AT(maDirtyTrickData[liIndex].mPlayerID == -1,
+                CGS_ASSERT_AT(maDirtyTrickData[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maDirtyTrickData[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                     "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkDirtyTrickManager.cpp", 395);
             }

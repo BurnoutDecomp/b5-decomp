@@ -213,7 +213,7 @@ bool CgsRenderTarget::Prepare()
 // The resolved colour texture for colour section luIndex.
 renderengine::Texture* CgsRenderTarget::GetTexture(u32 luIndex)
 {
-    CGS_ASSERT_AT(mpRenderTarget != 0,
+    CGS_ASSERT_AT(mpRenderTarget,
         "mpRenderTarget", CGS_ARTIST_CGSRENDERTARGET_FILE, 240 /* ARTIST 0x827E74D8 */);
     return mpRenderTarget->maColourTargets[luIndex].mpTextureState->mpRaster;
 }
@@ -221,7 +221,7 @@ renderengine::Texture* CgsRenderTarget::GetTexture(u32 luIndex)
 // The resolved depth/stencil texture.
 renderengine::Texture* CgsRenderTarget::GetDepthTexture()
 {
-    CGS_ASSERT_AT(mpRenderTarget != 0,
+    CGS_ASSERT_AT(mpRenderTarget,
         "mpRenderTarget", CGS_ARTIST_CGSRENDERTARGET_FILE, 257 /* ARTIST 0x827E7550 */);
     return mpRenderTarget->mDepthTarget.mpTexture;
 }

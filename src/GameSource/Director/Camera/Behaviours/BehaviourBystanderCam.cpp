@@ -303,7 +303,7 @@ void BehaviourBystanderCam::SetupTweaker(Utils::Tweaker& lrTweaker)
 {
     lrTweaker.Construct();
 
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters", CGS_ARTIST_FILE, 416);   // cpp:416
+    CGS_ASSERT_AT(mpParameters, "mpParameters", CGS_ARTIST_FILE, 416);   // cpp:416
 
     const f32   lfTranslationSpeed = 0.05f;   // 0x820047C8 (-0.05 for "Rig X", 0x82004E3C)
     Parameters* lpParams           = const_cast<Parameters*>(mpParameters);

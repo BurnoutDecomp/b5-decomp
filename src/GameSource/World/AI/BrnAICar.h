@@ -641,7 +641,7 @@ namespace BrnAI
         const Route* lpThisRoute = GetRoute();
 
         CGS_ASSERT_AT(HasValidRoute(), "HasValidRoute()", CGS_ARTIST_BRNAICAR_H_FILE, 978);
-        CGS_ASSERT_AT(lpThisRoute->GetNodeCount() > 0, "mRoute.GetNodeCount() > 0", CGS_ARTIST_BRNAICAR_H_FILE, 979);
+        CGS_ASSERT_AT(mRoute.GetNodeCount() > 0, "mRoute.GetNodeCount() > 0", CGS_ARTIST_BRNAICAR_H_FILE, 979);
 
         return lpThisRoute->GetNode(lpThisRoute->GetNodeCount() - 1)->GetSectionIndex();
     }
@@ -709,7 +709,7 @@ namespace BrnAI
 
     inline bool AICar::IsOnStartLine() const
     {
-        CGS_ASSERT_AT(meCarState != E_AI_CAR_STATE_INACTIVE,
+        CGS_ASSERT_AT(GetState() != E_AI_CAR_STATE_INACTIVE,
             "GetState() != E_AI_CAR_STATE_INACTIVE", CGS_ARTIST_BRNAICAR_H_FILE, 1272 /* ARTIST 0x82764E90 */);
 
         return mbIsOnStartLine;

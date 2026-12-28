@@ -490,7 +490,7 @@ void CollisionStateManager::Notify(const CgsSound::Io::MessageHeader* lpMessageH
 {
     // DWARF (_compile/BrnSoundUnity.cpp:17612) names the parameter lpMessageHeader; ARTIST 0x826F8E68's assert message is
     // that name.
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 840);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 840);
 
     if (lpMessageHeader->GetEventId() ==
             BrnSound::E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS &&
@@ -647,7 +647,7 @@ void CollisionStateManager::BuildPropToMaterialTable()
     CgsResource::ResourcePtr<BrnPhysics::Props::PropPhysicsDataHeader> lpPhysics(mPropDataResourceHandle);
     u32 luReslovedCount = 0;
 
-    CGS_ASSERT_AT((u32)mPropMaterialMappings.MappingCount() < 500u /* BrnPhysics::Props::KU_MAX_PROP_TYPES */,
+    CGS_ASSERT_AT((uint32_t)mPropMaterialMappings.MappingCount() < BrnPhysics::Props::KU_MAX_PROP_TYPES,
                   "(uint32_t)mPropMaterialMappings.MappingCount() < BrnPhysics::Props::KU_MAX_PROP_TYPES",
                   KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3429);
 
@@ -902,7 +902,7 @@ bool MapPositionToOrientation(const Matrix44Affine& /*lTransform*/, Vector3 lPos
 {
     if (lVehicleIdA.GetOwner() == KU_ENTITY_OWNER_RACE_CAR)
     {
-        CGS_ASSERT_AT(lVehicleIdA.GetEntityIndex() < RaceCarCache::KU_MAX_NUM_RACE_CARS,
+        CGS_ASSERT_AT(lVehicleIdA.GetEntityIndex() < BrnPhysics::Vehicle::ku8MaxNumRaceCars,
                    "lVehicleIdA.GetEntityIndex() < BrnPhysics::Vehicle::ku8MaxNumRaceCars", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 327);
         const RaceCarCache::RaceCarCacheNode* lpCar = lMgr.GetRaceCarCache().GetRaceCar(lVehicleIdA.GetEntityIndex());
         if (lpCar && lpCar->mbActive.GetPrevious())
@@ -1253,7 +1253,7 @@ bool CollisionStateManager::UniqueScrape(const BrnSound::Logic::Collision::Scrap
 bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityId, GenericEntity& lEntity) const
 {
     LogicInputBuffer* lpInputBuffer = GetBrnLogicModule()->GetBrnInputStructure();
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3100);
+    CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3100);
 
     switch (lEntityId.GetOwner())                                                   // PS3 :3009
     {
@@ -1855,7 +1855,7 @@ void CollisionStateManager::UpdateGlass(const BrnPhysics::Deformation::Deformati
 {
     const BrnPhysics::Deformation::DeformationOutputInterface::GlassSmashOrCrackQueue* lpQueue =
         &lDeformationInterface.mGlassSmashOrCrackQueue;
-    CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3569);
+    CGS_ASSERT_AT(lpQueue, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3569);
     CgsSceneManager::EntityId lCachedID = 0xFFFFFFFF;
     GenericEntity lCachedEntity;
     const u32 luLength = static_cast<u32>(lpQueue->GetLength());
@@ -1896,7 +1896,7 @@ void CollisionStateManager::UpdateHingingBodyParts(
     // writable .data (flt_82F2FD30 = 0x3DA3D70A), i.e. a function-scope static.
     static f32 KF_HINGE_ORIENTATION_TOLERANCE = 0.08f;
 
-    CGS_ASSERT_AT(lpQueue != 0, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3187);
+    CGS_ASSERT_AT(lpQueue, "lpQueue", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3187);
     mHingeCache.Update(GetCurTime());
 
     u32 luLength = static_cast<u32>(lpQueue->GetLength());                                   // cpp:3089
@@ -2239,7 +2239,7 @@ void CollisionStateManager::SetCameraInfo(
 u32 MapCameraStateToBinFlags(const BrnDirector::Camera::CameraState* lpCameraState)
 {
     typedef BrnDirector::Camera::CameraState CameraState;
-    CGS_ASSERT_AT(lpCameraState != 0, "lpCameraState", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3615);
+    CGS_ASSERT_AT(lpCameraState, "lpCameraState", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3615);
     u32 lx32Flags = 0;
     lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_WIDESCREEN) ? 0x001u : 0u;
     lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) ? 0x002u : 0u;
@@ -2260,8 +2260,8 @@ u32 MapCameraStateToBinFlags(const BrnDirector::Camera::CameraState* lpCameraSta
 u32 MapGameModesToBinFlags(const BrnGameState::GameStateModuleIO::GameModeOutputInterface* lpGmi)
 {
     namespace GameStateModuleIO = BrnGameState::GameStateModuleIO;
-    CGS_ASSERT_AT(lpGmi != 0, "lpGmi", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3651);
-    CGS_ASSERT_AT(lpGmi->GetCurrentState() != 0, "lpGmi->GetCurrentState()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3652);
+    CGS_ASSERT_AT(lpGmi, "lpGmi", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3651);
+    CGS_ASSERT_AT(lpGmi->GetCurrentState(), "lpGmi->GetCurrentState()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3652);
     switch (lpGmi->GetCurrentState()->GetGameModeType())
     {
     case GameStateModuleIO::E_MODE_OFFLINE_RACE:            return 0x0002u;
@@ -2524,7 +2524,7 @@ CgsSound::Logic::State* CollisionStateManager::GetFreeState(void* lpvObjectPtr)
     // lfLowestLivePriorty (:691), lpLowestLiveState (:692), lpIter (:694) and lbSuccess (:715). ARTIST 0x826BD928: no null
     // guard after the assert; StateManager::GetFreeState (PS3 :683, inlined here) gives the first free state; otherwise
     // the live state of lowest priority below 999999.875 (0x820B2710) is detached when the incoming priority (+0xD0) beats it.
-    CGS_ASSERT_AT(lpvObjectPtr != 0, "lpvObjectPtr", CGS_ARTIST_FILE, 757);
+    CGS_ASSERT_AT(lpvObjectPtr, "lpvObjectPtr", CGS_ARTIST_FILE, 757);
     CgsSound::Logic::State* lpState = CgsSound::Logic::StateManager::GetFreeState(lpvObjectPtr);
     if (lpState == 0)
     {
@@ -2944,7 +2944,7 @@ void CollisionStateManager::SelectBin(const ListType& lBinlist, OutputCollision&
 template <typename CrashBin>
 void CollisionStateManager::GetRandomSampleID(OutputCollision* lpOutColl)
 {
-    CGS_ASSERT_AT(lpOutColl != 0, "lpOutColl", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2294);
+    CGS_ASSERT_AT(lpOutColl, "lpOutColl", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2294);
     OutputCollision& lOutputCollision = *lpOutColl;
     CrashBin lCrashBin(lOutputCollision.mBinKey, 0);
     CGS_ASSERT_AT(lCrashBin.IsValid(), "lCrashBin.IsValid()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2297);
@@ -2969,7 +2969,7 @@ void CollisionStateManager::GetRandomSampleID(OutputCollision* lpOutColl)
         break;
     }
 
-    CGS_ASSERT_AT(lOutputCollision.meBankType < E_COLLISION_SPLICE_BANK_MAX,
+    CGS_ASSERT_AT(lpOutColl->meBankType < E_COLLISION_SPLICE_BANK_MAX,
                   "lpOutColl->meBankType < E_COLLISION_SPLICE_BANK_MAX", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 2346);
 
     u16 luSampleId = maSelectionHistory[lOutputCollision.meBankType].FindRandomOldest<u16, 32>(

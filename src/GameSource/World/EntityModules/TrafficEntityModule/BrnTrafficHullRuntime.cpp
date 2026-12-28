@@ -45,7 +45,7 @@ void HullRuntime::Construct()
 // assert lines the XEX bakes are 70 (lpHull) and 71 (mbPrepared == false).
 void HullRuntime::Prepare(const Hull* lpHull, u16 luHull)
 {
-    CGS_ASSERT_AT(lpHull != 0,
+    CGS_ASSERT_AT(lpHull,
         "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICHULLRUNTIME_CPP_FILE, 71 /* ARTIST 0x82751468 */);
     CGS_ASSERT_AT(mbPrepared == false,
         "mbPrepared == false", CGS_ARTIST_UNITY_BRNTRAFFICHULLRUNTIME_CPP_FILE, 72 /* ARTIST 0x82751490 */);

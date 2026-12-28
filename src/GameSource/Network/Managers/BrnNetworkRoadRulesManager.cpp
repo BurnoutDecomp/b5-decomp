@@ -80,7 +80,7 @@ namespace BrnNetwork
     NetworkRoadRulesManager::RoadRulesData* NetworkRoadRulesManager::GetRoadRulesDataEntry(
         NetworkPlayerID lPlayerID )
     {
-        CGS_ASSERT_AT( lPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT( lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1277 /* ARTIST 0x82549EFC */ );
 
         for ( s32 liIndex = 0; liIndex < KI_NUMBER_OF_PLAYER_DATA_SLOTS; ++liIndex )
@@ -112,8 +112,8 @@ namespace BrnNetwork
                  || BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(
                         mpNetworkModule->GetGameStateToNetworkInterface()->GetCurrentGameMode()) )
             {
-                CGS_ASSERT_AT( mpServerInterface != 0, "mpServerInterface" , CGS_ARTIST_FILE, 1489);
-                CGS_ASSERT_AT( mpServerInterface->GetServerInfoComponent() != 0,
+                CGS_ASSERT_AT( mpServerInterface, "mpServerInterface" , CGS_ARTIST_FILE, 1489);
+                CGS_ASSERT_AT( mpServerInterface->GetServerInfoComponent(),
                             "mpServerInterface->GetServerInfoComponent()" , CGS_ARTIST_FILE, 1490);
 
                 mpServerInterface->GetServerInfoComponent()->GetStringFromClientConfig(
@@ -123,8 +123,8 @@ namespace BrnNetwork
                 lConnectedEvent.muLastRoadRulesResetTime =
                     mpServerInterface->GetServerInfoComponent()->GetTimeStampFromClientConfig( KAC_RR_RESET_DATE_ID );
 
-                CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_FILE, 1497);
-                CGS_ASSERT_AT( mpNetworkModule->GetNetworkEventQueue() != 0,
+                CGS_ASSERT_AT( mpNetworkModule, "mpNetworkModule" , CGS_ARTIST_FILE, 1497);
+                CGS_ASSERT_AT( mpNetworkModule->GetNetworkEventQueue(),
                             "mpNetworkModule->GetNetworkEventQueue()" , CGS_ARTIST_FILE, 1498);
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lConnectedEvent);
 
@@ -141,8 +141,8 @@ namespace BrnNetwork
         }
         else
         {
-            CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_FILE, 1518);
-            CGS_ASSERT_AT( mpNetworkModule->GetNetworkManager() != 0,
+            CGS_ASSERT_AT( mpNetworkModule, "mpNetworkModule" , CGS_ARTIST_FILE, 1518);
+            CGS_ASSERT_AT( mpNetworkModule->GetNetworkManager(),
                         "mpNetworkModule->GetNetworkManager()" , CGS_ARTIST_FILE, 1519);
 
             mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete( 0 );
@@ -161,13 +161,13 @@ namespace BrnNetwork
         mpServerInterface  = lpServerInterface;
         mpNetworkModule    = lpNetworkModule;
 
-        CGS_ASSERT_AT( mpTimeManager != 0,
+        CGS_ASSERT_AT( mpTimeManager,
             "mpTimeManager", CGS_ARTIST_FILE, 159 /* ARTIST 0x8255C848 */);
-        CGS_ASSERT_AT( mpPlayerManager != 0,
+        CGS_ASSERT_AT( mpPlayerManager,
             "mpPlayerManager", CGS_ARTIST_FILE, 160 /* ARTIST 0x8255C870 */);
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 161 /* ARTIST 0x8255C898 */);
-        CGS_ASSERT_AT( mpNetworkModule != 0,
+        CGS_ASSERT_AT( mpNetworkModule,
             "mpNetworkModule", CGS_ARTIST_FILE, 162 /* ARTIST 0x8255C8C0 */);
 
         mBufferedRoadRulesRecvQueue.Clear();
@@ -205,10 +205,10 @@ namespace BrnNetwork
              || liPreviousState == E_ROAD_RULES_STATE_DOWNLOADING
              || liPreviousState == E_ROAD_RULES_STATE_DOWNLOADING_LOCAL )
         {
-            CGS_ASSERT_AT(mpNetworkModule != 0,
+            CGS_ASSERT_AT(mpNetworkModule,
                 "mpNetworkModule",
                 CGS_ARTIST_FILE, 1568 /* ARTIST 0x8254A574 */);
-            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
                 "mpNetworkModule->GetNetworkManager()",
                 CGS_ARTIST_FILE, 1569 /* ARTIST 0x8254A5A0 */);
 
@@ -224,9 +224,9 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::OnGameFinish()
     {
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 1590 /* ARTIST 0x82554D64 */);
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 1591 /* ARTIST 0x82554D90 */);
 
@@ -245,9 +245,9 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::OnRoundFinish()
     {
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 1614 /* ARTIST 0x82554E1C */);
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 1615 /* ARTIST 0x82554E48 */);
 
@@ -288,10 +288,10 @@ namespace BrnNetwork
     // Void (DWARF h:320; ARTIST sets no r3), no locals (DWARF).
     void NetworkRoadRulesManager::AttemptToDownloadLocalRoadRulesHighScores()
     {
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 1686 /* ARTIST 0x8254A6F8 */);
-        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
             CGS_ARTIST_FILE, 1687 /* ARTIST 0x8254A724 */);
 
@@ -309,10 +309,10 @@ namespace BrnNetwork
     // Void (DWARF h:316; ARTIST sets no r3), no locals (DWARF).
     void NetworkRoadRulesManager::AttemptToDownloadRoadRulesHighScores()
     {
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 1663 /* ARTIST 0x8254A618 */);
-        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
             CGS_ARTIST_FILE, 1664 /* ARTIST 0x8254A644 */);
 
@@ -330,17 +330,17 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::AttemptToUploadNewRoadRulesScores()
     {
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 763 /* ARTIST 0x82554B18 */);
-        CGS_ASSERT_AT(mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
             CGS_ARTIST_FILE, 764 /* ARTIST 0x82554B44 */);
 
         if ( !( mpServerInterface->GetGameComponent()->IsLocalPlayerInGame()
                 && mpServerInterface->GetGameComponent()->IsGameStarted() ) )
         {
-            CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+            CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
                 "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 770 /* ARTIST 0x82554BA0 */);
 
@@ -356,13 +356,13 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::StartDownloadingLocalRoadRulesScoresFromServer()
     {
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 1403 /* ARTIST 0x8254A394 */);
-        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 1404 /* ARTIST 0x8254A3C0 */);
 
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 1405 /* ARTIST 0x8254A3EC */);
 
@@ -385,13 +385,13 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::StartDownloadingRoadRulesScoresFromServer()
     {
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 1378 /* ARTIST 0x8254A244 */);
-        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 1379 /* ARTIST 0x8254A270 */);
 
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 1380 /* ARTIST 0x8254A29C */);
 
@@ -414,13 +414,13 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::StartUploadingRoadRulesScoresToServer()
     {
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 1352 /* ARTIST 0x8254A0EC */);
-        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 1353 /* ARTIST 0x8254A118 */);
 
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 1354 /* ARTIST 0x8254A144 */);
 
@@ -445,7 +445,7 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::HandleDownloadingRoadRulesScores()
     {
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 1107 /* ARTIST 0x82561204 */);
 
         if ( mpServerInterface->GetStatus( CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS )
@@ -459,11 +459,11 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 1117 /* ARTIST 0x82561274 */);
 
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 1118 /* ARTIST 0x825612A0 */);
 
@@ -488,7 +488,7 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::HandleDownloadingLocalRoadRulesScores()
     {
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 1144 /* ARTIST 0x825613B0 */);
 
@@ -503,10 +503,10 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
             CGS_ARTIST_FILE, 1154 /* ARTIST 0x82561420 */);
-        CGS_ASSERT_AT(mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
             CGS_ARTIST_FILE, 1155 /* ARTIST 0x8256144C */);
         CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent()->IsLoggedIn(),
@@ -759,22 +759,22 @@ namespace BrnNetwork
     {
         (void)lUpdateSet;
 
-        CGS_ASSERT_AT(lpOutput != 0,
+        CGS_ASSERT_AT(lpOutput,
             "lpOutput",
             CGS_ARTIST_FILE, 286 /* ARTIST 0x82563DF4 */);
 
         if ( !mbBufferRoadRulesReceived )
         {
-            CGS_ASSERT_AT(mpNetworkModule != 0,
+            CGS_ASSERT_AT(mpNetworkModule,
                 "mpNetworkModule",
                 CGS_ARTIST_FILE, 291 /* ARTIST 0x82563E30 */);
-            CGS_ASSERT_AT(mpNetworkModule->GetNetworkToGameStateInterface() != 0,
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkToGameStateInterface(),
                 "mpNetworkModule->GetNetworkToGameStateInterface()",
                 CGS_ARTIST_FILE, 292 /* ARTIST 0x82563E5C */);
 
             BrnNetworkModuleIO::NetworkToGameStateInterface::RoadRulesReceivedQueue* lpOutputRoadRulesRecvQueue =
                 mpNetworkModule->GetNetworkToGameStateInterface()->GetRoadRulesReceivedQueue();
-            CGS_ASSERT_AT(lpOutputRoadRulesRecvQueue != 0,
+            CGS_ASSERT_AT(lpOutputRoadRulesRecvQueue,
                 "lpOutputRoadRulesRecvQueue",
                 CGS_ARTIST_FILE, 294 /* ARTIST 0x82563E8C */);
 
@@ -784,7 +784,7 @@ namespace BrnNetwork
                 mBufferedRoadRulesRecvQueue.Clear();
             }
 
-            CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue() != 0,
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(),
                 "mpNetworkModule->GetNetworkEventQueue()",
                 CGS_ARTIST_FILE, 305 /* ARTIST 0x82563ED4 */);
 
@@ -840,10 +840,10 @@ namespace BrnNetwork
                 }
                 else
                 {
-                    CGS_ASSERT_AT(mpNetworkModule != 0,
+                    CGS_ASSERT_AT(mpNetworkModule,
                         "mpNetworkModule",
                         CGS_ARTIST_FILE, 372 /* ARTIST 0x82564078 */);
-                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+                    CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
                         "mpNetworkModule->GetNetworkManager()",
                         CGS_ARTIST_FILE, 373 /* ARTIST 0x825640A4 */);
 
@@ -864,7 +864,7 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::AddPlayer( NetworkPlayerID lPlayerID )
     {
-        CGS_ASSERT_AT( mpPlayerManager != 0,
+        CGS_ASSERT_AT( mpPlayerManager,
             "mpPlayerManager", CGS_ARTIST_FILE, 1185 /* ARTIST 0x8256BA68 */);
 
         CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID( lPlayerID );
@@ -874,7 +874,7 @@ namespace BrnNetwork
         }
 
         RoadRulesData* lpDataEntry = GetNextFreeRoadRulesDataEntry();
-        CGS_ASSERT_AT( lpDataEntry != 0,
+        CGS_ASSERT_AT( lpDataEntry,
             "lpDataEntry", CGS_ARTIST_FILE, 1195 /* ARTIST 0x8256BAB0 */);
 
         lpNetworkPlayer->RegisterMessageType( KI_ROAD_RULES_MESSAGE_TYPE, sizeof( RoadRulesMessage ),
@@ -899,7 +899,7 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::RemovePlayer( NetworkPlayerID lPlayerID )
     {
-        CGS_ASSERT_AT( mpPlayerManager != 0,
+        CGS_ASSERT_AT( mpPlayerManager,
             "mpPlayerManager", CGS_ARTIST_FILE, 1242 /* ARTIST 0x82554C10 */);
 
         CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID( lPlayerID );
@@ -912,7 +912,7 @@ namespace BrnNetwork
         lpNetworkPlayer->UnRegisterMessageType( KI_ROAD_RULES_PERSONAL_BEST_MESSAGE_TYPE );
 
         RoadRulesData* lpDataEntry = GetRoadRulesDataEntry( lPlayerID );
-        CGS_ASSERT_AT( lpDataEntry != 0,
+        CGS_ASSERT_AT( lpDataEntry,
             "lpDataEntry", CGS_ARTIST_FILE, 1254 /* ARTIST 0x82554C70 */);
 
         lpDataEntry->mPlayerID                   = CgsNetwork::KI_INVALID_PLAYER_ID;
@@ -930,7 +930,7 @@ namespace BrnNetwork
             if ( maRoadRulesData[liPlayerIndex].mPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID )
             {
                 RemovePlayer( maRoadRulesData[liPlayerIndex].mPlayerID );
-                CGS_ASSERT_AT( maRoadRulesData[liPlayerIndex].mPlayerID == CgsNetwork::KI_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT( maRoadRulesData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maRoadRulesData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                         CGS_ARTIST_FILE, 1455 /* ARTIST 0x82554CEC */);
 
@@ -950,7 +950,7 @@ namespace BrnNetwork
     void NetworkRoadRulesManager::HandleNewPersonalBest(
         const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent* lpNetworkRoadRulesPBEvent )
     {
-        CGS_ASSERT_AT(lpNetworkRoadRulesPBEvent != 0,
+        CGS_ASSERT_AT(lpNetworkRoadRulesPBEvent,
             "lpNetworkRoadRulesPBEvent",
             CGS_ARTIST_FILE, 586 /* ARTIST 0x82561044 */);
 
@@ -969,9 +969,9 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::StartSendingRoadRulesScoresToPlayer( RoadRulesData* lpPlayerDataEntry )
     {
-        CGS_ASSERT_AT( lpPlayerDataEntry != 0,
+        CGS_ASSERT_AT( lpPlayerDataEntry,
             "lpPlayerDataEntry", CGS_ARTIST_FILE, 1334 /* ARTIST 0x8254A058 */);
-        CGS_ASSERT_AT( lpPlayerDataEntry->mPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT( lpPlayerDataEntry->mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lpPlayerDataEntry->mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
                 CGS_ARTIST_FILE, 1335 /* ARTIST 0x8254A080 */);
 
@@ -986,10 +986,10 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::SendPersonalBestScore()
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 704 /* ARTIST 0x82554940 */);
-        CGS_ASSERT_AT(mpTimeManager != 0,
+        CGS_ASSERT_AT(mpTimeManager,
             "mpTimeManager",
             CGS_ARTIST_FILE, 705 /* ARTIST 0x82554968 */);
 
@@ -1038,10 +1038,10 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::HandleSendingRoadRulesScores( bool lbAreWePlaying )
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 803 /* ARTIST 0x82564224 */);
-        CGS_ASSERT_AT(mpTimeManager != 0,
+        CGS_ASSERT_AT(mpTimeManager,
             "mpTimeManager",
             CGS_ARTIST_FILE, 804 /* ARTIST 0x8256424C */);
 
@@ -1104,7 +1104,7 @@ namespace BrnNetwork
             CGS_ASSERT_AT(lChallengeIndex >= 0,
                 "lChallengeIndex >= 0",
                 CGS_ARTIST_FILE, 883 /* ARTIST 0x82561108 */);
-            CGS_ASSERT_AT(lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
+            CGS_ASSERT_AT(lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES,
                 "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES",
                 CGS_ARTIST_FILE, 884 /* ARTIST 0x82561128 */);
 
@@ -1139,10 +1139,10 @@ namespace BrnNetwork
     void NetworkRoadRulesManager::UpdateLocalLobbyScoresWithNewPB(
         const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent* lpNetworkRoadRulesPBEvent )
     {
-        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent != 0, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 661);
+        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 661);
         CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0,
                     "lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0" , CGS_ARTIST_FILE, 662);
-        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
+        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex < BrnGameState::KI_MAX_CHALLENGES,
                     "lpNetworkRoadRulesPBEvent->mChallengeIndex < BrnGameState::KI_MAX_CHALLENGES" , CGS_ARTIST_FILE, 663);
 
         BrnStreetData::ChallengeData& lLobbyScore = maLocalLobbyScores[lpNetworkRoadRulesPBEvent->mChallengeIndex];
@@ -1184,13 +1184,13 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT( mpServerInterface != 0,
+        CGS_ASSERT_AT( mpServerInterface,
             "mpServerInterface", CGS_ARTIST_FILE, 946 /* ARTIST 0x8256B898 */);
-        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
                 CGS_ARTIST_FILE, 947 /* ARTIST 0x8256B8C4 */);
 
-        CGS_ASSERT_AT( mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT( mpServerInterface->GetGameComponent(),
             "mpServerInterface->GetGameComponent()",
                 CGS_ARTIST_FILE, 948 /* ARTIST 0x8256B8F0 */);
 
@@ -1209,7 +1209,7 @@ namespace BrnNetwork
 
         if ( lUploadData.GetNumScores() > 0 )
         {
-            CGS_ASSERT_AT( mpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT( mpServerInterface->GetCustomCommandsComponent(),
                 "mpServerInterface->GetCustomCommandsComponent()",
                     CGS_ARTIST_FILE, 958 /* ARTIST 0x8256B9B4 */);
 
@@ -1258,7 +1258,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInRoadRulesDataEvent* lpRoadRulesScoreDataEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInRoadRulesDataEvent*>( lpEvent );
-                CGS_ASSERT_AT( lpRoadRulesScoreDataEvent != 0, "lpRoadRulesScoreDataEvent" , CGS_ARTIST_FILE, 477);
+                CGS_ASSERT_AT( lpRoadRulesScoreDataEvent, "lpRoadRulesScoreDataEvent" , CGS_ARTIST_FILE, 477);
 
                 lpRoadRulesScoreDataEvent->GetRoadRulesScoreData( maLocalRoadScoresToUpload,
                                                                   sizeof( maLocalRoadScoresToUpload ) );
@@ -1271,7 +1271,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent* lpNetworkRoadRulesPBEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent*>( lpEvent );
-                CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent != 0, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 586);
+                CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 586);
 
                 if ( !lpNetworkRoadRulesPBEvent->mbLobbyPersonalBest )
                 {
@@ -1303,10 +1303,10 @@ namespace BrnNetwork
     void NetworkRoadRulesManager::UpdateLocalRoadRulesScoresWithNewPB(
         const BrnNetworkModuleIO::NetworkInRoadRulesPBEvent* lpNetworkRoadRulesPBEvent )
     {
-        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent != 0, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 623);
+        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent, "lpNetworkRoadRulesPBEvent" , CGS_ARTIST_FILE, 623);
         CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0,
                     "lpNetworkRoadRulesPBEvent->mChallengeIndex >= 0" , CGS_ARTIST_FILE, 624);
-        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
+        CGS_ASSERT_AT( lpNetworkRoadRulesPBEvent->mChallengeIndex < BrnGameState::KI_MAX_CHALLENGES,
                     "lpNetworkRoadRulesPBEvent->mChallengeIndex < BrnGameState::KI_MAX_CHALLENGES" , CGS_ARTIST_FILE, 625);
 
         BrnStreetData::ChallengePlayerScoreEntry& lRoadScore =
@@ -1346,11 +1346,11 @@ namespace BrnNetwork
               lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS && lbContinue; ++lChallengeIndex )
         {
             CGS_ASSERT_AT( lChallengeIndex >= 0, "lChallengeIndex >= 0" , CGS_ARTIST_FILE, 995);
-            CGS_ASSERT_AT( lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
+            CGS_ASSERT_AT( lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES,
                         "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES" , CGS_ARTIST_FILE, 996);
 
             lpRoadScoreDataEntry = &maLocalRoadScoresToUpload[lChallengeIndex];
-            CGS_ASSERT_AT( lpRoadScoreDataEntry != 0, "lpRoadScoreDataEntry" , CGS_ARTIST_FILE, 999);
+            CGS_ASSERT_AT( lpRoadScoreDataEntry, "lpRoadScoreDataEntry" , CGS_ARTIST_FILE, 999);
 
             if ( !mbForceOverwriteServerRecords )
             {
@@ -1441,14 +1441,14 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::_DownloadRoadRulesCallback( void* lpData, void* lpResult, bool lbSuccess )
     {
-        CGS_ASSERT_AT( lpData != 0, "lpData" , CGS_ARTIST_FILE, 2001);
+        CGS_ASSERT_AT( lpData, "lpData" , CGS_ARTIST_FILE, 2001);
         NetworkRoadRulesManager* lpRoadRulesManager = static_cast<NetworkRoadRulesManager*>( lpData );
-        CGS_ASSERT_AT( lpRoadRulesManager != 0, "lpRoadRulesManager" , CGS_ARTIST_FILE, 2003);
+        CGS_ASSERT_AT( lpRoadRulesManager, "lpRoadRulesManager" , CGS_ARTIST_FILE, 2003);
 
         if ( lbSuccess && lpRoadRulesManager->meState == E_ROAD_RULES_STATE_DOWNLOADING )
         {
             RoadRulesDownloadData* lpDownloadedData = static_cast<RoadRulesDownloadData*>( lpResult );
-            CGS_ASSERT_AT( lpDownloadedData != 0, "lpDownloadedData" , CGS_ARTIST_FILE, 2010);
+            CGS_ASSERT_AT( lpDownloadedData, "lpDownloadedData" , CGS_ARTIST_FILE, 2010);
 
             if ( lpDownloadedData->GetNumScores() == 0 )
             {
@@ -1469,7 +1469,7 @@ namespace BrnNetwork
                 RoadRulesDownloadEvent lDownloadEvent;
                 lDownloadEvent.Construct();
 
-                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule != 0, "lpRoadRulesManager->mpNetworkModule" , CGS_ARTIST_FILE, 2037);
+                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule, "lpRoadRulesManager->mpNetworkModule" , CGS_ARTIST_FILE, 2037);
 
                 for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
                       leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT; leScoreType++ )
@@ -1507,11 +1507,11 @@ namespace BrnNetwork
 
                 lDownloadEvent.mRoadRulesData.mChallengeIndex = lChallengeIndex;
 
-                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface() != 0,
+                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface(),
                             "lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface()" , CGS_ARTIST_FILE, 2070);
                 BrnNetworkModuleIO::NetworkToGameStateInterface* lpNetworkToGameStateInterface =
                     lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface();
-                CGS_ASSERT_AT( lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue() != 0,
+                CGS_ASSERT_AT( lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue(),
                             "lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue()" , CGS_ARTIST_FILE, 2072);
                 lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue()->AddEvent( lDownloadEvent );
             }
@@ -1531,7 +1531,7 @@ namespace BrnNetwork
         else
         {
             BrnServerInterface* lpServerInterface = lpRoadRulesManager->mpServerInterface;
-            CGS_ASSERT_AT( lpServerInterface != 0, "lpServerInterface" , CGS_ARTIST_FILE, 2097);
+            CGS_ASSERT_AT( lpServerInterface, "lpServerInterface" , CGS_ARTIST_FILE, 2097);
 
             lpRoadRulesManager->mIndexOfNextChallengeToDownload = KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS;
             if ( lpRoadRulesManager->meState != E_ROAD_RULES_STATE_IN_GAME )
@@ -1539,7 +1539,7 @@ namespace BrnNetwork
                 lpRoadRulesManager->meState = KI_STATE_AUTO_LOGIN_PRIMED;
             }
 
-            CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent(),
                         "lpServerInterface->GetCustomCommandsComponent()" , CGS_ARTIST_FILE, 2105);
             if ( lpServerInterface->GetCustomCommandsComponent()->GetStatus()
                  == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR )
@@ -1558,15 +1558,15 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------
     void NetworkRoadRulesManager::_DownloadLocalRoadRulesCallback( void* lpData, void* lpResult, bool lbSuccess )
     {
-        CGS_ASSERT_AT( lpData != 0, "lpData" , CGS_ARTIST_FILE, 2135);
+        CGS_ASSERT_AT( lpData, "lpData" , CGS_ARTIST_FILE, 2135);
         NetworkRoadRulesManager* lpRoadRulesManager = static_cast<NetworkRoadRulesManager*>( lpData );
-        CGS_ASSERT_AT( lpRoadRulesManager != 0, "lpRoadRulesManager" , CGS_ARTIST_FILE, 2137);
+        CGS_ASSERT_AT( lpRoadRulesManager, "lpRoadRulesManager" , CGS_ARTIST_FILE, 2137);
 
         if ( lbSuccess && lpRoadRulesManager->meState == E_ROAD_RULES_STATE_DOWNLOADING_LOCAL )
         {
             RoadRulesLocalPlayerDownloadedScores* lpDownloadedData =
                 static_cast<RoadRulesLocalPlayerDownloadedScores*>( lpResult );
-            CGS_ASSERT_AT( lpDownloadedData != 0, "lpDownloadedData" , CGS_ARTIST_FILE, 2144);
+            CGS_ASSERT_AT( lpDownloadedData, "lpDownloadedData" , CGS_ARTIST_FILE, 2144);
 
             // DWARF cpp:2186 lEndChallengeIndex, filled through rw::core::stdc::Min.
             Road::ChallengeIndex lEndDownloadIndex = rw::core::stdc::Min(
@@ -1593,12 +1593,12 @@ namespace BrnNetwork
                 lScoreData.mu64RoadRulesID = lpDownloadedData->GetRoadRulesID();
                 lScoreData.mChallengeIndex = lChallengeIndex;
 
-                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule != 0, "lpRoadRulesManager->mpNetworkModule" , CGS_ARTIST_FILE, 2175);
-                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface() != 0,
+                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule, "lpRoadRulesManager->mpNetworkModule" , CGS_ARTIST_FILE, 2175);
+                CGS_ASSERT_AT( lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface(),
                             "lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface()" , CGS_ARTIST_FILE, 2176);
                 BrnNetworkModuleIO::NetworkToGameStateInterface* lpNetworkToGameStateInterface =
                     lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface();
-                CGS_ASSERT_AT( lpNetworkToGameStateInterface->GetLocalRoadRulesDownloadedQueue() != 0,
+                CGS_ASSERT_AT( lpNetworkToGameStateInterface->GetLocalRoadRulesDownloadedQueue(),
                             "lpNetworkToGameStateInterface->GetLocalRoadRulesDownloadedQueue()" , CGS_ARTIST_FILE, 2178);
                 lpNetworkToGameStateInterface->GetLocalRoadRulesDownloadedQueue()->AddEvent( lScoreData );
             }
@@ -1619,7 +1619,7 @@ namespace BrnNetwork
         else
         {
             BrnServerInterface* lpServerInterface = lpRoadRulesManager->mpServerInterface;
-            CGS_ASSERT_AT( lpServerInterface != 0, "lpServerInterface" , CGS_ARTIST_FILE, 2202);
+            CGS_ASSERT_AT( lpServerInterface, "lpServerInterface" , CGS_ARTIST_FILE, 2202);
 
             lpRoadRulesManager->mIndexOfNextLocalChallengeToDownload = KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS;
             if ( lpRoadRulesManager->meState != E_ROAD_RULES_STATE_IN_GAME )
@@ -1627,7 +1627,7 @@ namespace BrnNetwork
                 lpRoadRulesManager->meState = KI_STATE_AUTO_LOGIN_PRIMED;
             }
 
-            CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT( lpServerInterface->GetCustomCommandsComponent(),
                         "lpServerInterface->GetCustomCommandsComponent()" , CGS_ARTIST_FILE, 2210);
             if ( lpServerInterface->GetCustomCommandsComponent()->GetStatus()
                  == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_ERROR )
@@ -1646,28 +1646,27 @@ namespace BrnNetwork
                                                                     NetworkPlayerID lSendingPlayerID, void* lpUserData )
     {
         NetworkRoadRulesManager* lpRoadRulesManager = static_cast<NetworkRoadRulesManager*>( lpUserData );
-        CGS_ASSERT_AT(lpRoadRulesManager != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager,
             "lpRoadRulesManager",
             CGS_ARTIST_FILE, 1722 /* ARTIST 0x82554F74 */);
 
         RoadRulesMessage* lpRoadRulesMessage = static_cast<RoadRulesMessage*>( lpMessage );
-        CGS_ASSERT_AT(lpRoadRulesMessage != 0,
+        CGS_ASSERT_AT(lpRoadRulesMessage,
             "lpRoadRulesMessage",
             CGS_ARTIST_FILE, 1726 /* ARTIST 0x82554F98 */);
 
         s32                  liNumRoadRulesScoresRecv;
         RoadRulesMessageData laRoadRulesMessageData[KI_MAX_ROAD_RULES_MESSAGE_ENTRIES];
-        const bool lbRetrieved = lpRoadRulesMessage->Retrieve( &liNumRoadRulesScoresRecv, laRoadRulesMessageData );
-        CGS_ASSERT_AT(lbRetrieved,
+        CGS_ASSERT_AT(lpRoadRulesMessage->Retrieve( &liNumRoadRulesScoresRecv, laRoadRulesMessageData ),
             "lpRoadRulesMessage->Retrieve(&liNumRoadRulesScoresRecv, laRoadRulesMessageData)",
             CGS_ARTIST_FILE, 1727 /* ARTIST 0x82554FD0 */);
 
-        CGS_ASSERT_AT(lpRoadRulesManager->mpPlayerManager != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager->mpPlayerManager,
             "lpRoadRulesManager->mpPlayerManager",
             CGS_ARTIST_FILE, 1730 /* ARTIST 0x82554FF8 */);
         CgsNetwork::PlayerMenuData* lpPlayerMenuData =
             lpRoadRulesManager->mpPlayerManager->GetMenuDataByID( lSendingPlayerID );
-        CGS_ASSERT_AT(lpPlayerMenuData != 0,
+        CGS_ASSERT_AT(lpPlayerMenuData,
             "lpPlayerMenuData",
             CGS_ARTIST_FILE, 1732 /* ARTIST 0x8255502C */);
 
@@ -1681,15 +1680,15 @@ namespace BrnNetwork
         lRoadRulesRecvData.mPlayerName              = lPlayerName;
         lRoadRulesRecvData.mPlayerID                = lSendingPlayerID;
 
-        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule,
             "lpRoadRulesManager->mpNetworkModule",
             CGS_ARTIST_FILE, 1740 /* ARTIST 0x82555098 */);
-        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface() != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface(),
             "lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface()",
             CGS_ARTIST_FILE, 1741 /* ARTIST 0x825550C4 */);
         BrnNetworkModuleIO::NetworkToGameStateInterface* lpNetworkToGameStateInterface =
             lpRoadRulesManager->mpNetworkModule->GetNetworkToGameStateInterface();
-        CGS_ASSERT_AT(lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue() != 0,
+        CGS_ASSERT_AT(lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue(),
             "lpNetworkToGameStateInterface->GetRoadRulesDownloadedQueue()",
             CGS_ARTIST_FILE, 1743 /* ARTIST 0x825550F4 */);
 
@@ -1739,16 +1738,16 @@ namespace BrnNetwork
                                                                          NetworkPlayerID lSendingPlayerID, void* lpUserData )
     {
         NetworkRoadRulesManager* lpRoadRulesManager = static_cast<NetworkRoadRulesManager*>( lpUserData );
-        CGS_ASSERT_AT(lpRoadRulesManager != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager,
             "lpRoadRulesManager",
             CGS_ARTIST_FILE, 1819 /* ARTIST 0x8256457C */);
 
-        CGS_ASSERT_AT(lpRoadRulesManager->mpPlayerManager != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager->mpPlayerManager,
             "lpRoadRulesManager->mpPlayerManager",
             CGS_ARTIST_FILE, 1822 /* ARTIST 0x825645A4 */);
         CgsNetwork::PlayerMenuData* lpPlayerMenuData =
             lpRoadRulesManager->mpPlayerManager->GetMenuDataByID( lSendingPlayerID );
-        CGS_ASSERT_AT(lpPlayerMenuData != 0,
+        CGS_ASSERT_AT(lpPlayerMenuData,
             "lpPlayerMenuData",
             CGS_ARTIST_FILE, 1824 /* ARTIST 0x825645D8 */);
 
@@ -1759,20 +1758,20 @@ namespace BrnNetwork
         lRoadRulesPbEvent.mPersonalBestPlayerID = lSendingPlayerID;
 
         RoadRulesPersonalBestMessage* lpRoadRulesPBMessage = static_cast<RoadRulesPersonalBestMessage*>( lpMessage );
-        CGS_ASSERT_AT(lpRoadRulesPBMessage != 0,
+        CGS_ASSERT_AT(lpRoadRulesPBMessage,
             "lpRoadRulesPBMessage",
             CGS_ARTIST_FILE, 1833 /* ARTIST 0x8256460C */);
         lpRoadRulesPBMessage->Retrieve( &lPlayerName, &lRoadRulesPbEvent.mPersonalBestChallengeIndex,
                                         &lRoadRulesPbEvent.mPersonalBestScore );
 
-        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule,
             "lpRoadRulesManager->mpNetworkModule",
             CGS_ARTIST_FILE, 1839 /* ARTIST 0x82564648 */);
-        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkManager(),
             "lpRoadRulesManager->mpNetworkModule->GetNetworkManager()",
             CGS_ARTIST_FILE, 1840 /* ARTIST 0x82564674 */);
         BuddyManagerX360* lpBuddyManager = lpRoadRulesManager->mpNetworkModule->GetNetworkManager()->GetBuddyManager();
-        CGS_ASSERT_AT(lpBuddyManager != 0,
+        CGS_ASSERT_AT(lpBuddyManager,
             "lpBuddyManager",
             CGS_ARTIST_FILE, 1842 /* ARTIST 0x825646A8 */);
         lRoadRulesPbEvent.mbWasPBByFriend = lpBuddyManager->IsFullBuddy( &lPlayerName );
@@ -1783,7 +1782,7 @@ namespace BrnNetwork
         }
         else
         {
-            CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue() != 0,
+            CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue(),
                 "lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue()",
                 CGS_ARTIST_FILE, 1855 /* ARTIST 0x82564704 */);
             lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lRoadRulesPbEvent);
@@ -1822,12 +1821,12 @@ namespace BrnNetwork
         (void)lpResult;
 
         NetworkRoadRulesManager* lpRoadRulesManager = static_cast<NetworkRoadRulesManager*>( lpData );
-        CGS_ASSERT_AT(lpRoadRulesManager != 0,
+        CGS_ASSERT_AT(lpRoadRulesManager,
             "lpRoadRulesManager",
             CGS_ARTIST_FILE, 1905 /* ARTIST 0x82564768 */);
 
         BrnServerInterface* lpServerInterface = lpRoadRulesManager->mpServerInterface;
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface",
             CGS_ARTIST_FILE, 1908 /* ARTIST 0x82564790 */);
 
@@ -1847,11 +1846,11 @@ namespace BrnNetwork
                     CGS_ASSERT_AT(lChallengeIndex >= 0,
                         "lChallengeIndex >= 0",
                         CGS_ARTIST_FILE, 1925 /* ARTIST 0x8256480C */);
-                    CGS_ASSERT_AT(lChallengeIndex < KI_NUMBER_OF_LOCAL_CHALLENGE_SLOTS,
+                    CGS_ASSERT_AT(lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES,
                         "lChallengeIndex < BrnGameState::KI_MAX_CHALLENGES",
                         CGS_ARTIST_FILE, 1926 /* ARTIST 0x8256482C */);
 
-                    CGS_ASSERT_AT(lpChallengeData != 0,
+                    CGS_ASSERT_AT(lpChallengeData,
                         "lpChallengeData",
                         CGS_ARTIST_FILE, 1929 /* ARTIST 0x8256484C */);
                     ++lChallengeIndex;
@@ -1863,10 +1862,10 @@ namespace BrnNetwork
             lUploadedEvent.mStartUploadIndex = lpRoadRulesManager->mIndexOfNextChallengeToUpload;
             lUploadedEvent.mEndUploadIndex   = lEndUploadIndex;
 
-            CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule != 0,
+            CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule,
                 "lpRoadRulesManager->mpNetworkModule",
                 CGS_ARTIST_FILE, 1937 /* ARTIST 0x82564898 */);
-            CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue() != 0,
+            CGS_ASSERT_AT(lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue(),
                 "lpRoadRulesManager->mpNetworkModule->GetNetworkEventQueue()",
                 CGS_ARTIST_FILE, 1938 /* ARTIST 0x825648C4 */);
             BrnNetworkModuleIO::NetworkEventQueue* lpNetworkEventQueue =
@@ -1875,7 +1874,7 @@ namespace BrnNetwork
                 reinterpret_cast<const CgsModule::Event*>( &lUploadedEvent ),
                 lUploadedEvent.GetEventType(), sizeof( lUploadedEvent ) );
 
-            CGS_ASSERT_AT(lpServerInterface->GetDownloadableConfigComponent() != 0,
+            CGS_ASSERT_AT(lpServerInterface->GetDownloadableConfigComponent(),
                 "lpServerInterface->GetDownloadableConfigComponent()",
                 CGS_ARTIST_FILE, 1942 /* ARTIST 0x82564904 */);
 
@@ -1901,7 +1900,7 @@ namespace BrnNetwork
                 lpRoadRulesManager->meState = KI_STATE_AUTO_LOGIN_PRIMED;
             }
 
-            CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent() != 0,
+            CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent(),
                 "lpServerInterface->GetCustomCommandsComponent()",
                 CGS_ARTIST_FILE, 1971 /* ARTIST 0x82564984 */);
             if ( lpServerInterface->GetCustomCommandsComponent()->GetStatus()

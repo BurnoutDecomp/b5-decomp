@@ -119,7 +119,7 @@ const BrnSound::World::StaticSoundEntity& EmitterEffect::GetSoundEntity() const
     // ARTIST 0x82686708: one assert of this file (line 0x163, "lpState"), then EmitterState::GetSoundEntity inlined with its
     // own header assert (BrnEmitterState.h:157, "IsAttached()").
     const EmitterState* lpState = static_cast<const EmitterState*>(mpState);
-    CGS_ASSERT_AT(lpState != 0, "lpState", BRN_EMITTEREFFECT_CPP_FILE, 355);
+    CGS_ASSERT_AT(lpState, "lpState", BRN_EMITTEREFFECT_CPP_FILE, 355);
     return lpState->GetSoundEntity();
 }
 
@@ -136,7 +136,7 @@ bool EmitterEffect::Attach()
 
     BrnSound::Module::SoundLogicModule* lpLogicModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_EMITTEREFFECT_CPP_FILE, 231);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_EMITTEREFFECT_CPP_FILE, 231);
 
     // ARTIST 0x826F57E4..0x826F57F8: the entity's packed W lane read as one u32, high half
     // (`srwi r29,r11,16`). The count is the list's SCALAR mNumWorldEmitters at layout +0x4B8
@@ -220,7 +220,7 @@ bool EmitterEffect::Attach()
 void EmitterEffect::ProcessUpdate()
 {
     CgsSound::Logic::Module* lpModule = GetLogicModule();
-    CGS_ASSERT_AT(lpModule != 0, "lpModule", BRN_EMITTEREFFECT_CPP_FILE, 165);
+    CGS_ASSERT_AT(lpModule, "lpModule", BRN_EMITTEREFFECT_CPP_FILE, 165);
 
     const CgsSound::Logic::MicrophoneSystem::Microphone& lMicrophone =
         *lpModule->GetEnvironment().GetMicrophoneSystem().GetMicrophone(

@@ -143,7 +143,7 @@ bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::Ou
             // +0x18 handle). CgsResource::Events::Event and CgsModule::Event are unrelated roots, so
             // only a reinterpret_cast reaches it (the idiom TriggerQueryManager::Prepare uses).
             lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-            CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 2776);   // ARTIST 0x8239A048
+            CGS_ASSERT_AT(lpAcquire, "lpAcquire", CGS_ARTIST_FILE, 2776);   // ARTIST 0x8239A048
 
             // X360 `CreateFromHandle(a1 + 133348, v13 + 24)` -- payload +0x18 is the response's
             // ResourceHandle. DWARF CgsResourceIOEvents.h:816 GetHandle(): the member handed
@@ -186,8 +186,8 @@ bool ProgressionManager::Prepare2(BrnGameState::GameStateModuleIO::OutputBuffer*
                                   const BrnTrigger::TriggerData* lpTriggerData,
                                   BrnGameState::AchievementManagerBase* lpAchievementManager)
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 249);            // X360 BrnProgressionManager.cpp:249
-    CGS_ASSERT_AT(lpReceiverQueue != 0, "lpReceiverQueue", CGS_ARTIST_FILE, 250);  // X360 :250
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 249);            // X360 BrnProgressionManager.cpp:249
+    CGS_ASSERT_AT(lpReceiverQueue, "lpReceiverQueue", CGS_ARTIST_FILE, 250);  // X360 :250
 
     // ✅ [progression wave: lifecycle, 2026-09-06] THE PROFILE BOOT SEAM IS RETIRED, ITS OWN
     // DELETE-WHEN PAID. The seam that stood here (landed 2026-08-24, deform-land wave) called
@@ -209,11 +209,11 @@ bool ProgressionManager::Prepare2(BrnGameState::GameStateModuleIO::OutputBuffer*
         return false;
     }
 
-    CGS_ASSERT_AT(lpTriggerData != 0, "lpTriggerData", CGS_ARTIST_FILE, 261);
+    CGS_ASSERT_AT(lpTriggerData, "lpTriggerData", CGS_ARTIST_FILE, 261);
     mpTriggerData     = lpTriggerData;           // X360 +0x20924 (a5)
     mpModeManager = lpModeManager;               // X360 +0x2093C (a3) -- the MODE manager; see the header
 
-    CGS_ASSERT_AT(lpAchievementManager != 0, "lpAchievementManager", CGS_ARTIST_FILE, 265);
+    CGS_ASSERT_AT(lpAchievementManager, "lpAchievementManager", CGS_ARTIST_FILE, 265);
     mpAchievementManager = lpAchievementManager; // X360 +0x20938 (a6)
 
     ComputeLandmarkAISectionIndices();
@@ -1101,7 +1101,7 @@ void ProgressionManager::OnPlayerCarChange(CgsID lCarId, CgsID lWheelId, bool lb
 
         CgsID lBaseCarID;
         const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData(lCarId);
-        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1258);   // ARTIST 0x8237ACD8
+        CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 1258);   // ARTIST 0x8237ACD8
         if (lpVehicleListEntry->IsLiveryColour())
         {
             lBaseCarID = lpVehicleListEntry->GetParentId();
@@ -1745,10 +1745,10 @@ u32 ProgressionManager::GetEventCountForType(RaceEventData::EModeType leModeType
     for (u32 luIndex = 0; luIndex < luEventCount; ++luIndex)
     {
         const ProfileEvent* lpProfileEvent = mProfile.GetEvent(luIndex);
-        CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 1627);
+        CGS_ASSERT_AT(lpProfileEvent, "lpProfileEvent", CGS_ARTIST_FILE, 1627);
 
         const RaceEventData* lpEventData = mpProgressionData->FindOfflineEvent(lpProfileEvent->GetID());
-        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 1630);
+        CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 1630);
 
         // `lbz r11, 0xEC(r31) / cmpw r11, r19` -- RaceEventData::mu8Mode against the argument.
         if (static_cast<RaceEventData::EModeType>(lpEventData->GetMode()) == leModeType)
@@ -1781,10 +1781,10 @@ u32 ProgressionManager::GetEventTypeUniqueWinCount(RaceEventData::EModeType leMo
     for (u32 luIndex = 0; luIndex < luEventCount; ++luIndex)
     {
         const ProfileEvent* lpProfileEvent = mProfile.GetEvent(luIndex);
-        CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 4401);   // ARTIST 0x823707E8
+        CGS_ASSERT_AT(lpProfileEvent, "lpProfileEvent", CGS_ARTIST_FILE, 4401);   // ARTIST 0x823707E8
 
         const RaceEventData* lpEventData = mpProgressionData->FindOfflineEvent(lpProfileEvent->GetID());
-        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 4404);          // ARTIST 0x82370850
+        CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 4404);          // ARTIST 0x82370850
 
         if (static_cast<RaceEventData::EModeType>(lpEventData->GetMode()) == leModeType &&
             (lpProfileEvent->GetFlags() & leWinType) != 0)
@@ -2506,7 +2506,7 @@ u32 ProgressionManager::GetTotalWinsForNextRank() const
     // ResourcePtr<ProgressionData>::operator-> and ProgressionData::GetProgressionRankData (whose own
     // header-inline assert is BrnProgressionData.h:330, "luIndex < muProgressionRankCount").
     const ProgressionRankData* lpProgressionRank = mpProgressionData->GetProgressionRankData(static_cast<u32>(mi8ProgressionRank));
-    CGS_ASSERT_AT(lpProgressionRank != 0, "lpProgressionRank", CGS_ARTIST_FILE, 4159);                // cpp:4159
+    CGS_ASSERT_AT(lpProgressionRank, "lpProgressionRank", CGS_ARTIST_FILE, 4159);                // cpp:4159
 
     // `lhz` with no `extsh` -- zero-extended, and the DWARF return type is uint32_t.
     // (GetPercentageOfEventsCompleted reads the SAME field with `extsh`; this caller does not.)
@@ -3029,7 +3029,7 @@ bool ProgressionManager::LoadAIData(GsmIO::OutputBuffer* lpOutput,
         const BrnResource::GameDataIO::GameDataAssetEvent* lpAIDataResponse =
             reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEvent);
 
-        CGS_ASSERT_AT(lpAIDataResponse->miEventId == KI_AI_LANES_GET_EVENT_ID,
+        CGS_ASSERT_AT(lpAIDataResponse->GetEventId() == 1,
                       "lpAIDataResponse->GetEventId() == 1", CGS_ARTIST_FILE, 2863);
 
         mpAISectionData = reinterpret_cast<const BrnResource::GameDataIO::GetAIDataResponse*>(lpAIDataResponse)->GetAIDataHandle();   // CreateFromHandle(&mpAISectionData, ...)
@@ -3969,7 +3969,7 @@ void ProgressionManager::PreWorldUpdate(
         const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
             lpActiveRaceCarInterface->GetRaceCarState(
                 lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex());
-        CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_FILE, 343);
+        CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 343);
 
         // IsPlayerEngineOn() is header-inline (DWARF CU dump: no out-of-line copy). In-car time
         // ticks on the GAME step, `lfs/fadds/stfs 0x6C(profile)`.
@@ -4260,7 +4260,7 @@ void ProgressionManager::DefeatRivalAndUnlockCar(s32 liRivalIndex, EUnlockSequen
             lpSavedRival = mProfile.AddRival(lpRival->GetId(), lpRival->GetCarId());   // 0x8237B29C `ld r5, 8(r29)`
         }
     }
-    CGS_ASSERT_AT(lpSavedRival != 0, "lpSavedRival", CGS_ARTIST_FILE, 2465);   // BrnProgressionManager.cpp:2465
+    CGS_ASSERT_AT(lpSavedRival, "lpSavedRival", CGS_ARTIST_FILE, 2465);   // BrnProgressionManager.cpp:2465
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
     {
@@ -4330,7 +4330,7 @@ void ProgressionManager::OnPursuitWon(CgsID lRivalId, BrnGameState::GameStateMod
     CGS_ASSERT_AT(lpRival != 0, "lpRival != NULL", CGS_ARTIST_FILE, 2410);   // :2410
 
     RivalData* lpSavedRival = mProfile.FindRival(lRivalId);
-    CGS_ASSERT_AT(lpSavedRival != 0, "lpSavedRival", CGS_ARTIST_FILE, 2413);   // :2413
+    CGS_ASSERT_AT(lpSavedRival, "lpSavedRival", CGS_ARTIST_FILE, 2413);   // :2413
 
     DefeatRivalAndUnlockCar(liRival, E_UNLOCK_SEQUENCE_TYPE_DEFAULT);
 
@@ -4414,7 +4414,7 @@ CgsID ProgressionManager::UnlockRivals(BrnGameState::GameStateModuleIO::GameActi
     for (s32 liRival = 0; liRival < mpProgressionData->GetRivalCount(); ++liRival)
     {
         const Rival* lpRival = mpProgressionData->GetRival(liRival);   // carries the :468 assert
-        CGS_ASSERT_AT(lpRival != 0, "lpRival", CGS_ARTIST_FILE, 1096);                          // :1096
+        CGS_ASSERT_AT(lpRival, "lpRival", CGS_ARTIST_FILE, 1096);                          // :1096
 
         if (lpRival->GetNumMedalsToUnlock() > static_cast<u8>(luWinsFromTheStart))   // Rival+0x16; 0x8236F6A4 `clrlwi r20, r31, 24` narrows the count to a byte
         {

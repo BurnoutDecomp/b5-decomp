@@ -78,7 +78,7 @@ namespace BrnNetwork
         if ((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) != 0)
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
 
-        CGS_ASSERT_AT(lpaPlayerTeamInfo != 0,
+        CGS_ASSERT_AT(lpaPlayerTeamInfo,
             "lpaPlayerTeamInfo",
             CGS_ARTIST_FILE, 96 /* ARTIST 0x825800D4 */);
         CGS_ASSERT_AT(sizeof(maPlayerTeamInfo) >= liNumPlayers * sizeof(PlayerTeamInfo),
@@ -106,19 +106,19 @@ namespace BrnNetwork
     bool TeamSelectMessage::Retrieve(PlayerTeamInfo* lpaPlayerTeamInfo, s32* lpiNumPlayers,
                                      s32* lpiNumTeams, bool* lpbAutobalance, bool* lpbFinalSelection)
     {
-        CGS_ASSERT_AT(lpaPlayerTeamInfo != 0,
+        CGS_ASSERT_AT(lpaPlayerTeamInfo,
             "lpaPlayerTeamInfo",
             CGS_ARTIST_FILE, 129 /* ARTIST 0x825801C0 */);
-        CGS_ASSERT_AT(lpiNumPlayers != 0,
+        CGS_ASSERT_AT(lpiNumPlayers,
             "lpiNumPlayers",
             CGS_ARTIST_FILE, 130 /* ARTIST 0x825801E4 */);
-        CGS_ASSERT_AT(lpiNumTeams != 0,
+        CGS_ASSERT_AT(lpiNumTeams,
             "lpiNumTeams",
             CGS_ARTIST_FILE, 131 /* ARTIST 0x82580208 */);
-        CGS_ASSERT_AT(lpbAutobalance != 0,
+        CGS_ASSERT_AT(lpbAutobalance,
             "lpbAutobalance",
             CGS_ARTIST_FILE, 132 /* ARTIST 0x8258022C */);
-        CGS_ASSERT_AT(lpbFinalSelection != 0,
+        CGS_ASSERT_AT(lpbFinalSelection,
             "lpbFinalSelection",
             CGS_ARTIST_FILE, 133 /* ARTIST 0x82580250 */);
 
@@ -133,7 +133,7 @@ namespace BrnNetwork
             *lpbFinalSelection = mbFinalSelection;    // lbz +0x71
 
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 147 /* ARTIST 0x825802C4 */);
             return true;

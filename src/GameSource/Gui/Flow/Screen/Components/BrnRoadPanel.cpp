@@ -170,7 +170,7 @@ namespace BrnGui
     // @ 0x82418410 -------------------------------------------------------------------
     void RoadPanel::AppendExpectedAptComponents(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0,
+        CGS_ASSERT_AT(lpGuiCache,
             "lpGuiCache",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnRoadPanel.cpp", 174 /* ARTIST 0x82418438 */);   // cpp:174
 
@@ -219,7 +219,7 @@ namespace BrnGui
     // @ 0x8242D1B8 -------------------------------------------------------------------
     void RoadPanel::SetCurrentRule(s32 leNewRule)
     {
-        CGS_ASSERT_AT(leNewRule >= KI_SCORE_TYPE_TIME && leNewRule < KI_SCORE_TYPE_COUNT,
+        CGS_ASSERT_AT(BrnStreetData::E_SCORE_TYPE_START <= leNewRule && BrnStreetData::E_SCORE_TYPE_COUNT > leNewRule,
                       "BrnStreetData::E_SCORE_TYPE_START <= leNewRule && "
                       "BrnStreetData::E_SCORE_TYPE_COUNT > leNewRule", CGS_ARTIST_FILE, 228);
 
@@ -278,7 +278,7 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+            CGS_ASSERT_AT(GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == meCurrentScoreMode,
                           "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == meCurrentScoreMode",
                           CGS_ARTIST_FILE, 306);
             liNextScoreMode = KI_ROAD_PANEL_MODE_OFFLINE;
@@ -303,7 +303,7 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT_AT(meCurrentRule == KI_SCORE_TYPE_CRASH,
+            CGS_ASSERT_AT(BrnStreetData::E_SCORE_TYPE_CRASH == meCurrentRule,
                        "BrnStreetData::E_SCORE_TYPE_CRASH == meCurrentRule", CGS_ARTIST_FILE, 337);
             SetState("transInCrash");
         }
@@ -327,7 +327,7 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT_AT(meCurrentRule == KI_SCORE_TYPE_CRASH,
+            CGS_ASSERT_AT(BrnStreetData::E_SCORE_TYPE_CRASH == meCurrentRule,
                        "BrnStreetData::E_SCORE_TYPE_CRASH == meCurrentRule", CGS_ARTIST_FILE, 368);
             SetState("transOutCrash");
         }
@@ -363,7 +363,7 @@ namespace BrnGui
             }
             else
             {
-                CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+                CGS_ASSERT_AT(GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == meCurrentScoreMode,
                            "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
                            "meCurrentScoreMode", CGS_ARTIST_FILE, 410);
                 mTargetCaption.SetLocalisedText("MAP_FRIENDTIME", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
@@ -388,7 +388,7 @@ namespace BrnGui
             }
             else
             {
-                CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+                CGS_ASSERT_AT(GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == meCurrentScoreMode,
                            "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
                            "meCurrentScoreMode", CGS_ARTIST_FILE, 434);
                 mTargetCaption.SetLocalisedText("MAP_FRIENDCRASH", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
@@ -437,7 +437,7 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+            CGS_ASSERT_AT(GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == meCurrentScoreMode,
                        "GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE == "
                        "meCurrentScoreMode", CGS_ARTIST_FILE, 477);   // cpp:477
 

@@ -176,7 +176,7 @@ namespace BrnGui
         // @0x824B31E8 (DWARF h:364) -- latch the GUI cache the component streams through.
         void SetCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT_AT(lpGuiCache != 0, "NULL != lpGuiCache",
+            CGS_ASSERT_AT(NULL != lpGuiCache, "NULL != lpGuiCache",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h",
                 366 /* ARTIST 0x824CF160 */);
             mpGuiCache = lpGuiCache;
@@ -286,7 +286,7 @@ namespace BrnGui
 #define CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h"
     inline bool LicenseComponent::EnsureResourcesAreLoaded()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 420);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 420);
 
         if (meCurrentLicenseState == E_LICENSE_FIRST_RESOURCE_UNLOADED)
         {
@@ -315,7 +315,7 @@ namespace BrnGui {
     // ================================================================================
     inline void LicenseComponent::SetProfilePointer(BrnProgression::Profile* lpProfile)
     {
-        CGS_ASSERT_AT(lpProfile != 0,
+        CGS_ASSERT_AT(NULL != lpProfile,
             "NULL != lpProfile",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h", 384);
 
@@ -336,9 +336,9 @@ namespace BrnGui {
     // ================================================================================
     inline bool LicenseComponent::EnsureResourcesAreUnloaded()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(NULL != mpGuiCache,
             "NULL != mpGuiCache", CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 448 /* ARTIST 0x824B342C */);   // h:448
-        CGS_ASSERT_AT(meCurrentLicenseState == E_LICENSE_RESOURCES_UNLOADED,
+        CGS_ASSERT_AT(E_LICENSE_RESOURCES_UNLOADED == meCurrentLicenseState,
             "E_LICENSE_RESOURCES_UNLOADED == meCurrentLicenseState",
                 CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 449 /* ARTIST 0x824B3454 */);   // h:449
 

@@ -266,7 +266,7 @@ namespace BrnGui
     void BootProfile::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm,
                                 ProfileManager& lrProfileManager)
     {
-        CGS_ASSERT_AT(lpFsm != 0,
+        CGS_ASSERT_AT(lpFsm,
             "lpFsm",
                 "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnBootProfile.cpp", 282 /* ARTIST 0x82474424 */);   // cpp:282
 
@@ -443,7 +443,7 @@ namespace BrnGui
         }
 
         case E_INTERNALSTATE_WAIT_INITIALISE:
-            CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 410);   // cpp:410
+            CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 410);   // cpp:410
             if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN) == true)
             {
                 if (mbCheckDiskSpace == true)

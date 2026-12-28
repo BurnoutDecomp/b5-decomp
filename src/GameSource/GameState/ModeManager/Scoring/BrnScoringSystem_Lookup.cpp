@@ -250,7 +250,7 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
                                          GameStateModuleIO::EGameModeType leGameMode)
 {
     CarData* lpCarData = (lID != CgsNetwork::K_INVALID_PLAYER_ID) ? GetCarData(lID) : GetCarData(leRaceCarIndex);
-    CGS_ASSERT_AT(lpCarData != NULL, "lpCarData", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2226);   // ARTIST 0x8232BCC8 (li r5,0x8B2)
+    CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2226);   // ARTIST 0x8232BCC8 (li r5,0x8B2)
 
     if (lpCarData != NULL)
     {

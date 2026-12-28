@@ -240,7 +240,7 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
 void PhysicalTrafficManager::UpdateNetworkTrafficVehicle(const UpdateNetworkTrafficEvent* lpEvent,
                                                          CgsSceneManager::EntityId lTrafficPhysicsId)
 {
-    CGS_ASSERT_AT(static_cast<u32>(lTrafficPhysicsId) != 0xFFFFFFFFu, "lTrafficPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 560);   // .cpp:560
+    CGS_ASSERT_AT(lTrafficPhysicsId.IsValid(), "lTrafficPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 560);   // .cpp:560
 
     // DWARF BrnPhysicalTrafficManager.cpp:562 lpVehicle, :570 lpTrafficPhysics, :571 lpVehicleDriver; calls
     // GetTrafficVehicle, IsFullyPhysical (its h:382 range assert is the one ARTIST fires here), GetFullTrafficPhysics,

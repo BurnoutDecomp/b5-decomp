@@ -793,7 +793,7 @@ inline const char* HudMessageAnalyzer::GetOnlineName(EActiveRaceCarIndex leActiv
                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 792);
     CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 793);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 794);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 794);
 
     // DWARF h:751 lpPlayerInfo; GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex) is inlined
     // (the eight-slot scan @0x824ECEA0).
@@ -825,7 +825,7 @@ inline const char* HudMessageAnalyzer::GetOnlineName(s32 liNetworkPlayerID, bool
 {
     // Non-gating tripwires (h:827/828).
     CGS_ASSERT_AT(liNetworkPlayerID != -1, "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 827);
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 828);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_H_FILE, 828);
 
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
         mpGuiCache->GetOnlinePlayerInfo(liNetworkPlayerID);

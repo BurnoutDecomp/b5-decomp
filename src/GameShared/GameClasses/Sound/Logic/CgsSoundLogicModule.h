@@ -190,7 +190,7 @@ inline u32 Module::GetUniqueId()
 {
     CGS_ASSERT_AT(muInstanceIndex == 0,
         "muInstanceIndex == 0", CGS_ARTIST_CGSSOUNDLOGICMODULE_H_FILE, 379 /* ARTIST 0x827E10AC */);
-    CGS_ASSERT_AT(muUniqueId != 0xFFFFFFFFu,
+    CGS_ASSERT_AT(muUniqueId != 0xffffffff,
         "muUniqueId != 0xffffffff", CGS_ARTIST_CGSSOUNDLOGICMODULE_H_FILE, 380 /* ARTIST 0x827E10D4 */);
 
     ++muUniqueId;

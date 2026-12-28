@@ -88,7 +88,7 @@ namespace CgsNetwork
         // Serialize the custom structure through its const accessor when it has data and a size.
         if (GetData() && GetDataSize())
         {
-            CGS_ASSERT_AT(std::strlen(GetPattern()) < static_cast<u32>(GetPatternLength()),
+            CGS_ASSERT_AT(strlen(GetPattern()) < (size_t) GetPatternLength(),
                 "strlen( GetPattern()) < (size_t) GetPatternLength()", lpcSource, 102);
 
             TagFieldSetStructure(lpcRecord, liRecLen, "PARAMS",
@@ -106,7 +106,7 @@ namespace CgsNetwork
     // SerialiseFromUserset @ 0x82889BF8 -- populate this block from the lobby's userset record.
     void ServerInterfaceUsersetParamsBase::SerialiseFromUserset(const LobbyApiUserSetT* lpUserset)
     {
-        CGS_ASSERT_AT(lpUserset != 0, "lpUserset", CGS_ARTIST_FILE, 128 /* ARTIST 0x82889C24 */);
+        CGS_ASSERT_AT(lpUserset, "lpUserset", CGS_ARTIST_FILE, 128 /* ARTIST 0x82889C24 */);
 
         // The record carries no password.
         SetPassword("");
@@ -125,7 +125,7 @@ namespace CgsNetwork
         // reverse declaration order), ARTIST 0x82889D84.
         if (GetData() && GetDataSize())
         {
-            CGS_ASSERT_AT(std::strlen(GetPattern()) < static_cast<u32>(GetPatternLength()),
+            CGS_ASSERT_AT(strlen(GetPattern()) < (size_t) GetPatternLength(),
                           "strlen( GetPattern()) < (size_t) GetPatternLength()",
                           CGS_ARTIST_FILE, 146 /* ARTIST 0x82889E10 */);
             TagFieldGetStructure(lpUserset->strParams, GetData(), GetDataSize(), GetPattern());

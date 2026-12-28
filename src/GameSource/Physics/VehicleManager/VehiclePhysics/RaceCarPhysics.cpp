@@ -1515,7 +1515,7 @@ namespace Vehicle
         namespace vpu = rw::math::vpu;
 
         CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1157);   // :1157
-        CGS_ASSERT_AT(lpDeformationState != 0, "lpDeformationState", KAC_RACECARPHYSICS_FILE, 1158);   // :1158
+        CGS_ASSERT_AT(lpDeformationState, "lpDeformationState", KAC_RACECARPHYSICS_FILE, 1158);   // :1158
 
         msPlayerParams.mu8NumBounceSensors = lpDeformationState->mu8NumSensors;                        // byte_82FB8590
 

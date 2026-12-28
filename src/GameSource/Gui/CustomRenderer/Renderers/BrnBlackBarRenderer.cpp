@@ -70,7 +70,7 @@ namespace BrnGui
         lVertexList[2].mv4Colour = K_BLACK_BAR_COLOUR;
         lVertexList[3].mv4Colour = K_BLACK_BAR_COLOUR;
 
-        CGS_ASSERT_AT(lpIm2dRenderBuffer != 0, "lpIm2dRenderBuffer", CGS_ARTIST_FILE, 179);
+        CGS_ASSERT_AT(lpIm2dRenderBuffer, "lpIm2dRenderBuffer", CGS_ARTIST_FILE, 179);
 
         lpIm2dRenderBuffer->BeginRendering();
         lpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());   // ARTIST 0x8245CB58, mgDefault 0x830112D0

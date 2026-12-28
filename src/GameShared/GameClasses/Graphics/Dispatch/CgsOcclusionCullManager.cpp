@@ -215,11 +215,11 @@ namespace CgsGraphics
                 lpAllocator->AllocateMemoryResource((luQueryListSize / 32 + 1) * sizeof(u32), 128, 0));
         }
 
-        CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList) & 0x7Fu) == 0u,
+        CGS_ASSERT_AT(((uint32_t)mpQueryList) % 128 == 0,
                    "((uint32_t)mpQueryList) % 128 == 0", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 264);
-        CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList->mpBoxToClipMatrices) & 0x7Fu) == 0u,
+        CGS_ASSERT_AT(((uint32_t)mpQueryList->mpBoxToClipMatrices) % 128 == 0,
                    "((uint32_t)mpQueryList->mpBoxToClipMatrices) % 128 == 0", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 265);
-        CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList->mpuTrivialAcceptBits) & 0x7Fu) == 0u,
+        CGS_ASSERT_AT(((uint32_t)mpQueryList->mpuTrivialAcceptBits) % 128 == 0,
                    "((uint32_t)mpQueryList->mpuTrivialAcceptBits ) % 128 == 0", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 266);
     }
 

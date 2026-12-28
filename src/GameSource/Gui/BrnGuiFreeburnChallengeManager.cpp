@@ -273,8 +273,7 @@ void FreeburnChallengeManager::TriggerChallenge( const GuiChallengeTriggerRespon
 // miTargetsCount), at the event source offsets recovered from the asm.
 void FreeburnChallengeManager::HandleNewData( const GuiChallengeUpdateEvent* lpEvent )
 {
-    const bool lbStarted = IsStarted();
-    CGS_ASSERT_AT( lbStarted, "IsStarted()", CGS_ARTIST_FILE, 319 );
+    CGS_ASSERT_AT( IsStarted(), "IsStarted()", CGS_ARTIST_FILE, 319 );
     CGS_ASSERT_AT( lpEvent->miNumTargetsUsed == miTargetsCount,
                    "lpEvent->miNumTargetsUsed == miTargetsCount", CGS_ARTIST_FILE, 320 );
 

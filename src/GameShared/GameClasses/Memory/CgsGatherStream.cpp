@@ -27,7 +27,7 @@ namespace CgsMemory
             muStreamPosition = mpList[muCurrentEntry].muPackedOffset + muEntryOffset;
             char* const lpSrc = static_cast<char*>(mpList[muCurrentEntry].mpScatteredAddress) + muEntryOffset;
             u8* const lpDest = mpBaseAddress + muStreamPosition;
-            CGS_ASSERT_AT(lpSrc != 0, "lpSrc", CGS_ARTIST_CGSGATHERSTREAM_FILE, 99);
+            CGS_ASSERT_AT(lpSrc, "lpSrc", CGS_ARTIST_CGSGATHERSTREAM_FILE, 99);
 
             if (luAmountToMove > luAmountRemaining)
             {

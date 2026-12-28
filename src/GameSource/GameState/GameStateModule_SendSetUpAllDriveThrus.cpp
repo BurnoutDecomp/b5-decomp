@@ -61,7 +61,7 @@ void GameStateModule::SendSetUpAllDriveThrusMessage(GameStateModuleIO::GameActio
     // StopMonitor(*(this+0x475E8)) @0x82381CC8 -- miDriveThrusPM, the same member Update brackets.
     CgsDev::PerfMonCpu::StartMonitor(miDriveThrusPM);
 
-    CGS_ASSERT_AT(lpOutputActionQueue != 0, "lpOutputActionQueue", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp", 5797);   // the console's own, non-gating
+    CGS_ASSERT_AT(lpOutputActionQueue, "lpOutputActionQueue", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp", 5797);   // the console's own, non-gating
 
     lSetUpAllDriveThrusAction.maDriveThrus.Construct();
 

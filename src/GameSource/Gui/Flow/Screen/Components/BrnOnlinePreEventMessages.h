@@ -57,9 +57,9 @@ inline void OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
     // BrnOnlinePreEventMessages.h:116..:118: each hop asserts its own result and then re-walks the chain
     // from mpStateInterface (ARTIST 0x8241A020..0x8241A0DC reloads +0x88 for every hop); the accessors
     // carry their own header-inline asserts (CgsGuiStateInterface.h:344, CgsGuiShared.h:201).
-    CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_BRNONLINEPREEVENTMESSAGES_H_FILE, 116);
-    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers() != 0, "mpStateInterface->GetAccessPointers()", CGS_ARTIST_BRNONLINEPREEVENTMESSAGES_H_FILE, 117);
-    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache() != 0, "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_BRNONLINEPREEVENTMESSAGES_H_FILE, 118);
+    CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_BRNONLINEPREEVENTMESSAGES_H_FILE, 116);
+    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers(), "mpStateInterface->GetAccessPointers()", CGS_ARTIST_BRNONLINEPREEVENTMESSAGES_H_FILE, 117);
+    CGS_ASSERT_AT(mpStateInterface->GetAccessPointers()->GetGuiCache(), "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_BRNONLINEPREEVENTMESSAGES_H_FILE, 118);
 
     // Guest: r11 = *(guiCache + 40536) -- the active game-mode type.
     const s32 liGameModeType = mpStateInterface->GetAccessPointers()->GetGuiCache()->GetGameMode();

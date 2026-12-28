@@ -82,8 +82,8 @@ void BurningRouteMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars,
     bool lbPaused, const ScoringSystem* lpScoringSystem)
 {
-    CGS_ASSERT_AT(lpOutput, "lpOutput != NULL", CGS_ARTIST_FILE, 143);
-    CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 144);
+    CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 143);
+    CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 144);
     GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalRaceCars, lpActiveRaceCars, lbPaused, lpScoringSystem);
     CGS_ASSERT_AT(lpGlobalRaceCars, "lpGlobalCarInterface != NULL", CGS_ARTIST_FILE, 155);
     mePlayerActiveIndex = lpGlobalRaceCars->GetActiveRaceCarIndex(lpGlobalRaceCars->GetPlayerGlobalRaceCarIndex());

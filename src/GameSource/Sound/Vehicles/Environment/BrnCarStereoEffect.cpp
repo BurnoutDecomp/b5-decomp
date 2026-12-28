@@ -111,7 +111,7 @@ bool CarStereoEffect::Attach()
 
     const BrnSound::Vehicles::VehicleState* lpState =
         static_cast<const BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT_AT(lpState->GetAttachInfo().mpVehicleAsset != 0,
+    CGS_ASSERT_AT(lpState->GetAttachInfo().mpVehicleAsset,
                   "lpState->GetAttachInfo().mpVehicleAsset", BRN_CARSTEREOEFFECT_CPP_FILE, 87);
 
     if (siNumStereos >= KI_MAX_CAR_STEREOS_PLAYING || !ShouldPlayMusic() ||
@@ -236,7 +236,7 @@ bool CarStereoEffect::ShouldPlayMusic()
 {
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         mpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_CARSTEREOEFFECT_CPP_FILE, 267);
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_CARSTEREOEFFECT_CPP_FILE, 267);
 
     // DWARF local lbResult (cpp:269); ARTIST 0x8269BF20 sets it on a branch.
     bool lbResult = false;

@@ -54,7 +54,7 @@ void ChallengeHighScoreEntry::Construct()
 //
 void ChallengeHighScoreEntry::Copy(const ChallengeHighScoreEntry* lpData)
 {
-    CGS_ASSERT_AT(lpData != NULL,
+    CGS_ASSERT_AT(lpData,
         "lpData",
             CGS_ARTIST_FILE, 221 /* ARTIST 0x823176FC */);
 
@@ -129,7 +129,7 @@ bool ChallengeHighScoreEntry::UpdateEntry(const ChallengeHighScoreEntry* lpEntry
     ScoreType              leScoreIndex;
     bool                   lbEntryUpdated;
 
-    CGS_ASSERT_AT(lpEntry != NULL, "lpEntry", CGS_ARTIST_FILE, 105);
+    CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 105);
 
     if (lpUpdateScoresBitArray != NULL)
     {

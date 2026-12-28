@@ -67,7 +67,7 @@ namespace BrnGui
         // Walk state interface -> access pointers -> gui cache -> world-data controller and cache
         // the vehicle list.
         mpVehicleList = mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()->GetVehicleList();
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 71);
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 71);
     }
 
     // @ 0x8243BBD0
@@ -217,7 +217,7 @@ namespace BrnGui
                 CgsID lCarId = CgsIDCompress(lpcData);
                 const BrnResource::VehicleListEntry* lpVehicleData =
                     mpVehicleList->GetVehicleData(lCarId);
-                CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 295);
+                CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 295);
 
                 // A derived/livery variant displays under its parent car's id.
                 if (lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)

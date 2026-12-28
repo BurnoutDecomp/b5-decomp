@@ -151,7 +151,7 @@ namespace BrnGui
         if (miHighlightedIndex > -1)
         {
             Selectable* lpCurrentlySelected = GetHighlighted();
-            CGS_ASSERT_AT(lpCurrentlySelected != 0,
+            CGS_ASSERT_AT(lpCurrentlySelected,
                 "lpCurrentlySelected",
                     "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTextSelection.cpp", 153 /* ARTIST 0x824E83F8 */);   // cpp:153
 

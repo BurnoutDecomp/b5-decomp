@@ -107,7 +107,7 @@ namespace BrnDirector
         const Camera::VehicleInfo& GetPlayer() const                             // :57
         {
             CGS_ASSERT_AT(mpRaceCars != 0, "mpRaceCars != NULL", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 157);
-            CGS_ASSERT_AT(static_cast<s32>(mePlayerRaceCarIndex) < 8, "mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 158);
+            CGS_ASSERT_AT(mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars, "mePlayerRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 158);
             CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(mePlayerRaceCarIndex)),
                        "mUsedRaceCars.IsBitSet(mePlayerRaceCarIndex)", CGS_ARTIST_BRNDIRECTORALLVEHICLEDATA_FILE, 159);                           // h:159
             return mpRaceCars[static_cast<s32>(mePlayerRaceCarIndex)];

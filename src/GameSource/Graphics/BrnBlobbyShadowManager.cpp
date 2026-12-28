@@ -170,7 +170,7 @@ void BrnBlobbyShadowManager::Render(Matrix44::InParam lViewProjectionMatrix,
 
         lpIm3d->BeginRendering();
         lpIm3d->SetTransform(lViewProjectionMatrix);
-        CGS_ASSERT_AT(lpBlobbyShadowTexture != 0, "lpBlobbyShadowTexture", CGS_ARTIST_FILE, 177);
+        CGS_ASSERT_AT(lpBlobbyShadowTexture, "lpBlobbyShadowTexture", CGS_ARTIST_FILE, 177);
         lpIm3d->SetTexture(lpBlobbyShadowTexture);
         lpIm3d->SetState(reinterpret_cast<const CgsGraphics::DepthStencilState*>(
             CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEOFF)));

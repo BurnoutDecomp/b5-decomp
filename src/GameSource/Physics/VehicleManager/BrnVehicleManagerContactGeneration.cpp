@@ -132,7 +132,7 @@ namespace Vehicle
 
         // ---- (2) the two IO buffers + the generator arena + the cleared state -------------------
         lpInputStack->CreateIOBuffer(&mpContactGenList, "Contact Gen List");                 // :78
-        CGS_ASSERT_AT(mpContactGenList != 0, "mpContactGenList", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 79);                            // :79
+        CGS_ASSERT_AT(mpContactGenList, "mpContactGenList", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 79);                            // :79
         // CreateIOBuffer already ran it; ARTIST runs it again here (0x8262AFFC..0x8262B030 stw 0, 0xC08 / stb 1, 0).
         mpContactGenList->Construct();                                                          // :80
         miFirstPartContactGenEntry = 0;                                                         // :81, +172516
@@ -515,8 +515,8 @@ namespace Vehicle
                 // ---- the SPHERE-SPHERE arm (0x8261BC68..0x8261BDC4) -----------------------------
                 liNumSpheresA = lpDefMan->GetSpheresForCar(lCarPhysicsIdA, &lpSpheresA);
                 liNumSpheresB = lpDefMan->GetSpheresForCar(lCarPhysicsIdB, &lpSpheresB);
-                CGS_ASSERT_AT(lpSpheresA != 0, "lpSpheresA", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 877);
-                CGS_ASSERT_AT(lpSpheresB != 0, "lpSpheresB", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 878);
+                CGS_ASSERT_AT(lpSpheresA, "lpSpheresA", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 877);
+                CGS_ASSERT_AT(lpSpheresB, "lpSpheresB", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 878);
 
                 SphereList lSphereListA;                                                      // :880
                 lSphereListA.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheresA);
@@ -639,14 +639,14 @@ namespace Vehicle
         // GetCachedTriangles; it inlines the "mpTriangleCacheManager != NULL" tripwire the asm carries at 0x825EB1A4).
         const CgsGeometric::Triangle4* lpCachedTriangles = lpTriCache->GetCache(liRaceCarIndex);   // :940
         s32 liNumCached4TriangleStructs = lpTriCache->GetNumCachedTriangleBatches(liRaceCarIndex); // :941
-        CGS_ASSERT_AT(lpCachedTriangles != 0, "lpCachedTriangles", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 943);              // :943
+        CGS_ASSERT_AT(lpCachedTriangles, "lpCachedTriangles", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 943);              // :943
 
         if (!lpDefMan->IsUsingSweptSpheres(lCarId))
         {
             // ---- the in-place sphere pass (0x825EB23C..0x825EB2B0) --------------------------
             const CgsGeometric::Sphere* lpSpheres = 0;    // 0x825EB234 stw 0 (the callee may not write it)
             liNumSpheres = lpDefMan->GetSpheresForCar(lCarId, &lpSpheres);
-            CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 952);                          // :952
+            CGS_ASSERT_AT(lpSpheres, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 952);                          // :952
 
             SphereList lSphereList;
             lSphereList.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheres);
@@ -668,7 +668,7 @@ namespace Vehicle
             // ---- the swept (continuous) pass (0x825EB2B8..0x825EB32C) -----------------------
             const CgsGeometric::SweptSphere* lpSpheres = 0;
             liNumSpheres = lpDefMan->GetSweptSpheresForCar(lCarId, &lpSpheres);
-            CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 979);                     // :979
+            CGS_ASSERT_AT(lpSpheres, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 979);                     // :979
 
             SweptSphereList lSphereList;
             // DWARF CgsSweptSphereList.h:48 types the member `SweptSphere* mpaSweptSpheres` (non-const) while this
@@ -756,7 +756,7 @@ namespace Vehicle
             lpTriCache->GetCache(liTrafficCarIndex + 8);
         s32 liNumCached4TriangleStructures =                                                       // :1126
             lpTriCache->GetNumCachedTriangleBatches(liTrafficCarIndex + 8);
-        CGS_ASSERT_AT(lpCachedTriangles != 0, "lpCachedTriangles", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1128);                        // :1128
+        CGS_ASSERT_AT(lpCachedTriangles, "lpCachedTriangles", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1128);                        // :1128
 
         lpTrafficVehicle->SetUsingBoxWithWorld(false);                             // stb 0x34(r29)
 
@@ -804,7 +804,7 @@ namespace Vehicle
                 // in-place spheres -> this frame's sphere-triangle collide stream
                 const CgsGeometric::Sphere* lpSpheres = 0;                                         // :1200
                 liNumSpheres = lpDefMan->GetSpheresForCar(lCarId, &lpSpheres);
-                CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1205);                        // :1205
+                CGS_ASSERT_AT(lpSpheres, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1205);                        // :1205
 
                 SphereList lSphereList;                                                            // :1208
                 lSphereList.mpSpheres    = const_cast<CgsGeometric::Sphere*>(lpSpheres);
@@ -826,7 +826,7 @@ namespace Vehicle
                 // swept spheres -> one synchronous swept-sphere batch against the cache
                 const CgsGeometric::SweptSphere* lpSpheres = 0;                                    // :1226
                 liNumSpheres = lpDefMan->GetSweptSpheresForCar(lCarId, &lpSpheres);
-                CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1231);                   // :1231
+                CGS_ASSERT_AT(lpSpheres, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1231);                   // :1231
 
                 SweptSphereList lSphereList;                                                       // :1234
                 lSphereList.mpaSweptSpheres = const_cast<CgsGeometric::SweptSphere*>(lpSpheres);

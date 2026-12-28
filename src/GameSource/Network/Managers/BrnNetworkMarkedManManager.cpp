@@ -39,7 +39,7 @@ namespace BrnNetwork
     // BrnNetwork::MarkedManManager::Construct  @ 0x825539F0
     void MarkedManManager::Construct(BrnNetworkManager* lpNetworkManager)
     {
-        CGS_ASSERT_AT(lpNetworkManager != 0,
+        CGS_ASSERT_AT(lpNetworkManager,
             "lpNetworkManager",
                 CGS_ARTIST_FILE, 44 /* ARTIST 0x82553A14 */);
 
@@ -202,9 +202,7 @@ namespace BrnNetwork
         BrnNetwork::PlayerMenuData* lpMenuData;
         NetworkPlayerID             lLocalNetworkPlayerID = KI_INVALID_PLAYER_ID;
 
-        const bool lbHasLocalPlayer =
-            mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-        CGS_ASSERT_AT(lbHasLocalPlayer,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID),
             "mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )",
             CGS_ARTIST_FILE, 282 /* ARTIST 0x82548D84 */);
 
@@ -261,12 +259,12 @@ namespace BrnNetwork
         BrnNetwork::PlayerMenuData* lpMenuData = static_cast<BrnNetwork::PlayerMenuData*>(
             lpMarkedManManager->mpNetworkManager->GetPlayerManager()->GetMenuDataByID(
                 lSendingPlayerID));
-        CGS_ASSERT_AT(lpMenuData != 0,
+        CGS_ASSERT_AT(lpMenuData,
             "lpMenuData",
             CGS_ARTIST_FILE, 337 /* ARTIST 0x82548E50 */);
 
         MarkedManMessage* lpMarkedManMessage = static_cast<MarkedManMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpMarkedManMessage != 0,
+        CGS_ASSERT_AT(lpMarkedManMessage,
             "lpMarkedManMessage",
             CGS_ARTIST_FILE, 339 /* ARTIST 0x82548E74 */);
 

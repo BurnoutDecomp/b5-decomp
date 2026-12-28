@@ -63,7 +63,7 @@ namespace BrnNetwork
     // online road-rules score flow.
     void RoadRulesManagerDebugComponent::TriggerPersonalBest( void* lpData )
     {
-        CGS_ASSERT_AT(lpData != 0,
+        CGS_ASSERT_AT(lpData,
             "lpData",
             CGS_ARTIST_BRNNETWORKROADRULESMANAGERDEBUGCOMPONENT_CPP_FILE, 104 /* ARTIST 0x8258AEEC */);
         RoadRulesManagerDebugComponent* lpThis = static_cast<RoadRulesManagerDebugComponent*>( lpData );
@@ -91,7 +91,7 @@ namespace BrnNetwork
     // @ 0x825863A8. Request the latest road-rules high scores from the server.
     void RoadRulesManagerDebugComponent::RequestRoadRulesHighScores( void* lpData )
     {
-        CGS_ASSERT_AT( lpData != 0,
+        CGS_ASSERT_AT( lpData,
             "lpData", CGS_ARTIST_BRNNETWORKROADRULESMANAGERDEBUGCOMPONENT_CPP_FILE, 141 /* ARTIST 0x825863D0 */);
         RoadRulesManagerDebugComponent* lpThis = static_cast<RoadRulesManagerDebugComponent*>( lpData );
         CGS_ASSERT_AT( lpThis != 0,

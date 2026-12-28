@@ -170,7 +170,7 @@ bool FxEffect::Attach()
 
     // No null test of the state: ARTIST reads it straight through (0x8269E1B0/B4).
     mpGlobalStateManager = static_cast<GlobalStateManager*>(GetStateBase()->GetStateManager());
-    CGS_ASSERT_AT(mpGlobalStateManager != 0, "mpGlobalStateManager", BRN_FXEFFECT_CPP_FILE, 213);
+    CGS_ASSERT_AT(mpGlobalStateManager, "mpGlobalStateManager", BRN_FXEFFECT_CPP_FILE, 213);
 
     miFrameCountBeforeRetrigger = 0;
     return true;

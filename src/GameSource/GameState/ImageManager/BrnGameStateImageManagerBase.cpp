@@ -82,7 +82,7 @@ void GameStateImageManagerBase::PreWorldUpdate(::EActiveRaceCarIndex lePlayerRac
 {
     CGS_ASSERT_AT(lpTakedownEventQueue != 0,
         "lpQueue", CGS_ARTIST_FILE, 221 /* ARTIST 0x82391A3C */);
-    CGS_ASSERT_AT(lpOutput != 0,
+    CGS_ASSERT_AT(lpOutput,
         "lpOutput", CGS_ARTIST_FILE, 222 /* ARTIST 0x82391A60 */);
 
     UpdateTakedownEvents(lePlayerRaceCarIndex, lpTakedownEventQueue);
@@ -95,7 +95,7 @@ void GameStateImageManagerBase::PreWorldUpdate(::EActiveRaceCarIndex lePlayerRac
 // ---------------------------------------------------------------------------
 void GameStateImageManagerBase::HandleWorldRegionChangeEvent(const GameStateModuleIO::WorldRegionChangeEvent* lpWorldRegionChangeEvent)
 {
-    CGS_ASSERT_AT(lpWorldRegionChangeEvent != 0, "lpWorldRegionChangeEvent", CGS_ARTIST_FILE, 1425);
+    CGS_ASSERT_AT(lpWorldRegionChangeEvent, "lpWorldRegionChangeEvent", CGS_ARTIST_FILE, 1425);
 
     meCurrentWorldRegion = lpWorldRegionChangeEvent->mNewWorldRegion;
 }
@@ -105,7 +105,7 @@ void GameStateImageManagerBase::HandleWorldRegionChangeEvent(const GameStateModu
 // ---------------------------------------------------------------------------
 void GameStateImageManagerBase::HandleImageFilesSavedEvent(const ImageFilesSavedEvent* lpImageFilesSavedEvent)
 {
-    CGS_ASSERT_AT(lpImageFilesSavedEvent != 0,
+    CGS_ASSERT_AT(lpImageFilesSavedEvent,
         "lpImageFilesSavedEvent", CGS_ARTIST_FILE, 1444 /* ARTIST 0x82357D04 */);
 
     for (s32 liSavedFileIndex = 0; liSavedFileIndex < lpImageFilesSavedEvent->miNumSavedFiles; ++liSavedFileIndex)
@@ -137,9 +137,9 @@ void GameStateImageManagerBase::UpdateTakedownEvents(::EActiveRaceCarIndex lePla
         const ::EActiveRaceCarIndex leTakedownAggressorRaceCarIndex =
             static_cast<::EActiveRaceCarIndex>(lTakedownEvent.meAggressorIndex);
 
-        CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+        CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                    "leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 258);
-        CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownAggressorRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "leTakedownAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 260);
 
         // We are the aggressor of this takedown -> remember where it happened.
@@ -156,10 +156,10 @@ void GameStateImageManagerBase::UpdateTakedownEvents(::EActiveRaceCarIndex lePla
 void GameStateImageManagerBase::HandleImageGalleryCountRequest(const ImageGalleryCountRequestEvent* lpImageGalleryCountReqEvent,
                                                                GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpImageGalleryCountReqEvent != 0, "lpImageGalleryCountReqEvent", CGS_ARTIST_FILE, 1353);
+    CGS_ASSERT_AT(lpImageGalleryCountReqEvent, "lpImageGalleryCountReqEvent", CGS_ARTIST_FILE, 1353);
     CGS_ASSERT_AT(lpImageGalleryCountReqEvent->meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                "lpImageGalleryCountReqEvent->meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 1354);
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1355);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 1355);
 
     GameStateModuleIO::ImageGalleryCountAction lCountAction;   // DWARF cpp:1351
     lCountAction.meImageType = lpImageGalleryCountReqEvent->meImageGalleryImageType;
@@ -176,7 +176,7 @@ void GameStateImageManagerBase::HandleImageGalleryCountRequest(const ImageGaller
 void GameStateImageManagerBase::HandleImageGalleryDataRequest(const ImageGalleryDataRequestEvent* lpImageGalleryDataReqEvent,
                                                               GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpImageGalleryDataReqEvent != 0, "lpImageGalleryDataReqEvent", CGS_ARTIST_FILE, 1381);
+    CGS_ASSERT_AT(lpImageGalleryDataReqEvent, "lpImageGalleryDataReqEvent", CGS_ARTIST_FILE, 1381);
     CGS_ASSERT_AT(lpImageGalleryDataReqEvent->meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                "lpImageGalleryDataReqEvent->meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 1382);
 
@@ -187,7 +187,7 @@ void GameStateImageManagerBase::HandleImageGalleryDataRequest(const ImageGallery
     lDataAction.meImageType = lpImageGalleryDataReqEvent->meImageGalleryImageType;
     lDataAction.mActiveBitArray.Construct();
 
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1391);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 1391);
     const s32 liNumImages = mpProgression->GetNumMugshots(lpImageGalleryDataReqEvent->meImageGalleryImageType);
     for (s32 liImageIndex = 0; liImageIndex < liNumImages; ++liImageIndex)
     {
@@ -224,9 +224,9 @@ void GameStateImageManagerBase::UpdateImagesToRender(GameStateModuleIO::OutputBu
 void GameStateImageManagerBase::HandleImageFilesLoadedEvent(const ImageFilesLoadedEvent* lpImageFilesLoadedEvent,
                                                             GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 582);
-    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 583);
-    CGS_ASSERT_AT(lpImageFilesLoadedEvent != 0, "lpImageFilesLoadedEvent", CGS_ARTIST_FILE, 584);
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 582);
+    CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 583);
+    CGS_ASSERT_AT(lpImageFilesLoadedEvent, "lpImageFilesLoadedEvent", CGS_ARTIST_FILE, 584);
 
     // DWARF cpp:587 / PS3 0x2AB210: the body runs only when no load request is queued; ARTIST's
     // tail (0x82384858: li 0 / stb 0xBC) is the same mbLoadInProgress store for the skipped path.
@@ -275,9 +275,9 @@ void GameStateImageManagerBase::HandleImageSaveEvent(const ImageToSaveEvent* lpI
 {
     if (IsImageSaveSlotAvailable())
     {
-        CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 473);
-        CGS_ASSERT_AT(lpImageSaveEvent != 0, "lpImageSaveEvent", CGS_ARTIST_FILE, 474);
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 475);
+        CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 473);
+        CGS_ASSERT_AT(lpImageSaveEvent, "lpImageSaveEvent", CGS_ARTIST_FILE, 474);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 475);
 
         // DWARF cpp:467..471.
         BrnWorld::WorldRegion leWorldRegionForCapture;
@@ -310,7 +310,7 @@ void GameStateImageManagerBase::HandleImageSaveEvent(const ImageToSaveEvent* lpI
 
             if (liImageFileID >= 0)
             {
-                CGS_ASSERT_AT(lpImageSaveEvent->mpTexture != 0, "lpImageSaveEvent->mpTexture", CGS_ARTIST_FILE, 543);
+                CGS_ASSERT_AT(lpImageSaveEvent->mpTexture, "lpImageSaveEvent->mpTexture", CGS_ARTIST_FILE, 543);
                 RequestImageSave(liImageFileID, lpImageSaveEvent->mpTexture, lpOutput);
             }
         }
@@ -342,9 +342,9 @@ bool GameStateImageManagerBase::IsImageSaveSlotAvailable()
 void GameStateImageManagerBase::RequestImageSave(s32 liFileID, CgsNetwork::NetworkTexture* lpTexture,
                                                  GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 647);
-    CGS_ASSERT_AT(lpTexture != 0, "lpTexture", CGS_ARTIST_FILE, 648);
-    CGS_ASSERT_AT(miMugshotToSaveIndex < KI_NUM_PICTURES, "miMugshotToSaveIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 649);
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 647);
+    CGS_ASSERT_AT(lpTexture, "lpTexture", CGS_ARTIST_FILE, 648);
+    CGS_ASSERT_AT(miMugshotToSaveIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "miMugshotToSaveIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 649);
     CGS_ASSERT_AT(lpTexture->GetTextureSize() == maImageGalleryMugshots[miMugshotToSaveIndex].GetTextureSize(),
                "lpTexture->GetTextureSize() == maImageGalleryMugshots[miMugshotToSaveIndex].GetTextureSize()", CGS_ARTIST_FILE, 650);
     CGS_ASSERT_AT(liFileID >= 0, "liFileID >= 0", CGS_ARTIST_FILE, 651);
@@ -352,7 +352,7 @@ void GameStateImageManagerBase::RequestImageSave(s32 liFileID, CgsNetwork::Netwo
     std::memcpy(maImageGalleryMugshots[miMugshotToSaveIndex].GetTexture(), lpTexture->GetTexture(),
                 static_cast<size_t>(maImageGalleryMugshots[miMugshotToSaveIndex].GetTextureSize()));
 
-    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 659);
+    CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 659);
 
     // DWARF :645. ImageFileInfo::mbIsCorrupt is never written (no store to 0x5C(r1) before 0x82384A44).
     GameStateModuleIO::SaveImageAndAutoSaveAction lSaveImageAction;
@@ -373,7 +373,7 @@ void GameStateImageManagerBase::RequestImageSave(s32 liFileID, CgsNetwork::Netwo
 void GameStateImageManagerBase::HandleImageGalleryRequest(const ImageGalleryRequestEvent* lpImageGalleryReqEvent,
                                                           GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 687);
+    CGS_ASSERT_AT(lpImageGalleryReqEvent, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 687);
 
     switch (lpImageGalleryReqEvent->meImageGalleryRequest)
     {
@@ -395,7 +395,7 @@ void GameStateImageManagerBase::HandleImageGalleryRequest(const ImageGalleryRequ
             break;
         case GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_EXPORT:
         {
-            CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 739);
+            CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 739);
             // DWARF cpp:736 liNumMugshots.
             const int32_t liNumMugshots =
                 mpProgression->GetNumMugshots(lpImageGalleryReqEvent->meImageGalleryImageType);
@@ -407,8 +407,8 @@ void GameStateImageManagerBase::HandleImageGalleryRequest(const ImageGalleryRequ
             else
             {
                 // Out of range -> reply with the load-complete action rather than exporting.
-                CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 748);
-                CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 749);
+                CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 748);
+                CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 749);
                 lpOutput->GetGameActionQueue()->AddGameAction(GameStateModuleIO::ImageGalleryLoadCompleteAction());
             }
             break;
@@ -449,13 +449,13 @@ void GameStateImageManagerBase::ProcessNewImageRequest(const ImageGalleryRequest
 void GameStateImageManagerBase::ProcessShowGamerCardRequest(const ImageGalleryRequestEvent* lpImageGalleryReqEvent,
                                                             GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 1314);
+    CGS_ASSERT_AT(lpImageGalleryReqEvent, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 1314);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SHOW_GAMERCARD,
                "GsmIO::E_IMAGE_GALLERY_REQUEST_SHOW_GAMERCARD == lpImageGalleryReqEvent->meImageGalleryRequest", CGS_ARTIST_FILE, 1315);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex < KI_NUM_PICTURES,
                "lpImageGalleryReqEvent->miSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1316);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex >= 0, "lpImageGalleryReqEvent->miSlotIndex >= 0", CGS_ARTIST_FILE, 1317);
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1320);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 1320);
 
     BrnProgression::MugshotInfo* lpMugshotInfo = mpProgression->GetMugshotInfo(
         lpImageGalleryReqEvent->meImageGalleryImageType, lpImageGalleryReqEvent->miImageIndex);
@@ -465,8 +465,8 @@ void GameStateImageManagerBase::ProcessShowGamerCardRequest(const ImageGalleryRe
         GameStateModuleIO::ShowGamerCardForXuidAction lShowGamerCardAction;
         lShowGamerCardAction.mu64Xuid = lpMugshotInfo->mUniquePlayerID.mqXuid;
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 1331);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1332);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 1331);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1332);
         lpOutput->GetGameActionQueue()->AddGameAction(lShowGamerCardAction);
 
     }
@@ -478,13 +478,13 @@ void GameStateImageManagerBase::ProcessShowGamerCardRequest(const ImageGalleryRe
 void GameStateImageManagerBase::ProcessAskDeleteRequest(const ImageGalleryRequestEvent* lpImageGalleryReqEvent,
                                                         GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 1039);
+    CGS_ASSERT_AT(lpImageGalleryReqEvent, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 1039);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_ASK_DELETE,
                "GsmIO::E_IMAGE_GALLERY_REQUEST_ASK_DELETE == lpImageGalleryReqEvent->meImageGalleryRequest", CGS_ARTIST_FILE, 1040);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex < KI_NUM_PICTURES,
                "lpImageGalleryReqEvent->miSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1041);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex >= 0, "lpImageGalleryReqEvent->miSlotIndex >= 0", CGS_ARTIST_FILE, 1042);
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1045);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 1045);
 
     if (mpProgression->GetMugshotInfo(lpImageGalleryReqEvent->meImageGalleryImageType,
                                                     lpImageGalleryReqEvent->miImageIndex) != 0)
@@ -496,8 +496,8 @@ void GameStateImageManagerBase::ProcessAskDeleteRequest(const ImageGalleryReques
     }
     else
     {
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 1057);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1058);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 1057);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1058);
         // No DWARF local: the empty action is a temporary (ARTIST posts the never-written byte at
         // sp+0x50, 0x823853A0).
         lpOutput->GetGameActionQueue()->AddGameAction(GameStateModuleIO::ImageGalleryLoadCompleteAction());
@@ -510,12 +510,12 @@ void GameStateImageManagerBase::ProcessAskDeleteRequest(const ImageGalleryReques
 void GameStateImageManagerBase::ProcessLockRequest(const ImageGalleryRequestEvent* lpImageGalleryReqEvent,
                                                    GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 988);
-    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 989);
-    CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 990);
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 988);
+    CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 989);
+    CGS_ASSERT_AT(lpImageGalleryReqEvent, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 990);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_LOCK,
                "GsmIO::E_IMAGE_GALLERY_REQUEST_LOCK == lpImageGalleryReqEvent->meImageGalleryRequest", CGS_ARTIST_FILE, 991);
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 994);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 994);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                "lpImageGalleryReqEvent->meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 995);
 
@@ -562,14 +562,14 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
     s32 liSlotIndex;
     s32 liLoadSlot;
 
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 823);
-    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 824);
-    CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 825);
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 823);
+    CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 824);
+    CGS_ASSERT_AT(lpImageGalleryReqEvent, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 825);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT
                || lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT,
                "( GsmIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT == lpImageGalleryReqEvent->meImageGalleryRequest ) || "
                "( GsmIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT == lpImageGalleryReqEvent->meImageGalleryRequest )", CGS_ARTIST_FILE, 827);
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 828);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 828);
 
     mImagesToRenderBitArray.SetAll();
 
@@ -584,7 +584,7 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
         // The slot textures move one place down; the new image enters at the high end.
         for (liSlotIndex = liStartSlotIndex + 1; liSlotIndex < KI_NUM_PICTURES; ++liSlotIndex)
         {
-            CGS_ASSERT_AT(liSlotIndex < KI_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 848);
+            CGS_ASSERT_AT(liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 848);
             CGS_ASSERT_AT(liSlotIndex - 1 >= 0, "liSlotIndex - 1 >= 0", CGS_ARTIST_FILE, 849);
             CgsCore::MemCpy(maImageGalleryMugshots[liSlotIndex - 1].GetTexture(), maImageGalleryMugshots[liSlotIndex].GetTexture(),
                             static_cast<size_t>(maImageGalleryMugshots[liSlotIndex - 1].GetTextureSize()));
@@ -602,7 +602,7 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
         // The slot textures move one place up; the new image enters at the low end.
         for (liSlotIndex = lpImageGalleryReqEvent->miSlotIndex + liSlotOffset; liSlotIndex > 0; --liSlotIndex)
         {
-            CGS_ASSERT_AT(liSlotIndex < KI_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 873);
+            CGS_ASSERT_AT(liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 873);
             CGS_ASSERT_AT(liSlotIndex > 0, "liSlotIndex > 0", CGS_ARTIST_FILE, 874);
             CgsCore::MemCpy(maImageGalleryMugshots[liSlotIndex].GetTexture(), maImageGalleryMugshots[liSlotIndex - 1].GetTexture(),
                             static_cast<size_t>(maImageGalleryMugshots[liSlotIndex - 1].GetTextureSize()));
@@ -614,7 +614,7 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
 
     for (liImageIndex = liStartImageIndex; liImageIndex < liEndImageIndex; ++liImageIndex, ++liStartSlotIndex)
     {
-        CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 893);
+        CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 893);
         BrnProgression::MugshotInfo* lpImageInfo = mpProgression->GetMugshotInfo(   // DWARF :890
             lpImageGalleryReqEvent->meImageGalleryImageType, liImageIndex);
 
@@ -622,7 +622,7 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
         {
             GameStateModuleIO::ImageGalleryImageInfoAction lImageInfoAction;   // DWARF :899
 
-            CGS_ASSERT_AT(liStartSlotIndex < KI_NUM_PICTURES, "liStartSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 902);
+            CGS_ASSERT_AT(liStartSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liStartSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 902);
             lImageInfoAction.mPlayerName   = lpImageInfo->mUniquePlayerID;
             lImageInfoAction.miSlotIndex   = liStartSlotIndex;
             lImageInfoAction.mbLocked      = lpImageInfo->mbLocked;
@@ -636,7 +636,7 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
         {
             GameStateModuleIO::ImageGalleryImageInfoAction lImageInfoAction;   // DWARF :917
 
-            CGS_ASSERT_AT(liStartSlotIndex < KI_NUM_PICTURES, "liStartSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 920);
+            CGS_ASSERT_AT(liStartSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liStartSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 920);
             lImageInfoAction.mPlayerName.Clear();
             lImageInfoAction.mCaptureDate.Clear();
             lImageInfoAction.mWorldRegion.Construct(BrnWorld::E_DISTRICT_INVALID);
@@ -650,7 +650,7 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
         }
     }
 
-    CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex + liSlotOffset < KI_NUM_PICTURES,
+    CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex + liSlotOffset < KI_IMAGE_GALLERY_NUM_PICTURES,
                "lpImageGalleryReqEvent->miSlotIndex + liSlotOffset < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 938);
 
     if (liLoadImageIndex >= 0
@@ -697,20 +697,20 @@ void GameStateImageManagerBase::ProcessDeleteRequest(const ImageGalleryRequestEv
     BrnProgression::MugshotInfo* lpMugshotInfo;
     BrnProgression::MugshotInfo* lpNewActiveSlotInfo;
 
-    CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 1085);
+    CGS_ASSERT_AT(lpImageGalleryReqEvent, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 1085);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_DELETE,
                "GsmIO::E_IMAGE_GALLERY_REQUEST_DELETE == lpImageGalleryReqEvent->meImageGalleryRequest", CGS_ARTIST_FILE, 1086);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex < KI_NUM_PICTURES,
                "lpImageGalleryReqEvent->miSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1087);
     CGS_ASSERT_AT(lpImageGalleryReqEvent->miSlotIndex >= 0, "lpImageGalleryReqEvent->miSlotIndex >= 0", CGS_ARTIST_FILE, 1088);
-    CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1091);
+    CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 1091);
 
     liFileIDToDelete = mpProgression->DeleteMugshot(lpImageGalleryReqEvent->meImageGalleryImageType, lpImageGalleryReqEvent->miImageIndex);
 
     if (liFileIDToDelete >= 0)
     {
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 1098);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1099);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 1098);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 1099);
 
         // The images behind the deleted one move down a place.
         liSlotIndex = lpImageGalleryReqEvent->miSlotIndex;
@@ -724,7 +724,7 @@ void GameStateImageManagerBase::ProcessDeleteRequest(const ImageGalleryRequestEv
             {
                 GameStateModuleIO::ImageGalleryImageInfoAction lImageInfoAction;   // DWARF :1113
 
-                CGS_ASSERT_AT(liSlotIndex < KI_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1116);
+                CGS_ASSERT_AT(liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1116);
                 lImageInfoAction.mPlayerName   = lpMugshotInfo->mUniquePlayerID;
                 lImageInfoAction.miSlotIndex   = liSlotIndex;
                 lImageInfoAction.mbLocked      = lpMugshotInfo->mbLocked;
@@ -738,7 +738,7 @@ void GameStateImageManagerBase::ProcessDeleteRequest(const ImageGalleryRequestEv
             {
                 GameStateModuleIO::ImageGalleryImageInfoAction lImageInfoAction;   // DWARF :1131
 
-                CGS_ASSERT_AT(liSlotIndex < KI_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1134);
+                CGS_ASSERT_AT(liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1134);
                 lImageInfoAction.mPlayerName.Clear();
                 lImageInfoAction.mCaptureDate.Clear();
                 lImageInfoAction.mWorldRegion.Construct(BrnWorld::E_DISTRICT_INVALID);
@@ -753,7 +753,7 @@ void GameStateImageManagerBase::ProcessDeleteRequest(const ImageGalleryRequestEv
         // Which images the gallery still holds.
         lDataAction.meImageType = lpImageGalleryReqEvent->meImageGalleryImageType;
         lDataAction.mActiveBitArray.UnSetAll();
-        CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 1155);
+        CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 1155);
         liNumImages = mpProgression->GetNumMugshots(lpImageGalleryReqEvent->meImageGalleryImageType);
         for (liImageIndex = 0; liImageIndex < liNumImages; ++liImageIndex)
         {
@@ -769,7 +769,7 @@ void GameStateImageManagerBase::ProcessDeleteRequest(const ImageGalleryRequestEv
         // The slot textures close the gap, and the last slot is blanked.
         for (liSlotIndex = lpImageGalleryReqEvent->miSlotIndex + 1; liSlotIndex < KI_NUM_PICTURES; ++liSlotIndex)
         {
-            CGS_ASSERT_AT(liSlotIndex < KI_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1172);
+            CGS_ASSERT_AT(liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES, "liSlotIndex < KI_IMAGE_GALLERY_NUM_PICTURES", CGS_ARTIST_FILE, 1172);
             CGS_ASSERT_AT(liSlotIndex - 1 >= 0, "liSlotIndex - 1 >= 0", CGS_ARTIST_FILE, 1173);
             CgsCore::MemCpy(maImageGalleryMugshots[liSlotIndex - 1].GetTexture(), maImageGalleryMugshots[liSlotIndex].GetTexture(),
                             static_cast<size_t>(maImageGalleryMugshots[liSlotIndex - 1].GetTextureSize()));
@@ -824,8 +824,8 @@ void GameStateImageManagerBase::UpdateNewImageRequests(GameStateModuleIO::Output
     s32 liNumImagesToLoad;
     s32 liIndex;
 
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 286);
-    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 287);
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 286);
+    CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 287);
 
     liNumImagesToLoad = 0;
     for (liIndex = 0; liIndex < KI_NUM_PICTURES; ++liIndex)
@@ -856,7 +856,7 @@ void GameStateImageManagerBase::UpdateNewImageRequests(GameStateModuleIO::Output
         }
         else
         {
-            CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 330);
+            CGS_ASSERT_AT(mpProgression, "mpProgression", CGS_ARTIST_FILE, 330);
             CGS_ASSERT_AT(lImageLoadRequest.meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                        "lImageLoadRequest.meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 331);
 
@@ -936,7 +936,7 @@ namespace BrnGameState
 // Cache the progression manager and clear every slot.
 void GameStateImageManagerBase::Construct(BrnProgression::ProgressionManager* lpProgression)
 {
-    CGS_ASSERT_AT(lpProgression != 0, "lpProgression", CGS_ARTIST_FILE, 69);
+    CGS_ASSERT_AT(lpProgression, "lpProgression", CGS_ARTIST_FILE, 69);
 
     mpProgression       = lpProgression;        // this+0xB8
     miMugshotToSaveIndex = 0;                    // this+0xAC

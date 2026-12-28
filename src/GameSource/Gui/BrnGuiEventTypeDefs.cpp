@@ -89,7 +89,7 @@ void GuiAudioTriggerEvent::Construct(s32 leAction, const char* lpComponentName,
 void GuiAudioTriggerEvent::Construct(const char* lpComponentName,
     const char* lpActionName, const char* lpLabel, const char* lpMovieName)
 {
-    CGS_ASSERT_AT(lpActionName != NULL, "lpActionName",
+    CGS_ASSERT_AT(lpActionName, "lpActionName",
                   "..\\..\\..\\GameSource\\Gui/Events/BrnGuiAudioEvent.cpp", 49 /* ARTIST 0x824FB9D8 */);
     s32 liFoundAction = 14;
     for (s32 liAction = 0; liAction < 14; ++liAction)

@@ -573,14 +573,14 @@ VecFloat RoadRuleComponent::GetSignOffsetSizeAdjustment(GuiEventRoadRuleUpcoming
 // frame trigger re-enters via TransitionComplete(1) -> EnterRoad.
 void RoadRuleComponent::HandleEnterRoadEvent(const GuiEventRoadRuleEnter* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 499);   // :499 (non-gating)
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 499);   // :499 (non-gating)
 
     if (lpEvent->mRoadId == mTransitionData.mRoadId)
         return;
 
     mTransitionData = *lpEvent;   // X360 memcpy 0x70
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 509);   // :509 (non-gating)
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 509);   // :509 (non-gating)
 
     if (mpGuiCache->GetActiveRoadRuleScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE)
     {
@@ -613,7 +613,7 @@ void RoadRuleComponent::HandleEnterRoadEvent(const GuiEventRoadRuleEnter* lpEven
 // names, then re-render the best rows + colours.
 void RoadRuleComponent::HandleRoadRuleTargetUpdate(const GuiEventRoadRuleUpdateTargetScores* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 550);   // :550 (non-gating)
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 550);   // :550 (non-gating)
 
     if (lpEvent->mRoadId == mTransitionData.mRoadId)
     {
@@ -703,7 +703,7 @@ void RoadRuleComponent::HandleRoadRuleBegin(BrnStreetData::ScoreType leRuleType)
 // the active/pending flags.
 void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 670);   // :670 (non-gating)
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 670);   // :670 (non-gating)
     CGS_ASSERT_STREAM_AT(lpEvent->meRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type (" << lpEvent->meRuleType << ") \n", CGS_ARTIST_FILE, 671);   // :671 (non-gating); ARTIST 0x8243F0E8 streams 82053F8C / 82008DBC
 
     if (mabRuleActive[lpEvent->meRuleType] == true)
@@ -872,7 +872,7 @@ void RoadRuleComponent::TransitionComplete(s32 liArg)
 // @ 0x82441778 -- the trampoline Prepare installs on the component clip.
 void RoadRuleComponent::TransitionCompleteCallback(void* lpUserData, u16 lu16Label)
 {
-    CGS_ASSERT_AT(lpUserData != 0,
+    CGS_ASSERT_AT(lpUserData,
         "lpUserData",
             "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnRoadRuleComponent.cpp", 2231 /* ARTIST 0x824417A4 */);   // :2231 (non-gating)
 
@@ -970,7 +970,7 @@ void RoadRuleComponent::UpdateUpcomingRoadSign(GuiEventRoadRuleUpcomingRoads::ER
                "(0 <= leRoadSide) && (GuiEventRoadRuleUpcomingRoads::E_ROAD_COUNT > leRoadSide)", CGS_ARTIST_FILE, 1824);   // :1824 (non-gating)
     CGS_ASSERT_AT(lpSign != 0, "NULL != lpSign", CGS_ARTIST_FILE, 1825);                 // :1825 (non-gating)
     CGS_ASSERT_AT(lpAnimator != 0, "NULL != lpSignAnimator", CGS_ARTIST_FILE, 1826);     // :1826 (non-gating)
-    CGS_ASSERT_AT(lpEvent != 0, "NULL != lpEvent", CGS_ARTIST_FILE, 1827);               // :1827 (non-gating)
+    CGS_ASSERT_AT(NULL != lpEvent, "NULL != lpEvent", CGS_ARTIST_FILE, 1827);               // :1827 (non-gating)
 
     if (mbInShowTime)
         return;

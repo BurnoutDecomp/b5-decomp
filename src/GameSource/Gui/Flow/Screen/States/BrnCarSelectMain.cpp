@@ -162,9 +162,9 @@ namespace BrnGui
     {
         typedef CgsLanguage::LanguageManager LM;
 
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 880);
+        CGS_ASSERT_AT(mpVehicleList, "mpVehicleList", CGS_ARTIST_FILE, 880);
         const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarId);
-        CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 883);
+        CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 883);
         char lacCarNameId[13];
         char lacCarNameStringId[32];
         char lacCarManufacturerStringId[32];
@@ -458,7 +458,7 @@ namespace BrnGui
     // "ACCEPT" state event.
     void CarSelectMain::ExitCarSelection()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 616);   // cpp:616
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 616);   // cpp:616
 
         // GetCurrentCarSelectType() carries the "meCarSelectType >
         // GsmIO::E_CAR_SELECT_TYPE_NONE" assert (BrnGuiCache.h:4378) the X360 inlines here.
@@ -611,7 +611,7 @@ namespace BrnGui
         // The X360 fires BOTH asserts back-to-back on the null path: the bare expression
         // text (cpp:755) then the streamed message (cpp:756, again the original
         // OnlineGameRoomPlayerInfo copy-paste).
-        CGS_ASSERT_AT(lpLeftGameEvent != 0, "lpLeftGameEvent", CGS_ARTIST_FILE, 755);                            // cpp:755
+        CGS_ASSERT_AT(lpLeftGameEvent, "lpLeftGameEvent", CGS_ARTIST_FILE, 755);                            // cpp:755
         CGS_ASSERT_STREAM_AT(lpLeftGameEvent != 0,
     "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLeftGameEvent", CGS_ARTIST_FILE, 756); // cpp:756
 
@@ -797,7 +797,7 @@ namespace BrnGui
             break;
 
         case E_CARSELECT_VISIBLE_INTERACTIVE:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 280);   // cpp:280
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 280);   // cpp:280
 
             // Full 64-bit id compare (X360 ld/ld + cmpld): a pending selection is anything
             // whose desired car id differs from the committed one.
@@ -925,7 +925,7 @@ namespace BrnGui
             }
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 431);   // cpp:431 (ARTIST li r5,0x1af at 0x824D76AC)
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 431);   // cpp:431 (ARTIST li r5,0x1af at 0x824D76AC)
 
                 // Latch the error word the disconnect popup will show (0 when the event
                 // carried no payload) -- GuiCache::SetDoDisconnectPopup, inlined here.
@@ -1022,7 +1022,7 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLaunchingEvent", CGS_ARTIST_FILE, 712);
         CGS_ASSERT_AT(lpEvent != 0, "lpLaunchingEvent", CGS_ARTIST_FILE, 716);
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 719);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 719);
 
         const GuiEventNetworkLaunchingPayload* lpLaunchingEvent =
             reinterpret_cast<const GuiEventNetworkLaunchingPayload*>(lpEvent);
@@ -1036,7 +1036,7 @@ namespace BrnGui
         {
             const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
                 mpGuiCache->GetOnlinePlayerInfo(lpLaunchingEvent->mPlayerID);
-            CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 731);
+            CGS_ASSERT_AT(lpPlayerStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 731);
 
             lLaunchingOverlayRequest.Construct("CNOnlLchGame");
             lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,

@@ -102,7 +102,7 @@ namespace BrnTraffic
     // ARTIST 0x827049A8, the first body BrnTrafficUnity emits. The branch-free clamp is min(index, count - 1); there is no lower clamp.
     inline Vector4 VehicleTypeRuntime::PickPaintColourForVehicle(u32 luVehicleIndex, u32 luNumPaintColours, const Vector4* lpaPaintColours) const
     {
-        CGS_ASSERT_AT(lpaPaintColours != 0, "lpaPaintColours", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 134);
+        CGS_ASSERT_AT(lpaPaintColours, "lpaPaintColours", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 134);
 
         CGS_ASSERT_AT(miNumPaintColours != 0, "miNumPaintColours != 0", CGS_ARTIST_ABS_BRNTRAFFICVEHICLETYPERUNTIME_H_FILE, 135);
 

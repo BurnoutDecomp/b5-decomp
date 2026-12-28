@@ -113,7 +113,7 @@ namespace CgsNetwork
         if (lpPlayer != 0)
         {
             s32 liMessageIndex;     // DWARF CgsSyncTimeBase.cpp:102
-            CGS_ASSERT_AT(!lpPlayer->IsMessageTypeRegistered(KI_E_MESSAGE_TYPE_SYNC_TIME),
+            CGS_ASSERT_AT(!lpPlayer->IsMessageTypeRegistered(E_MESSAGE_TYPE_SYNC_TIME),
                        "!lpPlayer->IsMessageTypeRegistered( E_MESSAGE_TYPE_SYNC_TIME )", CGS_ARTIST_FILE, 105);
             CGS_ASSERT_AT(GetPlayerMessageIndex(lpPlayer->GetPlayerID()) == -1,
                        "GetPlayerMessageIndex( lpPlayer->GetPlayerID() ) == -1", CGS_ARTIST_FILE, 106);

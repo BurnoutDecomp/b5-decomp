@@ -219,7 +219,7 @@ BrnSound::ECameraModes CameraControl::GetCameraMode(
 {
     using BrnDirector::Camera::CameraState;
 
-    CGS_ASSERT_AT(lpGameModeInterface != 0,
+    CGS_ASSERT_AT(lpGameModeInterface,
         "lpGameModeInterface",
         "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
         "../Sound/Global/BrnCameraControl.cpp", 397);  // 0x8269C70C
@@ -258,12 +258,12 @@ BrnSound::ECameraModes CameraControl::GetCameraMode(
 BrnSound::ECameraModes CameraControl::GetCameraModeFromLogicModule(
     BrnSound::Module::SoundLogicModule* lpLogicModule)
 {
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRN_CAMERA_CONTROL_ASSERT_FILE, 446);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", CGS_ARTIST_BRN_CAMERA_CONTROL_ASSERT_FILE, 446);
 
     // 8269C884 `lwz r11, 0x4C94(r31)` + the "mpBrnLogicInputBuffer" assert is
     // GetBrnInputStructure() @0x82682518 inlined; 8269C8B0 re-loads the same member.
     BrnSound::Module::Io::RootInputBuffer* lpInputBuffer = lpLogicModule->GetBrnInputStructure();
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRN_CAMERA_CONTROL_ASSERT_FILE, 451);
+    CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", CGS_ARTIST_BRN_CAMERA_CONTROL_ASSERT_FILE, 451);
 
     // 8269C8DC / 8269C8E8 / 8269C8F0 (`addi r3, r30, 0x138` == Camera::mState).
     return GetCameraMode(lpInputBuffer->GetDirectorCamera()->GetState(),
@@ -282,7 +282,7 @@ void CameraControl::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
     using namespace BrnGameState::GameStateModuleIO;   // EGameActionType
 
     // 8269C574..8269C58C -- string .rdata 0x820ABF40, BrnCameraControl.cpp line 0x119 == 281
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNCAMERACONTROL_FILE, 281);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", CGS_ARTIST_BRNCAMERACONTROL_FILE, 281);
 
     // 8269C5A8..8269C5C0 -- the console's own expression string, read from .rdata
     // 0x820AF858, line 0x11D == 285. Message ids 3 and 0x2C are the only two accepted.
@@ -363,7 +363,7 @@ void CameraControl::UpdateParams(f32 /*lf32TimeStep*/)
     const CameraState& lCameraState = lInputBuffer->GetDirectorCamera()->GetState();    // 826F6588
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lInputBuffer->GetGameModeInterface();                                           // 826F6598
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNCAMERACONTROL_FILE, 83);
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", CGS_ARTIST_BRNCAMERACONTROL_FILE, 83);
 
     // ---- camera mode -> the dynamic mixer's camera state ----------------------
     BrnSound::ECameraModes leCameraMode = GetCameraMode(lCameraState, lpGameModeInterface);   // cpp:86

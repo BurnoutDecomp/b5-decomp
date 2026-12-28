@@ -127,7 +127,7 @@ void ReplayIntro::Update()
 
 bool ReplayIntro::UpdateLoadResources()
 {
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 198);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 198);
 
     if (mpGuiCache->mbReplayDisplayHud == true &&
         !mpGuiCache->EnsureResourcesAreLoaded(maMainResourcesToLoad, 1))

@@ -421,7 +421,7 @@ namespace BrnGame
         // (+0x140E), the route's distance or 0.0f with no nodes }. Same write-locked destination
         // queue as leg 2 (legs 3-9 never touch it), so the world's events come first.
         const BrnAI::RouteMapModuleIO::RouteResponseQueue* lpRouteResponseOutput = lpWorldOutput->GetRouteResponseQueue();
-        CGS_ASSERT_AT(lpRouteResponseOutput != 0, "lpRouteResponseOutput", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeWorldToX.cpp", 505);
+        CGS_ASSERT_AT(lpRouteResponseOutput, "lpRouteResponseOutput", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeWorldToX.cpp", 505);
 
         // DWARF GameBridgeWorldToX.cpp:482..514 names liIndex, liLength, lRouteReponse (sic),
         // lpRoute and lRouteInfoEvent. ARTIST stores the distance (0x823E5528) before the event

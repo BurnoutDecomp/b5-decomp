@@ -863,10 +863,10 @@ namespace Deformation
         for (s32 liWheel = 0; liWheel < liNumWheels; ++liWheel)
         {
             Vehicle::Wheel* lpWheel = GetVehiclePhysics()->SimpleVehiclePhysics::GetWheel(static_cast<Vehicle::EVehicleDrivenWheel>(liWheel));
-            CGS_ASSERT_AT(lpWheel != 0, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 952);
+            CGS_ASSERT_AT(lpWheel, "lpWheel", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 952);
 
             const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
-            CGS_ASSERT_AT(lpWheelSpec != 0, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 955);
+            CGS_ASSERT_AT(lpWheelSpec, "lpWheelSpec", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 955);
             CGS_ASSERT_AT(lpWheelSpec->liTagPointIndex != -1, "lpWheelSpec->liTagPointIndex != -1", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 956);
             const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];
             Vector3 lWheelPos = lpTagPoint->GetPosition();

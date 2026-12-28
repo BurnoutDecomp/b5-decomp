@@ -200,9 +200,8 @@ namespace CgsSceneManager
     operator++(OverlapCullingModule::EPrepareStage& leEnumIndex, int)
     {
         const OverlapCullingModule::EPrepareStage leOldEnumIndex = leEnumIndex;
-        const s32 liNextStage = static_cast<s32>(leOldEnumIndex) + 1;
-        leEnumIndex = static_cast<OverlapCullingModule::EPrepareStage>(liNextStage);
-        CGS_ASSERT_AT(liNextStage <= OverlapCullingModule::PREPARESTAGE_DONE,
+        leEnumIndex = static_cast<OverlapCullingModule::EPrepareStage>(leOldEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= OverlapCullingModule::PREPARESTAGE_DONE,
                       "leEnumIndex <= OverlapCullingModule::PREPARESTAGE_DONE",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
                       "ContactGen/CgsOverlapCullingModule.h", 182);
@@ -213,9 +212,8 @@ namespace CgsSceneManager
     operator++(OverlapCullingModule::EReleaseStage& leEnumIndex, int)
     {
         const OverlapCullingModule::EReleaseStage leOldEnumIndex = leEnumIndex;
-        const s32 liNextStage = static_cast<s32>(leOldEnumIndex) + 1;
-        leEnumIndex = static_cast<OverlapCullingModule::EReleaseStage>(liNextStage);
-        CGS_ASSERT_AT(liNextStage <= OverlapCullingModule::RELEASESTAGE_DONE,
+        leEnumIndex = static_cast<OverlapCullingModule::EReleaseStage>(leOldEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= OverlapCullingModule::RELEASESTAGE_DONE,
                       "leEnumIndex <= OverlapCullingModule::RELEASESTAGE_DONE",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
                       "ContactGen/CgsOverlapCullingModule.h", 183);

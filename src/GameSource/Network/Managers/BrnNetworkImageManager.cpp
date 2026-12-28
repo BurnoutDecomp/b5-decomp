@@ -343,7 +343,7 @@ namespace BrnNetwork
             if ( maMugshotData[liIndex].mTakedownAggressorPlayerID != -1 )
             {
                 RemovePlayer(maMugshotData[liIndex].mTakedownAggressorPlayerID);
-                CGS_ASSERT_AT(maMugshotData[liIndex].mTakedownAggressorPlayerID == -1,
+                CGS_ASSERT_AT(maMugshotData[liIndex].mTakedownAggressorPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maMugshotData[liIndex].mTakedownAggressorPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                         CGS_ARTIST_FILE, 1321 /* ARTIST 0x8255DC54 */);
 
@@ -787,7 +787,7 @@ namespace BrnNetwork
             const CgsNetwork::NetworkTexture* lpTexture = lpCamera->GetCameraPicture(lLocalPlayerID);
             if ( lpTexture != 0 )
             {
-                CGS_ASSERT_AT(mTakedownAggressorPlayerID != -1,
+                CGS_ASSERT_AT(mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                     "mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
                     CGS_ARTIST_FILE, 374 /* ARTIST 0x8256FA38 */);
                 MugshotData* lpMugshotData = GetMugshotDataEntry(mTakedownAggressorPlayerID);
@@ -800,7 +800,7 @@ namespace BrnNetwork
             }
             else if ( KAB_IMAGE_TRANSMITS_GAMERPIC[meImageTypeToSend] && !mbBroadcastCurrentImage )
             {
-                CGS_ASSERT_AT(mTakedownAggressorPlayerID != -1,
+                CGS_ASSERT_AT(mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                     "mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
                     CGS_ARTIST_FILE, 404 /* ARTIST 0x8256FAD0 */);
                 SendMugshotPicture(mTakedownAggressorPlayerID, mTakedownAggressorPlayerID, lLocalPlayerID);
@@ -885,7 +885,7 @@ namespace BrnNetwork
                 CGS_ARTIST_FILE, 1868 /* ARTIST 0x8254AD3C */);
             NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
             mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-            CGS_ASSERT_AT(lLocalPlayerID != -1,
+            CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                 "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
                 CGS_ARTIST_FILE, 1871 /* ARTIST 0x8254AD68 */);
 
@@ -942,7 +942,7 @@ namespace BrnNetwork
         }
         else
         {
-            CGS_ASSERT_AT(lRemotePlayerID != -1, "lRemotePlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2372);
+            CGS_ASSERT_AT(lRemotePlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lRemotePlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2372);
             CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 2373);
 
             CgsNetwork::PlayerMenuData* lpPlayerMenuData = mpPlayerManager->GetMenuDataByID(lRemotePlayerID);
@@ -1010,7 +1010,7 @@ namespace BrnNetwork
 
                 lpMugshotData->mTakedownVictimPlayerID =
                     mpNetworkModule->GetNetworkPlayerID(lpMugshotEvent->meTakedownVictimIndex);
-                CGS_ASSERT_AT(lpMugshotData->mTakedownVictimPlayerID != -1,
+                CGS_ASSERT_AT(lpMugshotData->mTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                            "lpMugshotData->mTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 632);
             }
             mbBroadcastCurrentImage = lpMugshotEvent->mbMugshotRequiresBroadcast;
@@ -1020,7 +1020,7 @@ namespace BrnNetwork
         case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_CAPTURE:
             if ( !lpMugshotEvent->mbIsTakedownAggressorLocalPlayer )
             {
-                CGS_ASSERT_AT(lpMugshotEvent->meTakedownAggressorIndex != -1,
+                CGS_ASSERT_AT(lpMugshotEvent->meTakedownAggressorIndex != CgsNetwork::K_INVALID_PLAYER_ID,
                            "lpMugshotEvent->meTakedownAggressorIndex != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 647);
                 CGS_ASSERT_AT(lpMugshotEvent->meMugshotType != BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_COUNT,
                            "lpMugshotEvent->meMugshotType != GsmIO::E_IMAGE_TYPE_COUNT", CGS_ARTIST_FILE, 648);
@@ -1032,7 +1032,7 @@ namespace BrnNetwork
             break;
 
         case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_TAKE:
-            CGS_ASSERT_AT(mTakedownAggressorPlayerID != -1,
+            CGS_ASSERT_AT(mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                        "mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 661);
             meState = E_IMAGE_MANAGER_STATE_TAKE_MUGSHOT;
             break;
@@ -1040,7 +1040,7 @@ namespace BrnNetwork
         case BrnGameState::GameStateModuleIO::E_MUGSHOT_RESPONSE_SHOW:
             if ( meState == E_IMAGE_MANAGER_STATE_COUNT )
             {
-                CGS_ASSERT_AT(mTakedownVictimPlayerID != -1,
+                CGS_ASSERT_AT(mTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                            "mTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 678);
                 if ( mbMugshotsEnabled )
                 {
@@ -1129,7 +1129,7 @@ namespace BrnNetwork
         if ( lpRemoteMugshotData == 0 )
             return;
 
-        CGS_ASSERT_AT(mTakedownAggressorPlayerID != -1,
+        CGS_ASSERT_AT(mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 919 /* ARTIST 0x825556DC */);
         MugshotData* lpAggressorMugshotData = GetMugshotDataEntry(mTakedownAggressorPlayerID);
@@ -1176,10 +1176,10 @@ namespace BrnNetwork
         const char* lpcReadPosition = lpAggressorMugshotData->mPicture.GetTexture() + liBytesSent;
         XMemCpy(lacBuffer, lpcReadPosition, liBytesToWrite);
 
-        CGS_ASSERT_AT(lpAggressorMugshotData->mTakedownAggressorPlayerID != -1,
+        CGS_ASSERT_AT(lpAggressorMugshotData->mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lpAggressorMugshotData->mTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 956 /* ARTIST 0x825558BC */);
-        CGS_ASSERT_AT(lpAggressorMugshotData->mTakedownVictimPlayerID != -1,
+        CGS_ASSERT_AT(lpAggressorMugshotData->mTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lpAggressorMugshotData->mTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 957 /* ARTIST 0x825558E4 */);
 
@@ -1234,7 +1234,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 1035 /* ARTIST 0x82564BC4 */);
-        CGS_ASSERT_AT(lRemotePlayerID != -1,
+        CGS_ASSERT_AT(lRemotePlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lRemotePlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 1036 /* ARTIST 0x82564BE8 */);
 
@@ -1306,7 +1306,7 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 1109 /* ARTIST 0x82555A04 */);
         NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lLocalPlayerID != -1,
+        CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 1112 /* ARTIST 0x82555A3C */);
 
@@ -1370,9 +1370,9 @@ namespace BrnNetwork
                                      &lRoadRuleBeatenID, &lu16PhotoPacketNumber, &lu16TotalNumberOfPhotoPackets,
                                      &lu16PhotoBytes, lacPhotoBuffer);
 
-        CGS_ASSERT_AT(lTakedownAggressorPlayerID != -1,
+        CGS_ASSERT_AT(lTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                    "lTakedownAggressorPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1373);
-        CGS_ASSERT_AT(lTakedownVictimPlayerID != -1,
+        CGS_ASSERT_AT(lTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                    "lTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1374);
 
         lpMugshotData = GetMugshotDataEntry(lTakedownAggressorPlayerID);
@@ -1380,7 +1380,7 @@ namespace BrnNetwork
 
         CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1380);
         mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lLocalPlayerID != -1, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1383);
+        CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1383);
 
         if ( lu16PhotoBytes > 0 )
         {
@@ -1471,7 +1471,7 @@ namespace BrnNetwork
         if ( lbShowMyMugshot )
         {
             lMugshotDataPlayerID = mTakedownAggressorPlayerID;
-            CGS_ASSERT_AT(lMugshotDataPlayerID != -1,
+            CGS_ASSERT_AT(lMugshotDataPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                        "lMugshotDataPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1645);
         }
         else
@@ -1505,7 +1505,7 @@ namespace BrnNetwork
         {
             lDisplayPictureID = mTakedownVictimPlayerID;
         }
-        CGS_ASSERT_AT(lDisplayPictureID != -1, "lDisplayPictureID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1691);
+        CGS_ASSERT_AT(lDisplayPictureID != CgsNetwork::K_INVALID_PLAYER_ID, "lDisplayPictureID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1691);
 
         const CgsNetwork::NetworkTexture* lpGamerPicture =
             lpNetworkManager->GetGamerPictureManager()->GetGamerPictureTexture(lDisplayPictureID);
@@ -1534,7 +1534,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1790);
         NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lLocalPlayerID != -1, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1795);
+        CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1795);
 
         const CgsNetwork::NetworkTexture* lpTexture = lpCamera->GetCameraPicture(lLocalPlayerID);
         if ( lpTexture )
@@ -1556,7 +1556,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpLocalMugshotData,
             "lpLocalMugshotData",
             CGS_ARTIST_FILE, 2152 /* ARTIST 0x8256FC58 */);
-        CGS_ASSERT_AT(lImageSenderPlayerID != -1,
+        CGS_ASSERT_AT(lImageSenderPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lImageSenderPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 2153 /* ARTIST 0x8256FC7C */);
         CGS_ASSERT_AT(lpLocalMugshotData->mPicture.GetTexture() != NULL,

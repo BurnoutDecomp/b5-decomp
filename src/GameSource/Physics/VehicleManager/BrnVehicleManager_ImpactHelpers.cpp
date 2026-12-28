@@ -242,7 +242,7 @@ namespace Vehicle
                                            f32 lfSteeringDirection, f32 lfRecoveryTime,
                                            u8 lu8Score)
     {
-        CGS_ASSERT_AT(lpImpactEventQueue != 0, "lpImpactEventQueue",
+        CGS_ASSERT_AT(lpImpactEventQueue, "lpImpactEventQueue",
                       BRN_VEHICLEMANAGER_CPP_FILE, 9145);   // li r5,0x23B9
 
         ImpactEvent lEvent;

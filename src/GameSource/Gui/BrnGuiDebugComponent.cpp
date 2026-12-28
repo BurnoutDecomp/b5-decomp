@@ -238,7 +238,7 @@ void GuiDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffe
 // The base call resolves to the observed no-op8284CB38; it adds no reset.
 void GuiDebugComponent::Destruct()
 {
-    CGS_ASSERT_AT(mpGuiModule,
+    CGS_ASSERT_AT(mpGuiModule != NULL,
         "mpGuiModule != NULL", CGS_ARTIST_FILE, 169);
     mpGuiModule = 0;
     mInputQueue.Destruct();
@@ -262,7 +262,7 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
         {
             CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
                 lpGuiInputBuffer->GetGuiEvents();
-            CGS_ASSERT_AT(lpEventQueue,
+            CGS_ASSERT_AT(lpEventQueue != NULL,
                 "lpEventQueue != NULL", CGS_ARTIST_FILE, 411);
 
             {
@@ -287,7 +287,7 @@ void GuiDebugComponent::UpdateWorstCaseHUD(CgsGui::CgsGuiModuleIO::InputBuffer* 
     {
         CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
             lpGuiInputBuffer->GetGuiEvents();
-        CGS_ASSERT_AT(lpEventQueue,
+        CGS_ASSERT_AT(lpEventQueue != NULL,
             "lpEventQueue != NULL", CGS_ARTIST_FILE, 435);
 
         if (!mbWorstCaseHudAlreadyActive)

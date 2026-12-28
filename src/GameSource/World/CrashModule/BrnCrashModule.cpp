@@ -825,7 +825,7 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
 void CrashModule::ResetRaceCarFromCrashIndex( CrashIO::OutputBuffer_PreScene* lpOutput,
                                               u32 luCrashIndex, bool lbRemoveRaceCar )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2083);                                     // :2083
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2083);                                     // :2083
     CGS_ASSERT_AT( luCrashIndex < mRaceCarCrashes.GetLength(),
                 "luCrashIndex < mRaceCarCrashes.GetLength()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2084);                  // :2084
 
@@ -908,8 +908,8 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
     lpActiveRaceCarInterface = lpInput->GetActiveRaceCarInterface();
     lpDriverQueue = lpInput->GetVehicleDriverInterface()->GetUpdateDriverQueue();
 
-    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2038);   // :2038
-    CGS_ASSERT_AT(lpDriverQueue != 0, "lpDriverQueue", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2039);                         // :2039
+    CGS_ASSERT_AT(lpActiveRaceCarInterface, "lpActiveRaceCarInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2038);   // :2038
+    CGS_ASSERT_AT(lpDriverQueue, "lpDriverQueue", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2039);                         // :2039
 
     for( liId = lpDriverQueue->GetFirstEvent( &lpEvent, &liSize );
          liId >= 0;
@@ -922,7 +922,7 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
 
         const BrnPhysics::Vehicle::BrnNetworkDriverControls* lpNetworkDriver =
             reinterpret_cast<const BrnPhysics::Vehicle::BrnNetworkDriverControls*>( lpEvent );
-        CGS_ASSERT_AT(lpNetworkDriver != 0, "lpNetworkDriver", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2049);   // :2049
+        CGS_ASSERT_AT(lpNetworkDriver, "lpNetworkDriver", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2049);   // :2049
 
         if( lpNetworkDriver->mbCrash )
         {

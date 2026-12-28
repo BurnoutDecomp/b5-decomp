@@ -77,15 +77,15 @@ FriendsListComponent::EArrowConfigurations FriendsListComponent::GetArrowState()
 // by one (writing it back), assert it stays <= E_FRIENDLISTBRANCH_THIRD_OF_THREE, and return the
 // PRE-increment value. Free operator in namespace BrnGui (DWARF BrnFriendsList.h:767).
 FriendsListComponent::EFriendListBranchState
-operator++(FriendsListComponent::EFriendListBranchState& lreEnumIndex, int)
+operator++(FriendsListComponent::EFriendListBranchState& leEnumIndex, int)
 {
-    const FriendsListComponent::EFriendListBranchState leOld = lreEnumIndex;
-    lreEnumIndex = static_cast<FriendsListComponent::EFriendListBranchState>(lreEnumIndex + 1);
-    CGS_ASSERT_AT(lreEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE,
+    const FriendsListComponent::EFriendListBranchState leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<FriendsListComponent::EFriendListBranchState>(leEnumIndex + 1);
+    CGS_ASSERT_AT(leEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE,
         "leEnumIndex <= FriendsListComponent::E_FRIENDLISTBRANCH_THIRD_OF_THREE",
             CGS_ARTIST_FILE_BRNFRIENDSLIST_H, 603 /* ARTIST 0x82410984 */);
 
-    return leOld;
+    return leOldEnumIndex;
 }
 
 // @ 0x824109B8 -- post-decrement on the friends-list branch enum: step the referenced enum back
@@ -206,7 +206,7 @@ void FriendsListComponent::SaveCurrentState()
 // @0x82414AA0 --------------------------------------------------------------------
 void FriendsListComponent::TransitionCompleteCallback(void* lpUserData)
 {
-    CGS_ASSERT_AT(lpUserData != 0, "lpUserData", CGS_ARTIST_FILE, 3900 /* ARTIST 0x82414AD4 */);
+    CGS_ASSERT_AT(lpUserData, "lpUserData", CGS_ARTIST_FILE, 3900 /* ARTIST 0x82414AD4 */);
     FriendsListComponent& lrSelf = *static_cast<FriendsListComponent*>(lpUserData);
     if (lrSelf.meCurrentState == 1)
         lrSelf.meCurrentState = 2;
@@ -1345,8 +1345,8 @@ void FriendsListComponent::HandleTableInteraction(s32 liAction)
 // ARTIST 0x82443280.
 void FriendsListComponent::HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerInput)
 {
-    CGS_ASSERT_AT(lpControllerInput != 0, "lpControllerInput", CGS_ARTIST_FILE, 849 /* ARTIST 0x824432B8 */);
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 856 /* ARTIST 0x824432E0 */);
+    CGS_ASSERT_AT(lpControllerInput, "lpControllerInput", CGS_ARTIST_FILE, 849 /* ARTIST 0x824432B8 */);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 856 /* ARTIST 0x824432E0 */);
     // Host diagnostic: one record per GUI press, disabled in normal play.
     if (!mpGuiCache->GetGameplayHudReady() || (meListType == E_LIST_TYPE_FRIENDS && meDataCollectionState != 2)) return;
     if (meCurrentState == 2 && meBranchState != 0) HandleBranchInteraction(lpControllerInput->miButtonId);
@@ -1612,7 +1612,7 @@ void FriendsListComponent::ShowShortcutsBranch()
 // ARTIST 0x82439040.
 void FriendsListComponent::HandleBranchInteraction(s32 liButtonId)
 {
-    CGS_ASSERT_AT(meBranchState != E_FRIENDLISTBRANCH_INVISIBLE, "E_FRIENDLISTBRANCH_INVISIBLE != meBranchState", CGS_ARTIST_FILE, 2109);
+    CGS_ASSERT_AT(E_FRIENDLISTBRANCH_INVISIBLE != meBranchState, "E_FRIENDLISTBRANCH_INVISIBLE != meBranchState", CGS_ARTIST_FILE, 2109);
     switch (liButtonId)
     {
     case 37:   // controller left
@@ -1665,7 +1665,7 @@ void FriendsListComponent::HandleBranchInteraction(s32 liButtonId)
         break;
     }
     CGS_ASSERT_AT(miCurrentlyHighlightedBranch >= 0, "miCurrentlyHighlightedBranch >= 0", CGS_ARTIST_FILE, 2210);
-    CGS_ASSERT_AT(miCurrentlyHighlightedBranch < 3, "miCurrentlyHighlightedBranch < KI_NUM_BRANCHES", CGS_ARTIST_FILE, 2211);
+    CGS_ASSERT_AT(miCurrentlyHighlightedBranch < KI_NUM_BRANCHES, "miCurrentlyHighlightedBranch < KI_NUM_BRANCHES", CGS_ARTIST_FILE, 2211);
 }
 
 // ARTIST 0x82438DC0.
@@ -2063,7 +2063,7 @@ void FriendsListComponent::SortFullList()
 // ARTIST 0x824430D0.
 void FriendsListComponent::ProcessNewEntryData(const GuiEventOnlineReceiveFriendInfo* lpFriendInfo)
 {
-    CGS_ASSERT_AT(lpFriendInfo != 0, "lpFriendInfo", CGS_ARTIST_FILE, 706 /* ARTIST 0x82443104 */);
+    CGS_ASSERT_AT(lpFriendInfo, "lpFriendInfo", CGS_ARTIST_FILE, 706 /* ARTIST 0x82443104 */);
     if (meListType != E_LIST_TYPE_FRIENDS) return;
     // DWARF (BrnFriendsList.cpp:736/:779) names the locals liEventIndex and lbShouldAnimateOut; no local holds the event.
     if (!lpFriendInfo->mbConnected) { HandleNotConnected(); meDataCollectionState = 2; return; }

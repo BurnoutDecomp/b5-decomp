@@ -185,7 +185,7 @@ namespace BrnGui
         // and asks for a save.
         if (miCurrentRoundDisplayed == 0)
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 354);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 354);
             mpGuiCache->GetMenuOptionsData()->AddReceivedOnlineGameOptions(mpGuiCache,
                                                                              &mCurrentGameParams);
             GuiAutosaveRequestEvent lAutosaveRequest;
@@ -245,7 +245,7 @@ namespace BrnGui
             case KI_EVENT_ADVANCE_OnlineLoading:
                 if (mbDisconnected)
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 230);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 230);
                     mpGuiCache->SetDoDisconnectPopup(lpEvent);
                     SendStateEvent("DISCONNECT");
                 }
@@ -316,7 +316,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineLoading::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 374);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 374);
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -377,7 +377,7 @@ namespace BrnGui
     {
         const GuiEventNetworkGameParams* lpParams =
             mpGuiCache->GetOnlineGameModeOptions();
-        CGS_ASSERT_AT(lpParams != 0, "lpParams", CGS_ARTIST_FILE, 680 /* ARTIST 0x82485634 */);
+        CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_FILE, 680 /* ARTIST 0x82485634 */);
 
         const char* lpacChevronsState = 0;
 
@@ -424,7 +424,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineLoading::SetupPlayerList()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 737 /* ARTIST 0x82485754 */);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 737 /* ARTIST 0x82485754 */);
 
         for (s32 liPlayerUsedCount = 0; liPlayerUsedCount < KI_MAX_PLAYERS; ++liPlayerUsedCount)
         {
@@ -448,13 +448,13 @@ namespace BrnGui
         s32 liPlayerInfoIndex;
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo;
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 629);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 629);
 
         // The rows are packed: only an occupied record takes the next row (0x824854CC jumps past the row step 0x824855CC).
         for (liPlayerInfoIndex = 0; liPlayerInfoIndex < KI_MAX_PLAYERS; ++liPlayerInfoIndex)
         {
             lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerInfoIndex);
-            CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 636);
+            CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 636);
 
             if (lpPlayerInfo->mNetworkPlayerID != -1)
             {
@@ -462,7 +462,7 @@ namespace BrnGui
                                   mLobbyPlayerInfoList.maPlayerLobbyInfo[liPlayerInfoIndex].mPlayerID,
                               "lpPlayerInfo->mNetworkPlayerID == mLobbyPlayerInfoList.maPlayerLobbyInfo"
                               "[ liPlayerInfoIndex ].mPlayerID", CGS_ARTIST_FILE, 644);
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 647);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 647);
 
                 // The PS3 build passes the row's team straight on. ARTIST picks it first (no team in a free burn, 0x8248551C..0x82485534)
                 // and keeps it in r31 over the camera icon's call: a local DWARF cannot name.
@@ -575,7 +575,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineLoading::HandleInviteFailed(const CgsModule::Event* lpInviteFailedEvent)
     {
-        CGS_ASSERT_AT(lpInviteFailedEvent != 0, "lpInviteFailedEvent", CGS_ARTIST_FILE, 604 /* ARTIST 0x8249B644 */);
+        CGS_ASSERT_AT(lpInviteFailedEvent, "lpInviteFailedEvent", CGS_ARTIST_FILE, 604 /* ARTIST 0x8249B644 */);
 
         const InviteFailedPayload* lpInviteFailed =
             static_cast<const InviteFailedPayload*>(lpInviteFailedEvent);

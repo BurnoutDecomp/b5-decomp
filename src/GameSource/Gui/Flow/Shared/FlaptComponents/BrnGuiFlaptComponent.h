@@ -111,7 +111,7 @@ namespace BrnGui
     //
     inline void BrnFlaptComponent::Construct(CgsGui::StateInterface* lpStateInterface)
     {
-        CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H, 113);
+        CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H, 113);
         mpStateInterface = lpStateInterface;
         mAptRef.SetInvalid();
     }
@@ -162,7 +162,7 @@ namespace BrnGui
     //
     inline void BrnFlaptComponent::Prepare(const BrnFlapt::MovieClipRef* lpMovieClipRef)
     {
-        CGS_ASSERT_AT(lpMovieClipRef != NULL, "NULL != lpMovieClipRef", "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h", 164);
+        CGS_ASSERT_AT(NULL != lpMovieClipRef, "NULL != lpMovieClipRef", "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h", 164);
 
         mAptRef = *lpMovieClipRef;
 

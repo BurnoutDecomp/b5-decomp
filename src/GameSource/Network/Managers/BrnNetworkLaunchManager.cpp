@@ -369,7 +369,7 @@ namespace BrnNetwork
     {
         CgsNetwork::ServerInterfaceGames* lpGames =
             mpNetworkManager->GetServerInterface()->GetGameComponent();
-        CGS_ASSERT_AT(lpGames != 0,
+        CGS_ASSERT_AT(lpGames,
             "lpGames",
             CGS_ARTIST_FILE, 364 /* ARTIST 0x82566740 */);
 
@@ -472,10 +472,10 @@ namespace BrnNetwork
             }
             else
             {
-                CGS_ASSERT_AT(mpNetworkManager != 0,
+                CGS_ASSERT_AT(mpNetworkManager,
                     "mpNetworkManager",
                     CGS_ARTIST_FILE, 537 /* ARTIST 0x82558C68 */);
-                CGS_ASSERT_AT(mpNetworkManager->GetTimerStatus() != 0,
+                CGS_ASSERT_AT(mpNetworkManager->GetTimerStatus(),
                     "mpNetworkManager->GetTimerStatus()",
                     CGS_ARTIST_FILE, 538 /* ARTIST 0x82558C9C */);
 
@@ -494,9 +494,9 @@ namespace BrnNetwork
 
     LaunchManager::EStatus LaunchManager::UpdateWaiting()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager", CGS_ARTIST_FILE, 484 /* ARTIST 0x825440C4 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetTimerStatus() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetTimerStatus(),
             "mpNetworkManager->GetTimerStatus()",
                 CGS_ARTIST_FILE, 485 /* ARTIST 0x825440F8 */);
 

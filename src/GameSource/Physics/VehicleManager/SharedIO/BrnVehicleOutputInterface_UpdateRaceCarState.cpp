@@ -311,14 +311,14 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
         lLiteWheel.mfRotation         = lWheel.GetRotation();
         lLiteWheel.mfSkidFactor       = lWheel.GetSkidFactor();
         lLiteWheel.mfSuspensionHeight = lWheel.GetSuspensionHeight();
-        lLiteWheel.mbAttached         = !lWheel.IsDetached();
+        lLiteWheel.mbAttached         = lWheel.IsAttached();
         lLiteWheel.mfWheelLongSpeed   = lWheel.GetLongSpeed();
         lLiteWheel.mfRoadLatSpeed     = lWheel.GetRoadLatSpeed();
         lLiteWheel.mfRoadLongSpeed    = lWheel.GetRoadLongSpeed();
         lLiteWheel.mbHasTraction      = lWheel.HasTraction();
 
         // The car stays driveable only while every wheel is attached.
-        lpState->mbIsDriveable &= lWheel.IsAttached();
+        lpState->mbIsDriveable &= lWheel.IsDrivable();
 
         // The road contact, its position replaced by the world-space traction point. The console leaves
         // mbIsCloseToGround alone (there is no store to WheelLite+42 anywhere in this function).

@@ -121,7 +121,7 @@ namespace BrnGui
     // value. Do not hoist the store below the test.
     void PlayerPositionTableComponent::SetupGameMode()
     {
-        CGS_ASSERT_AT(mpCache != NULL, "mpCache", CGS_ARTIST_FILE, 196);   // X360 cpp:196 (non-gating: the load below follows regardless)
+        CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 196);   // X360 cpp:196 (non-gating: the load below follows regardless)
 
         meGameMode = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpCache->GetGameMode());
 
@@ -329,7 +329,7 @@ namespace BrnGui
     {
         CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miPlayerPosTableUpdate);
 
-        CGS_ASSERT_AT(lpDistanceEvent != NULL, "lpDistanceEvent", CGS_ARTIST_FILE, 281 /* ARTIST 0x824412A4 */);
+        CGS_ASSERT_AT(lpDistanceEvent, "lpDistanceEvent", CGS_ARTIST_FILE, 281 /* ARTIST 0x824412A4 */);
         CGS_ASSERT_AT(mpCache != NULL, "mpCache != NULL", CGS_ARTIST_FILE, 283 /* ARTIST 0x824412CC */);
 
         // ARTIST tests the lobby / showtime range here (0x824412E4: `addi -15 ; cmplwi 1`, one read of the
@@ -466,7 +466,7 @@ namespace BrnGui
     // lookup is GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex), header-inline (BrnGuiCache.h:775).
     void PlayerPositionTableComponent::FillOutOnlineData(EActiveRaceCarIndex leCurrentActiveRaceCar)
     {
-        CGS_ASSERT_AT(mpCache != NULL, "mpCache", CGS_ARTIST_FILE, 416);
+        CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 416);
 
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatus =
             mpCache->GetOnlinePlayerInfo(leCurrentActiveRaceCar);
@@ -642,7 +642,7 @@ namespace BrnGui
         {
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
-            CGS_ASSERT_AT(mpCache != NULL, "mpCache", CGS_ARTIST_FILE, 668);
+            CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 668);
             if (mpCache->GetActiveRoadRule() == 0 && mpChallengeManager->IsStarted())
             {
                 qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortAlphabetical);

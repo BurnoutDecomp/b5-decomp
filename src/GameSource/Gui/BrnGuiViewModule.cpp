@@ -62,7 +62,7 @@ void ViewModule::Construct(BrnGui::GuiModule* lpGuiModule, const char* lpcName, 
     // through to the base; the X360 reuses the same name/int/colour/int args).
     CgsGui::ViewModule::Construct(lpcName, liArg2, lfArg3, lpColour, liArg5);
 
-    CGS_ASSERT_AT(lpGuiModule != 0,
+    CGS_ASSERT_AT(lpGuiModule,
         "lpGuiModule",
             "..\\..\\..\\GameSource\\Gui/BrnGuiViewModule.cpp", 61 /* ARTIST 0x824F13F8 */);
 
@@ -190,7 +190,7 @@ void ViewModule::ProcessIncomingLoadNotification(const CgsModule::Event* lpEvent
     // Register the just-loaded HUD flapt file with the manager.
     mFlaptManager.RegisterFlaptFile(KE_HUD_FLAPT_FILE, lpLoadNotification->mResourceHandle);
 
-    CGS_ASSERT_AT(mpGuiModule != 0, "mpGuiModule", CGS_ARTIST_FILE, 276);
+    CGS_ASSERT_AT(mpGuiModule, "mpGuiModule", CGS_ARTIST_FILE, 276);
 
     // Fetch the registered file and (re)prepare the GuiModule's always-available components. DWARF lists no
     // accessor for the manager (BrnGuiModule.h:528 is the member), so the member is named directly: ARTIST calls

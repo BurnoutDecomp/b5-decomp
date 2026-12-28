@@ -30,7 +30,7 @@ namespace BrnGameState
     // (`li r5,0x63` against the file string 0x82022E88) and the two stores.
     void ScoringSystemDebugComponent::Construct(ScoringSystem* lpScoringSystem)
     {
-        CGS_ASSERT_AT(lpScoringSystem != 0, "lpScoringSystem", CGS_ARTIST_FILE, 99);
+        CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 99);
         mpScoringSystem = lpScoringSystem;
         mbShowChainableStunts = false;
     }
@@ -102,8 +102,8 @@ namespace BrnGameState
                                                      s32 liMaxMultiplier,
                                                      bool lbSimTimerAt50Hz)
     {
-        CGS_ASSERT_AT(lpActiveCarInterface != 0, "lpActiveCarInterface", CGS_ARTIST_FILE, 135);
-        CGS_ASSERT_AT(lpPlayerStatusInterface != 0, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 136);
+        CGS_ASSERT_AT(lpActiveCarInterface, "lpActiveCarInterface", CGS_ARTIST_FILE, 135);
+        CGS_ASSERT_AT(lpPlayerStatusInterface, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 136);
         DebugRenderChainableStunts(lpActiveCarInterface, lpPlayerStatusInterface, liMaxMultiplier, lbSimTimerAt50Hz);
     }
 
@@ -116,8 +116,8 @@ namespace BrnGameState
                                                              char* lpcOutBuffer,
                                                              CgsDev::RGBA* lpOutColour)
     {
-        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 267);
-        CGS_ASSERT_AT(lpPlayerStatusInterface != 0, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 268);
+        CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 267);
+        CGS_ASSERT_AT(lpPlayerStatusInterface, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 268);
 
         // Default: an empty cell drawn in the default (white) colour.
         *lpOutColour = KU_CELL_DEFAULT_COLOUR;
@@ -146,7 +146,7 @@ namespace BrnGameState
         }
 
         // Rows 1..6 = a chainable-stunt-multiplier band for this player.
-        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 300);
+        CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 300);
         const s32 liPlayerIndex = liColumn - 1;
         if (liPlayerIndex >= lpPlayerStatusInterface->GetNumPlayers())
             return;
@@ -181,7 +181,7 @@ namespace BrnGameState
 
         const BrnPhysics::Vehicle::RaceCarState* lpLocalPlayersCarState =
             lpActiveCarOutput->GetPlayerRaceCarState();
-        CGS_ASSERT_AT(lpLocalPlayersCarState != 0, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 339);
+        CGS_ASSERT_AT(lpLocalPlayersCarState, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 339);
 
         const EActiveRaceCarIndex leRaceCarIndex =
             static_cast<EActiveRaceCarIndex>(static_cast<s32>(lpPlayerData->meActiveRaceCarIndex));
@@ -227,7 +227,7 @@ namespace BrnGameState
                                                                  s32 liMaxMultiplier,
                                                                  bool lbSimTimerAt50Hz)
     {
-        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 195);
+        CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 195);
 
         if (mbShowChainableStunts && mpScoringSystem->GetNumberOfActiveCars() > 0)
         {

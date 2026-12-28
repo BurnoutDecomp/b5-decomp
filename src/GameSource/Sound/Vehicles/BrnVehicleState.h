@@ -202,7 +202,7 @@ inline void VehicleState::AttachInfo::Construct(
             CGS_ARTIST_BRNVEHICLESTATE_H_FILE, 275);
 
 
-    CGS_ASSERT_AT(lpVehicleAsset != 0, "lpVehicleAsset", CGS_ARTIST_BRNVEHICLESTATE_H_FILE, 276);
+    CGS_ASSERT_AT(lpVehicleAsset, "lpVehicleAsset", CGS_ARTIST_BRNVEHICLESTATE_H_FILE, 276);
 
     miVehicleIndex = liVehicleIndex; // stw r30, 0x04
     mAssetID       = lVehicleID;     // std r27, 0x08

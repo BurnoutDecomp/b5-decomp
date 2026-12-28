@@ -140,10 +140,10 @@ namespace CgsGraphics {
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Allocate " << static_cast<u32>(nSize) << " bytes\n";
 
-        CGS_ASSERT_AT(mpAllocator != 0, "mpAllocator", CGS_ARTIST_CGSMOVIEPLAYER_H_FILE2, 127);
+        CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_ARTIST_CGSMOVIEPLAYER_H_FILE2, 127);
 
         void* lpAlloc = mpAllocator->AllocateMemoryResource(nSize, 16, 0);
-        CGS_ASSERT_AT(lpAlloc != 0, "lpAlloc", CGS_ARTIST_CGSMOVIEPLAYER_H_FILE2, 129);
+        CGS_ASSERT_AT(lpAlloc, "lpAlloc", CGS_ARTIST_CGSMOVIEPLAYER_H_FILE2, 129);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "    " << lpAlloc << "\n";

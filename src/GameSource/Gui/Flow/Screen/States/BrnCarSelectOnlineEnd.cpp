@@ -186,7 +186,7 @@ namespace BrnGui
     // ================================================================================
     bool CarSelectOnlineEnd::UpdateLoadResources()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 195);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 195);
 
         // The loaded arm returns inside the if (ARTIST branches to a shared `return false` tail).
         if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
@@ -283,7 +283,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 318);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 318);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
 
                 if (CgsDev::Message::gxMessageFilterFlags & 1)

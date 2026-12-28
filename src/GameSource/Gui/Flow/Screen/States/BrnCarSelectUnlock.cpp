@@ -149,7 +149,7 @@ namespace BrnGui
     // ---- OnLeave @ 0x824CA2E8 -----------------------------------------------------
     void CarSelectUnlock::OnLeave()
     {
-        CGS_ASSERT_AT(mpGuiCache != NULL, "NULL != mpGuiCache", CGS_ARTIST_FILE, 184);   // cpp:184
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 184);   // cpp:184
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
@@ -231,7 +231,7 @@ namespace BrnGui
     // pointer into mpGuiCache.
     void CarSelectUnlock::UpdateGetCache()
     {
-        CGS_ASSERT_AT(mpGuiCache == NULL, "NULL == mpGuiCache", CGS_ARTIST_FILE, 215 /* ARTIST 0x824C15E0 */);   // cpp:215
+        CGS_ASSERT_AT(NULL == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 215 /* ARTIST 0x824C15E0 */);   // cpp:215
 
         // The event walk every state's GetCache stage shares (OnlineMarkMan::UpdateGetCache is exact in it): the cache
         // event (id 64, DWARF GuiEventCache) carries the pointer, the assert is non-fatal and the store follows it.
@@ -244,13 +244,13 @@ namespace BrnGui
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
                 const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != NULL, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 225 /* ARTIST 0x824C1650 */);   // cpp:225
+                CGS_ASSERT_AT(NULL != lpCacheEvent->mpCachePointer, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 225 /* ARTIST 0x824C1650 */);   // cpp:225
                 mpGuiCache = lpCacheEvent->mpCachePointer;
                 break;
             }
         }
 
-        CGS_ASSERT_AT(mpGuiCache != NULL, "NULL != mpGuiCache", CGS_ARTIST_FILE, 234 /* ARTIST 0x824C1680 */);   // cpp:234
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 234 /* ARTIST 0x824C1680 */);   // cpp:234
     }
 
     // ---- UpdateLoadResources @ 0x824D8268 -----------------------------------------
@@ -322,7 +322,7 @@ namespace BrnGui
                     // itself (cpp:366), and ARTIST reads its member straight from the cursor (0x824CA818 ld the CgsID).
                     const GuiCarUnlockEvent* lpCarUnlockEvent =
                         reinterpret_cast<const GuiCarUnlockEvent*>(lpEvent);   // :366
-                    CGS_ASSERT_AT(lpCarUnlockEvent != NULL, "lpCarUnlockEvent", CGS_ARTIST_FILE, 367);   // cpp:367
+                    CGS_ASSERT_AT(lpCarUnlockEvent, "lpCarUnlockEvent", CGS_ARTIST_FILE, 367);   // cpp:367
 
                     GuiEventTickerClearMessages lClearMessage;   // :370
                     lClearMessage.mbForceFadeOut = true;
@@ -408,14 +408,14 @@ namespace BrnGui
                     mManufacturerLogo.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(),
                                           lpNewCarEvent->mCarModelId);
 
-                    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 445);   // cpp:445
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 445);   // cpp:445
 
                     char lacCarNameId[13];         // :447
                     char lacCarNameStringId[32];   // :448
 
                     const BrnResource::VehicleListEntry* lpVehicleData =
                         mpGuiCache->GetWorldDataController()->GetVehicleList()->GetVehicleData(lpNewCarEvent->mCarModelId);   // :450
-                    CGS_ASSERT_AT(lpVehicleData != NULL, "lpVehicleData", CGS_ARTIST_FILE, 451);   // cpp:451
+                    CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 451);   // cpp:451
 
                     // A livery variant shows its PARENT car's name; finish type 2 (or no
                     // parent) keeps the event's own id (`lbz +0xE9` == muLiveryType, then

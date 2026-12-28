@@ -304,7 +304,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineStats::ClearExpectedComponent()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache",
                 CGS_ARTIST_FILE, 229 /* ARTIST 0x824875B8 */);
 

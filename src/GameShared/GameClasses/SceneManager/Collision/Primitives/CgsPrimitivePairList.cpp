@@ -33,7 +33,7 @@ namespace CgsCollision
     void PrimitivePairList::CollisionHeader::CheckCheckSum() const
     {
         CGS_ASSERT_AT(
-            mu8DataPaddingAndCheckSum == (mu8PrimTypeB + mu8HeaderType + mu8PrimTypeA),
+            mu8DataPaddingAndCheckSum == mu8PrimTypeA + mu8PrimTypeB + mu8HeaderType,
             "mu8DataPaddingAndCheckSum == mu8PrimTypeA + mu8PrimTypeB + mu8HeaderType",
             CGS_ARTIST_PAIR_LIST_H, 85);
     }

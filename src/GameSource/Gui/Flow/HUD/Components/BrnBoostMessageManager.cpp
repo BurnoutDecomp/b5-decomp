@@ -407,7 +407,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         case 385:   // GuiDriftingEvent
         {
             const GuiDriftingEvent* lpDriftEvent = reinterpret_cast<const GuiDriftingEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpDriftEvent != 0, "lpDriftEvent", CGS_ARTIST_FILE, 273);                      // cpp:273
+            CGS_ASSERT_AT(lpDriftEvent, "lpDriftEvent", CGS_ARTIST_FILE, 273);                      // cpp:273
             mfDriftingDist = lpDriftEvent->mfDistance;                          // @0x8242095C
             break;
         }
@@ -415,7 +415,7 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
         case 386:   // GuiSpinningEvent
         {
             const GuiSpinningEvent* lpSpinEvent = reinterpret_cast<const GuiSpinningEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpSpinEvent != 0, "lpSpinEvent", CGS_ARTIST_FILE, 282);                        // cpp:282
+            CGS_ASSERT_AT(lpSpinEvent, "lpSpinEvent", CGS_ARTIST_FILE, 282);                        // cpp:282
             CGS_ASSERT_AT(lpSpinEvent->mfSpinAngle >= 0.0f,
                        "lpSpinEvent->mfSpinAngle >= 0.0f", CGS_ARTIST_FILE, 284);                     // cpp:284
             mfSpinAngle = lpSpinEvent->mfSpinAngle;                             // @0x824209C0

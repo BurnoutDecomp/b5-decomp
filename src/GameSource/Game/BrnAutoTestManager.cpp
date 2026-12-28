@@ -338,7 +338,7 @@ namespace BrnGame
             case LUACall::E_STRING:
             {
                 const char* lpDebugFunctionToCall = lCall.GetString(0);
-                CGS_ASSERT_AT(lpDebugFunctionToCall != 0, "lpDebugFunctionToCall", CGS_ARTIST_FILE, 412);
+                CGS_ASSERT_AT(lpDebugFunctionToCall, "lpDebugFunctionToCall", CGS_ARTIST_FILE, 412);
                 gpBurnoutGame->GetDebugManager().CallFunction(lpDebugFunctionToCall);
                 break;
             }

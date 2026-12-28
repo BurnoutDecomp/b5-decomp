@@ -180,7 +180,7 @@ namespace BrnGui
     // =================================================================================
     void CrashNavMapMain::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
     {
-        CGS_ASSERT_AT(lpFsm != 0,
+        CGS_ASSERT_AT(lpFsm,
             "lpFsm",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapMain.cpp", 78 /* ARTIST 0x824B7600 */);                                   // cpp:78
 
@@ -313,7 +313,7 @@ namespace BrnGui
             {
                 // The ARTIST path uses the player position at the head of the cache record.
                 const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();
-                CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 205);             // cpp:205
+                CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 205);             // cpp:205
 
                 // The `lvx128` + `vperm` against unk_82CDA450
                 // (= 00010203 18191A1B 00010203 00010203) flattens the world (X,Y,Z,W)

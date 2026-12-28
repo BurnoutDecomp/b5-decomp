@@ -144,7 +144,7 @@ namespace BrnWorld
     void CrashModule::HandleNewCrashingTraffic(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
         // BrnCrashModule.cpp:1027 (li r5,0x403 at 0x827D0FA4).
-        CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 1027);
+        CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 1027);
         const CrashIO::TrafficInputInterface::AddCrashingTrafficEventQueue& events = lpInput->GetTrafficInputInterface()->GetAddCrashingTrafficEventQueue();
         for (s32 i = 0; i < events.GetLength(); ++i)
         {
@@ -217,7 +217,7 @@ namespace BrnWorld
     void CrashModule::HandleRecoveredSlammedTraffic(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
         // BrnCrashModule.cpp:1260 / :1270 (li r5,0x4EC at 0x827BF41C, li r5,0x4F6 at 0x827BF478).
-        CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 1260);
+        CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 1260);
         const CrashIO::TrafficInputInterface::RemoveSlammedTrafficEventQueue* events = lpInput->GetTrafficInputInterface()->GetRemoveSlammedTrafficEventQueue();
         for (s32 i = 0; i < events->GetLength(); ++i)
         {
@@ -230,7 +230,7 @@ namespace BrnWorld
     // ARTIST827CCB58: explicit removals, then stale records whose physics body has gone.
     void CrashModule::HandleCleanedUpTrafficEvents(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
-        CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 1291);
+        CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 1291);
 
         const CrashIO::TrafficInputInterface::RemoveCrashedTrafficEventQueue* lpCleanedUpTrafficQueue =
             lpInput->GetTrafficInputInterface()->GetRemoveCrashedTrafficEventQueue();
@@ -238,7 +238,7 @@ namespace BrnWorld
         for (liEvent = 0; liEvent < lpCleanedUpTrafficQueue->GetLength(); ++liEvent)
         {
             u32 luVehicle = lpCleanedUpTrafficQueue->GetEvent(liEvent).muVehicleId;
-            CGS_ASSERT_AT(luVehicle < 600, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 1302);
+            CGS_ASSERT_AT(luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 1302);
 
             u32 luTrafficCrash = FindCrashForTrafficVehicle(luVehicle);
             if (luTrafficCrash == KU_INVALID_CRASH)
@@ -289,7 +289,7 @@ namespace BrnWorld
             const BrnPhysics::Vehicle::TrafficRemovedEvent& lTrafficRemovedEvent = mRecycledTrafficQueue.GetEvent(liEvent);
             lRemovedVehicleEntityId = static_cast<u32>(lTrafficRemovedEvent.mRemovedVehicleEntityId);
             luVehicle = lRemovedVehicleEntityId.GetEntityIndex();
-            CGS_ASSERT_AT(lRemovedVehicleEntityId.GetOwner() == 2, "lRemovedVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 1902);
+            CGS_ASSERT_AT(lRemovedVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE, "lRemovedVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 1902);
             luTrafficCrash = FindCrashForTrafficVehicle(luVehicle);
             if (luTrafficCrash != KU_INVALID_CRASH)
             {

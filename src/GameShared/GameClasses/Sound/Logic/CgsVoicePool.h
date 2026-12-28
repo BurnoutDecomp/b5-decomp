@@ -213,7 +213,7 @@ private:
 namespace CgsSound { namespace Logic {
 inline bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
 {
-    CGS_ASSERT_AT(luNumVoiceProxies != 0, "luNumVoiceProxies > 0", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 170);
+    CGS_ASSERT_AT(luNumVoiceProxies > 0, "luNumVoiceProxies > 0", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 170);
     CGS_ASSERT_AT(lpaPooledVoices, "lapPooledVoices", CGS_ARTIST_CGSVOICEPOOL_H_FILE, 171);
 
     mpaPooledVoices = lpaPooledVoices;

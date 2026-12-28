@@ -877,7 +877,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
         s32 liTechniqueIndex = CgsNumeric::Min(liMaxTechniqueIndex, static_cast<s32>(luTechniqueIndexRequested));
 
         MaterialTechnique* lpMaterial = lpMaterialAssembly->GetMaterial(liTechniqueIndex);
-        CGS_ASSERT_AT(lpMaterial != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2207);
+        CGS_ASSERT_AT(lpMaterial, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2207);
 
         bool lbSubmitMaterialScope = DrawRenderableMesh::su32MaterialShadowingAddress != reinterpret_cast<u32>(lpMaterial);
 
@@ -1080,7 +1080,7 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
     s32 liTechniqueIndex = CgsNumeric::Min(liMaxTechniqueIndex, static_cast<s32>(luTechniqueIndexRequested));
 
     MaterialTechnique* lpMaterial = lpMaterialAssembly->GetMaterial(liTechniqueIndex);
-    CGS_ASSERT_AT(lpMaterial != 0, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2555);
+    CGS_ASSERT_AT(lpMaterial, "lpMaterial", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2555);
 
     bool lbSubmitMaterialScope = su32MaterialShadowingAddress != reinterpret_cast<u32>(lpMaterial);
     const ShaderTechnique* lpShaderTechnique = lpMaterial->GetShaderTechnique();
@@ -1223,7 +1223,7 @@ void DispatchPacketInterpreter::InterpretObjectToMesh(DispatchPacket* pPacket,
 
 inline void DispatchPacketInterpreter::InterpretMeshZOnly(DispatchPacket* pPacket, void* lpContext) const
 {
-    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2854);
+    CGS_ASSERT_AT(pPacket, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2854);
     CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
         "pCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY",
             CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2858);
@@ -1232,7 +1232,7 @@ inline void DispatchPacketInterpreter::InterpretMeshZOnly(DispatchPacket* pPacke
 
 inline void DispatchPacketInterpreter::InterpretMeshOcclusionQuery(DispatchPacket* pPacket) const
 {
-    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2867);
+    CGS_ASSERT_AT(pPacket, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2867);
     CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
         "pCommand->GetCommandID() == DRAWRENDERABLEMESH",
             CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2871);

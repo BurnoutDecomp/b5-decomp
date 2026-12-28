@@ -128,7 +128,7 @@ void RoadRulesManager::OnEnterRoad(GameStateModuleIO::GameActionQueue* queue, Br
         action.maParRivalIds[i] = mpStreetManager->GetParRivalId(road, static_cast<BrnStreetData::ScoreType>(i));
     queue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&action),
                     GameStateModuleIO::E_ACTION_ROAD_RULES_ENTER_ROAD, sizeof(action));   // console size 0xA8
-    CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager", CGS_ARTIST_FILE, 983);
+    CGS_ASSERT_AT(mpModeManager, "mpModeManager", CGS_ARTIST_FILE, 983);
     if (mpModeManager->IsInGameMode())
         mpModeManager->GetCurrentGameMode()->OnEnterRoad(road);
 }

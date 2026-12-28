@@ -65,7 +65,7 @@ namespace BrnGui
     // @0x82417560 -----------------------------------------------------------------------
     void DriveThruMapPanel::AppendExpectedAptComponents(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CGS_ASSERT_AT(lpGuiCache != 0,
+        CGS_ASSERT_AT(lpGuiCache,
             "lpGuiCache",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnDriveThruMapPanel.cpp", 88 /* ARTIST 0x82417588 */);   // X360 line 88
 

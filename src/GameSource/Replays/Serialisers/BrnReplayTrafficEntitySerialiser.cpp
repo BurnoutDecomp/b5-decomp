@@ -107,7 +107,7 @@ namespace BrnReplays
     //     lines 514 / 527 / 528 of this file with the texts below).
     void TrafficEntitySerialiser::ReadFrame(TrafficEntitySerialiserStaticLayout* lpFrame, s32 liArg3)
     {
-        CGS_ASSERT_AT(lpFrame != 0, "lpFrame", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 438);
+        CGS_ASSERT_AT(lpFrame, "lpFrame", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 438);
         // ARTIST fires FOUR alignment asserts under the one (lpFrame & 0xF) test (0x8265DD9C..0x8265DE18; each member
         // sits on a 16-byte offset, so the compiler tests the same value four times).
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
@@ -150,7 +150,7 @@ namespace BrnReplays
                                             static_cast<s32>(KU_VEHICLES_PER_CHUNK - 1);
             }
             const s32 liLocalVehicle = liVehicle - liCurrentChunk * static_cast<s32>(KU_VEHICLES_PER_CHUNK);
-            CGS_ASSERT_AT(lpCurrentChunk != 0, "lpCurrentChunk", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 527);
+            CGS_ASSERT_AT(lpCurrentChunk, "lpCurrentChunk", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 527);
             CGS_ASSERT_AT(liLocalVehicle >= 0 && liLocalVehicle < static_cast<s32>(KU_MAX_TOTAL_TRAFFIC),
                           "liLocalVehicle >= 0 && liLocalVehicle < (int32_t)BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
                           CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 528);
@@ -178,14 +178,14 @@ namespace BrnReplays
     // Record one whole frame buffer (the write mirror of ReadFrame; the chunk asserts sit on lines 347 / 361 / 362).
     void TrafficEntitySerialiser::WriteFrame(TrafficEntitySerialiserStaticLayout* lpFrame, s32 liArg3)
     {
-        CGS_ASSERT_AT(lpFrame != 0, "lpFrame", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 280);
+        CGS_ASSERT_AT(lpFrame, "lpFrame", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 280);
         // The X360 fires FOUR alignment asserts under the single (ptr & 0xF) != 0 guard
         // (0x8265D2EC-0x8265D368), each citing a distinct member.
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
                    "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 292);
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
                    "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 294);
-        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpFrame->maPhysicsInfo) & 0xf) == 0,
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->maPhysicsInfo) & 0xf) == 0,
                    "(reinterpret_cast<uintptr_t>(&lpFrame->maPhysicsInfo) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 296);
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mTrafficLightManager) & 0xf) == 0,
                    "(reinterpret_cast<uintptr_t>(&lpFrame->mTrafficLightManager) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 298);
@@ -218,7 +218,7 @@ namespace BrnReplays
                                             static_cast<s32>(KU_VEHICLES_PER_CHUNK - 1);
             }
             const s32 liLocalVehicle = liVehicle - liCurrentChunk * static_cast<s32>(KU_VEHICLES_PER_CHUNK);
-            CGS_ASSERT_AT(lpCurrentChunk != 0, "lpCurrentChunk", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 361);
+            CGS_ASSERT_AT(lpCurrentChunk, "lpCurrentChunk", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 361);
             CGS_ASSERT_AT(liLocalVehicle >= 0 && liLocalVehicle < static_cast<s32>(KU_MAX_TOTAL_TRAFFIC),
                           "liLocalVehicle >= 0 && liLocalVehicle < (int32_t)BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
                           CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 362);
@@ -247,7 +247,7 @@ namespace BrnReplays
     bool TrafficEntitySerialiser::Read(const void*)
     {
         Lock();
-        CGS_ASSERT_AT(GetStaticLayout() != 0, "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 138);
+        CGS_ASSERT_AT(GetStaticLayout(), "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 138);
 
         // 0x8265F31C..0x8265F39C: a key frame while playing clears the previous physics mask.
         if (!IsPreparing() && !IsRestoring() && IsKeyFrame() && IsPlaying())
@@ -284,7 +284,7 @@ namespace BrnReplays
     bool TrafficEntitySerialiser::Write(const void*)
     {
         Lock();
-        CGS_ASSERT_AT(GetStaticLayout() != 0, "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 228);
+        CGS_ASSERT_AT(GetStaticLayout(), "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 228);
 
         // The buffer test is signed (`cmpwi`): ARTIST reads the pointer through the inline GetStaticBuffer().
         if (GetStaticBuffer() != 0)

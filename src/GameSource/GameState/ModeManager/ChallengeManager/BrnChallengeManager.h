@@ -119,7 +119,7 @@ namespace BrnGameState
         E_FREEBURN_SKILL_AIR_DISTANCE                = 16,
         E_FREEBURN_SKILL_BILLBOARDS                  = 17,
         E_FREEBURN_SKILL_LEAP_CARS                   = 18,
-        E_FREEBURN_SKILL_COUNT                       = 19,
+        E_FREEBURN_SKILL_COUNT                       = 38,   // ARTIST; the PS3 build has 19
     };
 
     // The X360 build's E_FREEBURN_SKILL_COUNT (drifted enum; see EFreeburnSkill note). Every
@@ -137,16 +137,16 @@ namespace BrnGameState
     // (`for (skill = E_FREEBURN_SKILL_START; skill < COUNT; skill++)`). The X360 build inlines
     // it everywhere: bump, then assert the new value has not run past the (X360, 38) count.
     // The assert string + file/line are verbatim from the X360 asm (BrnChallengeManager.h:113).
-    inline EFreeburnSkill operator++(EFreeburnSkill& lreSkill, int)
+    inline EFreeburnSkill operator++(EFreeburnSkill& leEnumIndex, int)
     {
-        const EFreeburnSkill leOld = lreSkill;
-        lreSkill = static_cast<EFreeburnSkill>(static_cast<s32>(lreSkill) + 1);
+        const EFreeburnSkill leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<EFreeburnSkill>(static_cast<s32>(leEnumIndex) + 1);
         // ARTIST fires it at line 113 of the header (`li r5, 0x71`, e.g.
         // UpdateLocationOKStatusChange 0x8232408C), path string @0x82022300.
-        CGS_ASSERT_AT(static_cast<s32>(lreSkill) <= KI_FREEBURN_SKILL_COUNT_X360,
+        CGS_ASSERT_AT(leEnumIndex <= E_FREEBURN_SKILL_COUNT,
                    "leEnumIndex <= E_FREEBURN_SKILL_COUNT",
                    "..\\..\\..\\GameSource\\GameState/ModeManager/ChallengeManager/BrnChallengeManager.h", 113);
-        return leOld;
+        return leOldEnumIndex;
     }
 
     // ========================================================================
@@ -531,7 +531,7 @@ inline BrnResource::ChallengeListEntry::EFreeburnChallengeStyle ChallengeManager
 {
     if (meChallengeManagerStatus == E_CHALLENGE_MANAGER_STATUS_RUNNING)   // X360 lwz +0xE08 == 2
     {
-        CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge",
+        CGS_ASSERT_AT(mpCurrentChallenge, "mpCurrentChallenge",
                       "..\\..\\..\\GameSource\\GameState/ModeManager/ChallengeManager/BrnChallengeManager.h", 812);   // ARTIST 0x82355FDC
 
         return mpCurrentChallenge->GetChallengeStyle();

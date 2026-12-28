@@ -257,7 +257,7 @@ inline void TrafficToRaceCarInterface_PreScene::AddPotentialStompee(
 inline void TrafficToRaceCarInterface_PreScene::SetSympatheticCrasher(s32 liTrafficCarIndex, bool lbIsCrasher)
 {
     CGS_ASSERT_AT(liTrafficCarIndex >= 0, "liTrafficCarIndex >= 0", CGS_ARTIST_ABS_BRNTRAFFICTORACECARINTERFACE_H_FILE, 229);
-    CGS_ASSERT_AT(static_cast<u32>(liTrafficCarIndex) < KU_MAX_STANDARD_TRAFFIC,
+    CGS_ASSERT_AT(uint32_t(liTrafficCarIndex) < BrnTraffic::KU_MAX_STANDARD_TRAFFIC,
                "uint32_t(liTrafficCarIndex) < BrnTraffic::KU_MAX_STANDARD_TRAFFIC", CGS_ARTIST_ABS_BRNTRAFFICTORACECARINTERFACE_H_FILE, 230);
 
     if (lbIsCrasher)

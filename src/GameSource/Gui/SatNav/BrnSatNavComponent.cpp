@@ -77,7 +77,7 @@ namespace BrnGui
 void SatNavComponent::Construct(CgsGui::StateInterface* lpStateInterface,
                                 const char* lpacParentName, ESatNavMode leMode)
 {
-    CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 70);   // BrnSatNav.cpp:70 (non-gating)
+    CGS_ASSERT_AT(lpStateInterface, "lpStateInterface", CGS_ARTIST_FILE, 70);   // BrnSatNav.cpp:70 (non-gating)
     mpStateInterface = lpStateInterface;
 
     CgsGui::GuiComponent::Construct("SatNav", lpStateInterface, lpacParentName);
@@ -93,10 +93,10 @@ void SatNavComponent::Construct(CgsGui::StateInterface* lpStateInterface,
     // here are the header-inline ones (StateInterface::GetAccessPointers, CgsGuiShared.h:201 GetGuiCache; ARTIST
     // 0x82447398 and 0x824473C8).
     mpGuiCache = static_cast<GuiCache*>(lpStateInterface->GetAccessPointers()->GetGuiCache());
-    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 84);                    // :84 (non-gating)
+    CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 84);                    // :84 (non-gating)
 
     mpIconManager = mpGuiCache->GetMapIconManager();                      // cache +0x4060
-    CGS_ASSERT_AT(mpIconManager != 0, "NULL != mpIconManager", CGS_ARTIST_FILE, 88);              // :88 (non-gating)
+    CGS_ASSERT_AT(NULL != mpIconManager, "NULL != mpIconManager", CGS_ARTIST_FILE, 88);              // :88 (non-gating)
 
     ClearIconInfo();   // header-inline (BrnSatNav.h:303): the player-info unbind and the guarded icon-manager clear, ARTIST 0x82447448..0x82447454
     mpPlayerInfo = 0;
@@ -159,7 +159,7 @@ void SatNavComponent::Destruct()
 // zoomed viewport (the live sat-nav view rect @82FB36A0 == GetSatNavViewRect()).
 void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerCar)
 {
-    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
+    CGS_ASSERT_AT(lpPlayerCar, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
 
     // DWARF cpp:184 / :185: lv3WorldRect and lv3WorldPlayerCarPosition; ARTIST passes the position straight from the
     // player-info block (lvx128 v1 at 0x82457C68) and builds each Vector2 with one <X, Z> vperm (control 0x82CDA450).
@@ -364,11 +364,11 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     case KI_EVENT_SATNAV_DATA:   // 199
     {
         const GuiEventUpdateSatNav* lpSatNavInfo = reinterpret_cast<const GuiEventUpdateSatNav*>(lpEvent);   // DWARF :464
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 489);   // :489 (non-gating)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 489);   // :489 (non-gating)
         // Bind the cache's player-info block (the X360 takes cache+0x4AE0 -- the
         // world-camera lane heads it; see the header's GuiPlayerInfo note).
         mpPlayerInfo = mpGuiCache->GetPlayerInfo();
-        CGS_ASSERT_AT(mpPlayerInfo != 0, "mpPlayerInfo", CGS_ARTIST_FILE, 494);   // :494 (non-gating)
+        CGS_ASSERT_AT(mpPlayerInfo, "mpPlayerInfo", CGS_ARTIST_FILE, 494);   // :494 (non-gating)
         SetViewParamsFromPlayerCar(mpPlayerInfo);
         if (mpIconManager != 0)
         {
@@ -378,7 +378,7 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     }
     case KI_EVENT_SATNAV_PARAMS:   // 200
     {
-        CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 510);   // :510 (non-gating)
+        CGS_ASSERT_AT(mpIconManager, "mpIconManager", CGS_ARTIST_FILE, 510);   // :510 (non-gating)
         const GuiEventSatNavParameters* lpSatNavParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);   // DWARF :485
         mpIconManager->UpdateSatNavParams(lpSatNavParams);
         mbRotateMap     = lpSatNavParams->mbRotateSatNav;     // X360 lbz +3

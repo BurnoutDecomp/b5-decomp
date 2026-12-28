@@ -188,10 +188,10 @@ void StaticPassbyControl::UpdateParams(f32 afTimeStep)
     const Vector3 lPosition = lrPhysics.mPosition3d.GetCurrent();
     const f32 lfSpeed = lrPhysics.mSpeedMPH.GetCurrent();
     CgsSound::Logic::State* lpStateBase = GetStateBase();
-    CGS_ASSERT_AT(lpStateBase != 0,
+    CGS_ASSERT_AT(lpStateBase,
         "lpStateBase", KAC_ARTIST_ASSERT_FILE, 148 /* ARTIST 0x826FE214 */);
     const PlayerVehicleStateManager* lpPlayerStateMan = static_cast<const PlayerVehicleStateManager*>(lpStateBase->GetStateManager());
-    CGS_ASSERT_AT(lpPlayerStateMan != 0,
+    CGS_ASSERT_AT(lpPlayerStateMan,
         "lpPlayerStateMan", KAC_ARTIST_ASSERT_FILE, 152 /* ARTIST 0x826FE23C */);
     ProcessPassbys(lPosition, lfSpeed, lpPlayerStateMan);
     UpdateHistory(afTimeStep);

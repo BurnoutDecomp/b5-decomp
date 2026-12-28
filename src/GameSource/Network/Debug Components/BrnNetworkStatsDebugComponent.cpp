@@ -79,11 +79,11 @@ namespace BrnNetwork
     bool StatsDebugComponent::Prepare(CgsNetwork::ServerInterface* lpServerInterface,
                                       NetworkPlayerStatsManager* lpStatsManager)
     {
-        CGS_ASSERT_AT(lpServerInterface != 0,
+        CGS_ASSERT_AT(lpServerInterface,
             "lpServerInterface", CGS_ARTIST_FILE, 91 /* ARTIST 0x82585260 */);
         mpServerInterface = lpServerInterface;
 
-        CGS_ASSERT_AT(lpStatsManager != 0,
+        CGS_ASSERT_AT(lpStatsManager,
             "lpStatsManager", CGS_ARTIST_FILE, 95 /* ARTIST 0x82585288 */);
         mpStatsManager = lpStatsManager;
 
@@ -183,17 +183,17 @@ namespace BrnNetwork
     // header note; mirrored here.
     void StatsDebugComponent::GetELOFromServer(void* lpData)
     {
-        CGS_ASSERT_AT(lpData != 0,
+        CGS_ASSERT_AT(lpData,
             "lpData", CGS_ARTIST_FILE, 258 /* ARTIST 0x82591490 */);
         StatsDebugComponent* lpStatsDebugComponent = static_cast<StatsDebugComponent*>(lpData);
 
-        CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface != 0,
+        CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface,
             "lpStatsDebugComponent->mpServerInterface",
                 CGS_ARTIST_FILE, 261 /* ARTIST 0x825914B8 */);
 
         ServerInterfaceCustomCommands* lpCustomCommandsComponent =
             GetCustomCommands(lpStatsDebugComponent->mpServerInterface);
-        CGS_ASSERT_AT(lpCustomCommandsComponent != 0,
+        CGS_ASSERT_AT(lpCustomCommandsComponent,
             "lpCustomCommandsComponent",
                 CGS_ARTIST_FILE, 264 /* ARTIST 0x825914E4 */);
 
@@ -215,17 +215,17 @@ namespace BrnNetwork
     // of the GET order, per the custom-commands header note), restored by _SetEloCallbackFunction.
     void StatsDebugComponent::SetELOOnServer(void* lpData)
     {
-        CGS_ASSERT_AT(lpData != 0,
+        CGS_ASSERT_AT(lpData,
             "lpData", CGS_ARTIST_FILE, 293 /* ARTIST 0x82591588 */);
         StatsDebugComponent* lpStatsDebugComponent = static_cast<StatsDebugComponent*>(lpData);
 
-        CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface != 0,
+        CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface,
             "lpStatsDebugComponent->mpServerInterface",
                 CGS_ARTIST_FILE, 296 /* ARTIST 0x825915B0 */);
 
         ServerInterfaceCustomCommands* lpCustomCommandsComponent =
             GetCustomCommands(lpStatsDebugComponent->mpServerInterface);
-        CGS_ASSERT_AT(lpCustomCommandsComponent != 0,
+        CGS_ASSERT_AT(lpCustomCommandsComponent,
             "lpCustomCommandsComponent",
                 CGS_ARTIST_FILE, 299 /* ARTIST 0x825915DC */);
 
@@ -246,11 +246,11 @@ namespace BrnNetwork
     // the read-only locks, and on failure clear the custom-commands component's error status.
     void StatsDebugComponent::_GetEloCallbackFunction(void* lpData, void* /*lpResult*/, bool lbSuccess)
     {
-        CGS_ASSERT_AT(lpData != 0,
+        CGS_ASSERT_AT(lpData,
             "lpData",
             CGS_ARTIST_FILE, 330 /* ARTIST 0x82585440 */);
         StatsDebugComponent* lpStatsDebugComponent = static_cast<StatsDebugComponent*>(lpData);
-        CGS_ASSERT_AT(lpStatsDebugComponent != 0,
+        CGS_ASSERT_AT(lpStatsDebugComponent,
             "lpStatsDebugComponent",
             CGS_ARTIST_FILE, 332 /* ARTIST 0x8258545C */);
 
@@ -266,7 +266,7 @@ namespace BrnNetwork
 
         if (!lbSuccess)
         {
-            CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface != 0,
+            CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface,
                 "lpStatsDebugComponent->mpServerInterface",
                 CGS_ARTIST_FILE, 346 /* ARTIST 0x8258551C */);
             ServerInterfaceCustomCommands* lpCustomCommandsComponent =
@@ -284,11 +284,11 @@ namespace BrnNetwork
     // re-arm the step.)
     void StatsDebugComponent::_SetEloCallbackFunction(void* lpData, void* /*lpResult*/, bool lbSuccess)
     {
-        CGS_ASSERT_AT(lpData != 0,
+        CGS_ASSERT_AT(lpData,
             "lpData",
             CGS_ARTIST_FILE, 372 /* ARTIST 0x82585580 */);
         StatsDebugComponent* lpStatsDebugComponent = static_cast<StatsDebugComponent*>(lpData);
-        CGS_ASSERT_AT(lpStatsDebugComponent != 0,
+        CGS_ASSERT_AT(lpStatsDebugComponent,
             "lpStatsDebugComponent",
             CGS_ARTIST_FILE, 374 /* ARTIST 0x8258559C */);
 
@@ -300,7 +300,7 @@ namespace BrnNetwork
 
         if (!lbSuccess)
         {
-            CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface != 0,
+            CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface,
                 "lpStatsDebugComponent->mpServerInterface",
                 CGS_ARTIST_FILE, 383 /* ARTIST 0x82585620 */);
             ServerInterfaceCustomCommands* lpCustomCommandsComponent =

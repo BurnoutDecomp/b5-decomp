@@ -551,7 +551,7 @@ namespace BrnGui
         // original's copy-pasted OnlineSelectRoute message.
         CGS_ASSERT_STREAM_AT(lpInGameEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 2226);   // cpp:2226 (non-fatal)
-        CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 2228);                            // cpp:2228 (non-fatal)
+        CGS_ASSERT_AT(lpInGameEvent, "lpInGameEvent", CGS_ARTIST_FILE, 2228);                            // cpp:2228 (non-fatal)
 
         // The X360 builds the request in line and posts it (ARTIST 0x8249CA84..0x8249CAC4).
         GuiOverlayWaitFinishRequest lWaitFinishRequest;
@@ -965,7 +965,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 413 /* ARTIST 0x824A779C */);   // cpp:413 (non-fatal)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 413 /* ARTIST 0x824A779C */);   // cpp:413 (non-fatal)
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -1234,7 +1234,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::SetupHelpBar(bool lbSnap)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1936);   // cpp:1936 (non-fatal)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1936);   // cpp:1936 (non-fatal)
 
         // DWARF locals (cpp:1953..1957): the two parallel stack arrays sized
         // KI_MAX_HELP_BAR_ITEMS (3, DWARF h:377), the append index and the running count.
@@ -1417,7 +1417,7 @@ namespace BrnGui
 
         const CreateMatchOptions::EOption* lpeGameModeOptions =
             KAP_GAME_MODE_OPTION_DATA[GetSelectedGameMode()];
-        CGS_ASSERT_AT(lpeGameModeOptions != 0, "lpeGameModeOptions", CGS_ARTIST_FILE, 1684);            // cpp:1684
+        CGS_ASSERT_AT(lpeGameModeOptions, "lpeGameModeOptions", CGS_ARTIST_FILE, 1684);            // cpp:1684
 
         // The ranked flag is not a toggle row -- it comes off the cache the online menu
         // set when the player picked ranked or unranked play.
@@ -2649,8 +2649,8 @@ namespace BrnGui
         s32 leSavedSecurity;   // DWARF cpp:2351 (BrnNetwork::EBrnGameSecurity), read after the loop (ARTIST 0x824911E8)
         s32 liMaxVehicleClass = 0;   // DWARF cpp:2353
 
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 2349);
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2350);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 2349);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2350);
 
         // ARTIST has one world-data-controller assert (the inlined GetWorldDataController, BrnGuiCache.h:2324,
         // 0x82490E70) and a single read of the pointer (0x82490E94).
@@ -3110,14 +3110,14 @@ namespace BrnGui
                     {
                         const GuiEventNetworkLobbyPlayerList* lpLobbyList =
                             static_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);   // :364
-                        CGS_ASSERT_AT(lpLobbyList != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
+                        CGS_ASSERT_AT(lpLobbyList, "lpLobbyList", CGS_ARTIST_FILE, 290);
                         mbIsCreating = lpLobbyList->miNumberOfPlayers == 0;
                     }
                     break;
 
                 case KI_EVENT_DISCONNECTED:
                     // Latch the disconnect reason for the popup and leave the screen.
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 300);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 300);
                     mpGuiCache->SetDoDisconnectPopup(lpEvent);
                     SendStateEvent("DISCONNECT");
                     break;
@@ -3168,7 +3168,7 @@ namespace BrnGui
 
     void OnlineGameOptions::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 2283);
+        CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 2283);
     }
 }
 

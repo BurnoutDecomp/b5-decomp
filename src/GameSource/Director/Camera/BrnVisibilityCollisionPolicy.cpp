@@ -291,7 +291,7 @@ void GroundConstraint::GenerateSceneQueries(const Camera& lCamera, f32 lfTimeste
     // bge is "not less than", which an unordered compare satisfies, so a NaN height SKIPS the assert
     // on the console -- only a height below 0 fires it. (FX-GATE's NaN sweep, 2026-09-25: this read
     // `h >= 0.0f`, which fires on NaN.)
-    CGS_ASSERT_AT(!(mfDesiredHeight < 0.0f), "mfDesiredHeight >= 0.0f", CGS_ARTIST_FILE, 719);               // :719
+    CGS_ASSERT_AT(mfDesiredHeight >= 0.0f, "mfDesiredHeight >= 0.0f", CGS_ARTIST_FILE, 719);               // :719
 
     const rw::math::vpu::Vector3 lStart =
         lCamera.GetTransform().GetW() + rw::math::vpu::GetVector3_YAxis() * KF_MIN_TEST_ABOVE_LENGTH;        // DWARF :721
@@ -312,7 +312,7 @@ bool GroundConstraint::ProcessSceneQueryResults(f32 lfTimestep, Camera& lrCamera
     (void)lfTimestep;
     // `fcmpu cr6, f13(+0x50), flt_82001CC0 (0.0f) ; bge 0x8220E3EC` (0x8220E3C4..0x8220E3CC): the
     // same NaN-skipping polarity as GenerateSceneQueries above.
-    CGS_ASSERT_AT(!(mfDesiredHeight < 0.0f), "mfDesiredHeight >= 0.0f", CGS_ARTIST_FILE, 738);               // :738
+    CGS_ASSERT_AT(mfDesiredHeight >= 0.0f, "mfDesiredHeight >= 0.0f", CGS_ARTIST_FILE, 738);               // :738
     CGS_ASSERT_AT(mLineTest.HasPackage(), "mLineTest.HasPackage()", CGS_ARTIST_FILE, 739);                   // :739
 
     const bool lbGotIntersection = mLineTest.GetPackage().mbIntersection;

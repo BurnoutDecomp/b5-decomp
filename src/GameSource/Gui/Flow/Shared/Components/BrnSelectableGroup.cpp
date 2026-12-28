@@ -333,7 +333,7 @@ namespace BrnGui
         for (s32 liIndex = 0; liIndex < miSelectableCount; ++liIndex)
         {
             Selectable* lpSelectable = GetSelectable(liIndex);
-            CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 133 /* ARTIST 0x824E32AC */);
+            CGS_ASSERT_AT(lpSelectable, "lpSelectable", CGS_ARTIST_FILE, 133 /* ARTIST 0x824E32AC */);
             if (lpIdArray != NULL)
             {
                 lpSelectable->SetId(lpIdArray[liIndex]);

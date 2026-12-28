@@ -220,18 +220,18 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
                                                           ::EActiveRaceCarIndex            leNewRunnerRaceCarIndex,
                                                           GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(leOldRunnerRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leOldRunnerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leOldRunnerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 242);
-    CGS_ASSERT_AT(leOldRunnerRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leOldRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leOldRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 243);
-    CGS_ASSERT_AT(leNewRunnerRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0,
+    CGS_ASSERT_AT(leNewRunnerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "leNewRunnerRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 245);
-    CGS_ASSERT_AT(leNewRunnerRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(leNewRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leNewRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 246);
 
-    CGS_ASSERT_AT(mpModeManager != NULL, "mpModeManager", CGS_ARTIST_FILE, 248);
-    CGS_ASSERT_AT(mpModeManager->GetScoringSystem() != NULL, "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 249);
-    CGS_ASSERT_AT(mpModeManager->GetHUDMessageLogic() != NULL, "mpModeManager->GetHUDMessageLogic()", CGS_ARTIST_FILE, 250);
+    CGS_ASSERT_AT(mpModeManager, "mpModeManager", CGS_ARTIST_FILE, 248);
+    CGS_ASSERT_AT(mpModeManager->GetScoringSystem(), "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 249);
+    CGS_ASSERT_AT(mpModeManager->GetHUDMessageLogic(), "mpModeManager->GetHUDMessageLogic()", CGS_ARTIST_FILE, 250);
 
     if (mfTimeSinceRunnerSwitch >= KF_MIN_TIME_BETWEEN_RUNNER_SWITCHES)   // flt_82001C98: the minimum time between two runner switches (ARTIST 0x82344A70)
     {
@@ -323,8 +323,8 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
     // operator-= and MagnitudeSquared for the distance and AddGameAction<SwitchBurningHomeRunRunnerAction> for the
     // post. ARTIST reaches the ScoringSystem through the mode manager at every use (0x82344D80, 0x82344DD8,
     // 0x82344E74: `lwz 0xA0(this) ; addi 0xDB0`), so no local holds it.
-    CGS_ASSERT_AT(lpActionQueue != NULL, "lpActionQueue", CGS_ARTIST_FILE, 344);
-    CGS_ASSERT_AT(mpModeManager != NULL, "mpModeManager", CGS_ARTIST_FILE, 345);
+    CGS_ASSERT_AT(lpActionQueue, "lpActionQueue", CGS_ARTIST_FILE, 344);
+    CGS_ASSERT_AT(mpModeManager, "mpModeManager", CGS_ARTIST_FILE, 345);
     CGS_ASSERT_AT(mpModeManager->GetScoringSystem(), "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 346);
 
     // The runner is the first (only) blue-team car: GetNextTeamMember from before slot 0. ARTIST inlines that walk
@@ -333,7 +333,7 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
     ::EActiveRaceCarIndex leActiveRaceCarIndex =
         mpModeManager->GetScoringSystem()->GetNextTeamMember(::E_ACTIVE_RACE_CAR_INDEX_INVALID,
                                                              GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
-    CGS_ASSERT_AT(leActiveRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+    CGS_ASSERT_AT(leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 350);
 
     Vector3 lOldRunnerPosition =
@@ -373,7 +373,7 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
     if (leClosestRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
         CarData* lpCarData = mpModeManager->GetScoringSystem()->GetCarData(leClosestRaceCarIndex);
-        CGS_ASSERT_AT(lpCarData != NULL, "lpCarData", CGS_ARTIST_FILE, 400);
+        CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 400);
 
         GameStateModuleIO::SwitchBurningHomeRunRunnerAction lBurningHomeRunRunner;
         lBurningHomeRunRunner.mNewRunnerPlayerID = lpCarData->GetNetworkPlayerID();

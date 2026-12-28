@@ -58,8 +58,8 @@ namespace BrnNetwork
     {
         EventScoreUploadData lEventScoreUploadData;
         EventScoresManagerDebugComponent* lpEventScoresManagerDebugCmpt = static_cast<EventScoresManagerDebugComponent*>( lpData );
-        CGS_ASSERT_AT( lpData != 0, "lpData", CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 104 );
-        CGS_ASSERT_AT( lpEventScoresManagerDebugCmpt != 0, "lpEventScoresManagerDebugCmpt", CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 106 );
+        CGS_ASSERT_AT( lpData, "lpData", CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 104 );
+        CGS_ASSERT_AT( lpEventScoresManagerDebugCmpt, "lpEventScoresManagerDebugCmpt", CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 106 );
 
         lEventScoreUploadData.Construct();
         lEventScoreUploadData.SetScoreData( 6, 50000, 5 );

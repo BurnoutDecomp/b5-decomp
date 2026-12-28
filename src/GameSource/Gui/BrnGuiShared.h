@@ -234,12 +234,12 @@ namespace BrnGui
     // The category cursor increment (inlined in ImageGalleryState::UpdateSetup's tab loop).
     inline EGuiImageCategories operator++(EGuiImageCategories& leEnumIndex, int)
     {
-        const EGuiImageCategories leOld = leEnumIndex;
+        const EGuiImageCategories leOldEnumIndex = leEnumIndex;
         leEnumIndex = static_cast<EGuiImageCategories>(leEnumIndex + 1);
         // DWARF h:447; ARTIST bakes this header's absolute path and line 456 (UpdateSetup @0x82495FB4).
         CGS_ASSERT_AT(leEnumIndex <= E_GUI_IMAGE_CATEGORIES_COUNT, "leEnumIndex <= E_GUI_IMAGE_CATEGORIES_COUNT",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\BrnGuiShared.h", 456);
-        return leOld;
+        return leOldEnumIndex;
     }
 
     // BrnGuiShared.h:327 (DWARF) -- a sat-nav road icon. Each value's numeric suffix

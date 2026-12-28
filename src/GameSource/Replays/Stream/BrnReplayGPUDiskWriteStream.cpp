@@ -99,7 +99,7 @@ namespace BrnReplays
             GlobalBlock& lGlobal       = maGlobalBlocks[liGlobalBlock];
             LocalBlock&  lLocalBlock   = maPrimaryBlocks[miPrimaryWriteIndex];
 
-            CGS_ASSERT_AT(lLocalBlock.miGlobalBlockIndex == KI_INVALID_BLOCK,
+            CGS_ASSERT_AT(lLocalBlock.miGlobalBlockIndex == -1,
                        "lLocalBlock.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 235);
 
             lGlobal.miOffset            = liFilePosition + li * KI_BLOCK_SIZE;
@@ -292,7 +292,7 @@ namespace BrnReplays
                     break;
 
                 LocalBlock& lTertiary = maTertiaryBlocks[miTertiaryWriteIndex];
-                CGS_ASSERT_AT(lTertiary.miGlobalBlockIndex == KI_INVALID_BLOCK,
+                CGS_ASSERT_AT(lTertiary.miGlobalBlockIndex == -1,
                            "lTertiary.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 392);
 
                 CgsMemory::RelocateOp& lOp = mRelocatorParams.mpOps[mRelocatorParams.miNumOps];
@@ -336,7 +336,7 @@ namespace BrnReplays
                                      CGS_ARTIST_FILE, 445);
 
                 LocalBlock& lSecondary = maSecondaryBlocks[miSecondaryWriteIndex];
-                CGS_ASSERT_AT(lSecondary.miGlobalBlockIndex == KI_INVALID_BLOCK,
+                CGS_ASSERT_AT(lSecondary.miGlobalBlockIndex == -1,
                            "lSecondary.miGlobalBlockIndex == -1", CGS_ARTIST_FILE, 450);
 
                 CgsMemory::RelocateOp& lOp = mRelocatorParams.mpOps[mRelocatorParams.miNumOps];

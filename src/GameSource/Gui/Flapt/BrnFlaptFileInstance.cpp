@@ -33,7 +33,7 @@ void FlaptFileInstance::Construct(const RGBA* lpAlternateTextColours,
 {
     // ARTIST inlines this into FlaptManager::Construct 0x82472530: the assert there (0x82472610) bakes this file's
     // path and line 50 (li r5,0x32).
-    CGS_ASSERT_AT(lpAlternateTextColours != 0, "lpAlternateTextColours", CGS_ARTIST_FILE, 50 /* ARTIST 0x82472618 */);
+    CGS_ASSERT_AT(lpAlternateTextColours, "lpAlternateTextColours", CGS_ARTIST_FILE, 50 /* ARTIST 0x82472618 */);
 
     mbIsActive = false;
     mpFile = CgsResource::NULLResourcePtr;   // ARTIST 0x82472530 reads 0x82FB3C6C
@@ -63,8 +63,8 @@ void FlaptFileInstance::Destruct()
 void FlaptFileInstance::SetData(CgsResource::ResourceHandle lHandle,
                                 FlaptRenderer* lpRenderer)
 {
-    CGS_ASSERT_AT(!mbIsActive, "!IsActive()", CGS_ARTIST_FILE, 107);
-    CGS_ASSERT_AT(lpRenderer != 0, "lpRenderer", CGS_ARTIST_FILE, 108);
+    CGS_ASSERT_AT(!IsActive(), "!IsActive()", CGS_ARTIST_FILE, 107);
+    CGS_ASSERT_AT(lpRenderer, "lpRenderer", CGS_ARTIST_FILE, 108);
 
     mpFile = lHandle;
 
@@ -73,7 +73,7 @@ void FlaptFileInstance::SetData(CgsResource::ResourceHandle lHandle,
 
     mpRootMovieClipInstance =
         static_cast<MovieClipInstance*>(mpLinearAlloc->Malloc(sizeof(MovieClipInstance)));
-    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 116);
+    CGS_ASSERT_AT(mpRootMovieClipInstance, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 116);
 
     mpRootMovieClipInstance->Construct(mpFile->mpaMovieClips, "_root", 0,
                                        mpLinearAlloc, lpRenderer,
@@ -96,9 +96,9 @@ void FlaptFileInstance::SetData(CgsResource::ResourceHandle lHandle,
 // root clip tree by the time step.
 void FlaptFileInstance::Update(f32 lfTimeStep)
 {
-    CGS_ASSERT_AT(mbIsActive, "IsActive()", CGS_ARTIST_FILE, 144 /* ARTIST 0x82471868 */);
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 144 /* ARTIST 0x82471868 */);
     CGS_ASSERT_AT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0", CGS_ARTIST_FILE, 145 /* ARTIST 0x82471898 */);
-    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 146 /* ARTIST 0x824718C0 */);
+    CGS_ASSERT_AT(mpRootMovieClipInstance, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 146 /* ARTIST 0x824718C0 */);
 
     mpRootMovieClipInstance->Update(lfTimeStep);
 }
@@ -108,9 +108,9 @@ void FlaptFileInstance::Update(f32 lfTimeStep)
 // manager's renderer.
 void FlaptFileInstance::Render(FlaptRenderer* lpRenderer) const
 {
-    CGS_ASSERT_AT(mbIsActive, "IsActive()", CGS_ARTIST_FILE, 162 /* ARTIST 0x824724BC */);
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 162 /* ARTIST 0x824724BC */);
     CGS_ASSERT_AT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0", CGS_ARTIST_FILE, 163 /* ARTIST 0x824724EC */);
-    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 164 /* ARTIST 0x82472514 */);
+    CGS_ASSERT_AT(mpRootMovieClipInstance, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 164 /* ARTIST 0x82472514 */);
 
     mpRootMovieClipInstance->Render(lpRenderer);
 }
@@ -123,13 +123,13 @@ void FlaptFileInstance::FindComponent(u32 luHashedName, MovieClipRef* lpOutRef, 
     CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 182);
     CGS_ASSERT_AT(mpFile->muNumMovieClips > 0, "mpFile->muNumMovieClips > 0", CGS_ARTIST_FILE, 183);
     CGS_ASSERT_AT(mpFile->muNumComponents > 0, "mpFile->muNumComponents > 0", CGS_ARTIST_FILE, 184);
-    CGS_ASSERT_AT(mpRootMovieClipInstance != 0, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 185);
-    CGS_ASSERT_AT(lpOutRef != 0, "lpOutRef", CGS_ARTIST_FILE, 186);
+    CGS_ASSERT_AT(mpRootMovieClipInstance, "mpRootMovieClipInstance", CGS_ARTIST_FILE, 185);
+    CGS_ASSERT_AT(lpOutRef, "lpOutRef", CGS_ARTIST_FILE, 186);
 
     u32 luComponent;
     const HashedString* lpName = mpFile->mpaComponentNames;
-    CGS_ASSERT_AT(lpName != 0, "lpName", CGS_ARTIST_FILE, 191);
-    CGS_ASSERT_AT(mpFile->mpaComponentPaths != 0, "mpFile->mpaComponentPaths", CGS_ARTIST_FILE, 192);
+    CGS_ASSERT_AT(lpName, "lpName", CGS_ARTIST_FILE, 191);
+    CGS_ASSERT_AT(mpFile->mpaComponentPaths, "mpFile->mpaComponentPaths", CGS_ARTIST_FILE, 192);
     for (luComponent = 0; luComponent < mpFile->muNumComponents; ++luComponent, ++lpName)
     {
         if (lpName->muHash == luHashedName)

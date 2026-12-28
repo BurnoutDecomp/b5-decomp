@@ -45,6 +45,8 @@ namespace BrnWorld
         E_ENTITYTYPE_PROP_COLLISION_TRAFFIC  = 12,
         E_ENTITYTYPE_FIRST_REPLAY_TYPE       = 32,
         E_ENTITYTYPE_REPLAY_RACECAR          = 33,
-        E_ENTITYTYPE_COUNT                   = 34,
+        // ARTIST counts 35: the asserts that print "< BrnWorld::E_ENTITYTYPE_COUNT" (CheckContactQueueSize 0x825A1100) compare
+        // with 0x23. The PS3 build has 34.
+        E_ENTITYTYPE_COUNT                   = 35,
     };
 }

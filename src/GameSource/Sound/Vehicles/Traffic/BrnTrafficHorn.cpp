@@ -209,10 +209,10 @@ bool TrafficHorn::Attach()
     mbPrevHornState = false;
 
     TrafficState* lpTrafficState = static_cast<TrafficState*>( GetStateBase() );
-    CGS_ASSERT_AT( lpTrafficState != 0, "lpTrafficState", CGS_ARTIST_BRNTRAFFICHORN_FILE, 335);
-    CGS_ASSERT_AT( lpTrafficState->GetTrafficStateManager() != 0, "lpTrafficState->GetTrafficStateManager()", CGS_ARTIST_BRNTRAFFICHORN_FILE, 336);
-    CGS_ASSERT_AT( mpTrafficControl != 0, "mpTrafficControl", CGS_ARTIST_BRNTRAFFICHORN_FILE, 338);
-    CGS_ASSERT_AT( mpTrafficControl->GetTrafficEntity() != 0, "mpTrafficControl->GetTrafficEntity()", CGS_ARTIST_BRNTRAFFICHORN_FILE, 339);
+    CGS_ASSERT_AT( lpTrafficState, "lpTrafficState", CGS_ARTIST_BRNTRAFFICHORN_FILE, 335);
+    CGS_ASSERT_AT( lpTrafficState->GetTrafficStateManager(), "lpTrafficState->GetTrafficStateManager()", CGS_ARTIST_BRNTRAFFICHORN_FILE, 336);
+    CGS_ASSERT_AT( mpTrafficControl, "mpTrafficControl", CGS_ARTIST_BRNTRAFFICHORN_FILE, 338);
+    CGS_ASSERT_AT( mpTrafficControl->GetTrafficEntity(), "mpTrafficControl->GetTrafficEntity()", CGS_ARTIST_BRNTRAFFICHORN_FILE, 339);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule        = GetLogicModule();

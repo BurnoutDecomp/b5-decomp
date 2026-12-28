@@ -573,8 +573,8 @@ namespace CgsDev
     void DebugManager::Render(const Matrix44& lViewProjection, Vector3 lCameraPosition,
                              CgsGraphics::Im3dRenderBuffer* lp3dRenderBuffer, CgsGraphics::Im2dRenderBuffer* lp2dRenderBuffer)
     {
-        CGS_ASSERT_AT(mp3dRender != 0, "mp3dRender", CGS_ARTIST_FILE, 379);
-        CGS_ASSERT_AT(mp2dRender != 0, "mp2dRender", CGS_ARTIST_FILE, 380);
+        CGS_ASSERT_AT(mp3dRender, "mp3dRender", CGS_ARTIST_FILE, 379);
+        CGS_ASSERT_AT(mp2dRender, "mp2dRender", CGS_ARTIST_FILE, 380);
 
         mp3dRender->SetRenderBuffer(lp3dRenderBuffer);
         mp2dRender->SetRenderBuffer(lp2dRenderBuffer);

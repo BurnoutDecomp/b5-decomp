@@ -116,7 +116,7 @@ namespace CgsDev
         mViewProjectionMatrix = lrViewProjection;
         mCameraPosition = lCameraPosition;
         miIm3dVertsHead = 0;
-        CGS_ASSERT_AT(mpRenderBuffer != 0, "mpRenderBuffer", CGS_ARTIST_FILE, 185);
+        CGS_ASSERT_AT(mpRenderBuffer, "mpRenderBuffer", CGS_ARTIST_FILE, 185);
         CGS_ASSERT_AT(!mpRenderBuffer->IsInARenderingBlock(), "!mpRenderBuffer->IsInARenderingBlock()", CGS_ARTIST_FILE, 186);
         if (mpRenderBuffer)
             mpRenderBuffer->BeginRendering();
@@ -134,7 +134,7 @@ namespace CgsDev
     {
         if (miIm3dVertsHead > 0) DispatchVertices();
         miIm3dVertsHead = 0;
-        CGS_ASSERT_AT(mpRenderBuffer != 0, "mpRenderBuffer", CGS_ARTIST_FILE, 221);
+        CGS_ASSERT_AT(mpRenderBuffer, "mpRenderBuffer", CGS_ARTIST_FILE, 221);
         CGS_ASSERT_AT(mpRenderBuffer->IsInARenderingBlock(), "mpRenderBuffer->IsInARenderingBlock()", CGS_ARTIST_FILE, 222);
         if (mpRenderBuffer && mpRenderBuffer->IsInARenderingBlock())
             mpRenderBuffer->EndRendering();

@@ -74,7 +74,7 @@ namespace CgsNetwork
     // mx8Flags |= VALID                    (ori r11,r11,1 / stb @+0x19)
     void ReliableMessage::PrepareForSend(s32 leType, u16 lu16Frame)
     {
-        CGS_ASSERT_AT((mx8Flags & KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!IsMessageValid(),
             "!IsMessageValid()", CGS_ARTIST_CGSMESSAGE_H_FILE, 940 /* ARTIST 0x82882138 */);
         mx8Flags |= KX8_FLAGS_RELIABLE;
         CGS_ASSERT_AT(lu16Frame != KU16_INVALID_FRAME,

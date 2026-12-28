@@ -531,7 +531,7 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
     // DWARF locals: lastPitchMult (cpp:407), lDuration (:434), lppPlugin (:499), and in each arm of the start block playParams,
     // DataOffset and connectByPointerParams (:504..:526, :541..:561). The changed attributes are queued through the inline
     // SetAttribute on lpRwacSystem's command ring (0x826A3BE0..0x826A3C08), the start block's through the out-of-line one.
-    CGS_ASSERT_AT( lpRwacSystem != 0, "lpRwacSystem", CGS_ARTIST_SPLICEOBJECTS_FILE, 396);
+    CGS_ASSERT_AT( lpRwacSystem, "lpRwacSystem", CGS_ARTIST_SPLICEOBJECTS_FILE, 396);
 
     if ( !mpVoicePluginPair && mtTimeToTrigger < 0.0f )                     // :398
         return;
@@ -576,8 +576,8 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
                 }
             }
 
-            CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 462);
-            CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 463);
+            CGS_ASSERT_AT( mpSendPlugIn, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 462);
+            CGS_ASSERT_AT( mpResamplePlugIn, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 463);
             if ( mfPreviousVol != lVol )                                    // :466
             {
                 mfPreviousVol = lVol;
@@ -639,8 +639,8 @@ void SpliceSample::Update( rw::audio::core::System* lpRwacSystem,
             rw::audio::core::PlugIn::SetAttribute( lppPlugin[2], 0, 0.0f ); // :567
         }
 
-        CGS_ASSERT_AT( mpSendPlugIn != 0, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 570);
-        CGS_ASSERT_AT( mpResamplePlugIn != 0, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 571);
+        CGS_ASSERT_AT( mpSendPlugIn, "mpSendPlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 570);
+        CGS_ASSERT_AT( mpResamplePlugIn, "mpResamplePlugIn", CGS_ARTIST_SPLICEOBJECTS_FILE, 571);
         mpResamplePlugIn->SetAttribute( lpRwacSystem, 0, lPitch );
         mfPreviousPitch = lPitch;
         mpSendPlugIn->SetAttribute( lpRwacSystem, 0, lVol );                // :576

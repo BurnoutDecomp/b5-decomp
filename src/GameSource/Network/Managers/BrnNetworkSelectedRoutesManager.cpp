@@ -44,10 +44,10 @@ namespace BrnNetwork
     void SelectedRoutesManager::Construct(BrnNetworkModule* lpNetworkModule,
                                           CgsNetwork::TimeManager* lpTimeManager)
     {
-        CGS_ASSERT_AT(lpNetworkModule != 0,
+        CGS_ASSERT_AT(lpNetworkModule,
             "lpNetworkModule",
             CGS_ARTIST_FILE, 50 /* ARTIST 0x8255BC74 */);
-        CGS_ASSERT_AT(lpTimeManager != 0,
+        CGS_ASSERT_AT(lpTimeManager,
             "lpTimeManager",
             CGS_ARTIST_FILE, 51 /* ARTIST 0x8255BC98 */);
 
@@ -163,7 +163,7 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void SelectedRoutesManager::AddPlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager(),
             "mpNetworkModule->GetNetworkManager()->GetPlayerManager()",
             CGS_ARTIST_FILE, 183 /* ARTIST 0x8255BDE0 */);
 
@@ -183,7 +183,7 @@ namespace BrnNetwork
                     break;
                 }
             }
-            CGS_ASSERT_AT(lpDataEntry != 0,
+            CGS_ASSERT_AT(lpDataEntry,
                 "lpDataEntry",
                 CGS_ARTIST_FILE, 191 /* ARTIST 0x8255BE60 */);
 
@@ -212,7 +212,7 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void SelectedRoutesManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager(),
             "mpNetworkModule->GetNetworkManager()->GetPlayerManager()",
             CGS_ARTIST_FILE, 229 /* ARTIST 0x8255BF0C */);
 
@@ -246,7 +246,7 @@ namespace BrnNetwork
             if (maSelectedRoutesData[liPlayerIndex].mPlayerID != KI_INVALID_PLAYER_ID)
             {
                 RemovePlayer(maSelectedRoutesData[liPlayerIndex].mPlayerID);
-                CGS_ASSERT_AT(maSelectedRoutesData[liPlayerIndex].mPlayerID == KI_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT(maSelectedRoutesData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maSelectedRoutesData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                     CGS_ARTIST_FILE, 277 /* ARTIST 0x8255C010 */);
             }
@@ -329,7 +329,7 @@ namespace BrnNetwork
         u16 lu16CurrentFrame;
         NetworkPlayerID lPlayerID;
 
-        CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 389);
+        CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 389);
 
         lu16CurrentFrame = mpTimeManager->GetCurrentFrameNumber();
 
@@ -382,7 +382,7 @@ namespace BrnNetwork
                 case 0: // fall-through
                 case 2:
                 case 5:
-                    CGS_ASSERT_AT(lEvent.GetNumLandmarks() == 0,
+                    CGS_ASSERT_AT(maEvents[ liRoundIndex ].GetNumLandmarks() == 0,
                                "maEvents[ liRoundIndex ].GetNumLandmarks() == 0", CGS_ARTIST_FILE, 441 /* ARTIST 0x82560CF0 li r5,0x1b9 */);
                     break;
                 case 3:

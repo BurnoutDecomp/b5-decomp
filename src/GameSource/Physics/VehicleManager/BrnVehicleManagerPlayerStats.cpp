@@ -52,7 +52,7 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     void VehicleManager::ApplyPlayerStats(const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpSendCarStatsAction)
     {
-        CGS_ASSERT_AT(lpSendCarStatsAction != 0, "lpSendCarStatsAction", CGS_ARTIST_FILE, 1632);
+        CGS_ASSERT_AT(lpSendCarStatsAction, "lpSendCarStatsAction", CGS_ARTIST_FILE, 1632);
         CGS_ASSERT_AT(( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ),
                    "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )", CGS_ARTIST_FILE, 1634);
 

@@ -205,7 +205,7 @@ bool SpeechEffect::Attach()
     mbQueuedSpeechIsFirstTimeTip = false;
 
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 183);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 183);
 
     const Attrib::RefSpec& lSpeechDataRefSpec = lpLogicModule->GetGlobalData().SpeechData();
     mSpeechData.ChangeWithDefault(lSpeechDataRefSpec);
@@ -249,7 +249,7 @@ bool SpeechEffect::Detach()
     Streaming::StreamingStateManager* lpStreamingStateMan =
         static_cast<Streaming::StreamingStateManager*>(
             GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 225);   // 826F7F90.. (cpp:225)
+    CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 225);   // 826F7F90.. (cpp:225)
 
     // 826F7FB0..826F7FEC -- unconditional. .rdata 0x82003F40 == 0.25f.
     lpStreamingStateMan->PostStreamRequest(Streaming::StreamStopRequest(this, 0.25f));
@@ -305,7 +305,7 @@ void SpeechEffect::PlayStream(u32 luContentSpec, bool lbSendVOFinishedMessage)
 
     Streaming::StreamingStateManager* lpStreamingStateMan = static_cast<Streaming::StreamingStateManager*>(
         GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 1074);
+    CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 1074);
 
     Streaming::StreamRequest lRequest(this, 6, 0.1f);
     lpStreamingStateMan->PostStreamRequest(lRequest);
@@ -320,7 +320,7 @@ void SpeechEffect::PlayStream(u32 luContentSpec, bool lbSendVOFinishedMessage)
 bool SpeechEffect::GetSpeechMapping(BrnSound::Module::SoundLogicModule* lpLogicModule, CgsSound::Playback::Name lSpeechName,
                                     Attrib::RefSpec& lLanguageStreamRefSpec)
 {
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 986);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 986);
 
     const Attrib::RefSpec& lStreamMappingsRefSpec = lpLogicModule->GetGlobalData().StreamMappings();
     Attrib::Gen::streammappings lStreamMappings(lStreamMappingsRefSpec);

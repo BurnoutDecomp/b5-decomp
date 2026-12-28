@@ -23,7 +23,7 @@ namespace BrnDirector
     void DirectorDevTools::Construct(MainDirector* lpDirectorModule,
                                      DirectorResourceManager* lpDirectorResourceManager)
     {
-        CGS_ASSERT_AT(!mpInstance, "mpInstance==NULL", CGS_ARTIST_FILE, 46);
+        CGS_ASSERT_AT(mpInstance==NULL, "mpInstance==NULL", CGS_ARTIST_FILE, 46);
         CGS_ASSERT_AT(lpDirectorModule, "lpCameraModule != NULL", CGS_ARTIST_FILE, 47);
 
         // ARTIST 0x821F6FC0 stores the module (+0x34) before the resource manager (+0x30).

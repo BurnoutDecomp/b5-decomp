@@ -445,7 +445,7 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
     CGS_ASSERT_AT(lpInContact != 0, "lpInContact != NULL", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 530);             // :530
     CGS_ASSERT_AT(lpInContact->mIDA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP,
                "lpInContact->mIDA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 533);   // :533
-    CGS_ASSERT_AT(lpInPotentialContact->muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP,
+    CGS_ASSERT_AT(lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP,
                "lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 534);   // :534
 
     lpOutPropContact->Construct(lpInContact, lpInPotentialContact);
@@ -4598,7 +4598,7 @@ void PropManager::BeginPropWorldContactGeneration(
     miNumJobsAdded = 0;
 
     mpPrimitiveWithTriangleStream = lpCollisionGenerator->CreateCollidePrimitiveListWithTriangleListStream( 100 );
-    CGS_ASSERT_AT( mpPrimitiveWithTriangleStream != NULL,
+    CGS_ASSERT_AT( mpPrimitiveWithTriangleStream,
                 "mpPrimitiveWithTriangleStream", CGS_ARTIST_BRNPROPMANAGER_FILE, 2346);
 
     miNumPropsAddedToContactGen = 0;
@@ -5099,7 +5099,7 @@ void PropManager::CreatePart( PropEntityID                                      
     CGS_ASSERT_AT( lEntityId.IsPart(), "lEntityId.IsPart()", CGS_ARTIST_BRNPROPMANAGER_FILE, 851);
 
     liPropPartIndex = liSlotIndex;
-    CGS_ASSERT_AT( liPropPartIndex != KI_PROP_INDEX_NOT_FOUND, "liPropPartIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 856);
+    CGS_ASSERT_AT( liPropPartIndex != -1, "liPropPartIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 856);
     CGS_ASSERT_AT( !mUsedParts.IsBitSet( liPropPartIndex ),
                 "!mUsedParts.IsBitSet( liPropPartIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 857);
     mUsedParts.SetBit( liPropPartIndex );
@@ -6167,7 +6167,7 @@ void PropManager::ProcessAddPropInstanceEvents(
         // -1 test below is the SIGNED cmpwi and not a cmplwi.
         const s32 liPropInstanceIndex = lpAddPropEvent->miSlot;
 
-        CGS_ASSERT_AT( liPropInstanceIndex != KI_PROP_INDEX_NOT_FOUND,
+        CGS_ASSERT_AT( liPropInstanceIndex != -1,
                     "liPropInstanceIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 494);                                    // :494
         CGS_ASSERT_AT( !mUsedProps.IsBitSet( static_cast<u32>( liPropInstanceIndex ) ),
                     "!mUsedProps.IsBitSet( liPropInstanceIndex )", CGS_ARTIST_BRNPROPMANAGER_FILE, 495);                   // :495
@@ -6266,7 +6266,7 @@ void PropManager::ProcessAddPropInstanceEvents(
             // reaches tuNumBits).
             const s32 liLampostJointIndex = mUsedPropJoints.GetFirstZeroBit();
 
-            CGS_ASSERT_AT( liLampostJointIndex != KI_PROP_INDEX_NOT_FOUND,
+            CGS_ASSERT_AT( liLampostJointIndex != -1,
                         "liLampostJointIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 522);                                  // :522
 
             lpProp->SetJointIndex( liLampostJointIndex );                      // 0x826326AC stb +0x6C

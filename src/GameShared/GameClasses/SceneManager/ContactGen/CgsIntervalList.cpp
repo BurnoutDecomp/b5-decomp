@@ -179,12 +179,12 @@ namespace CgsSceneManager
     void IntervalList::RemoveObject(u16 luObjectIndex)
     {
         u16 luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
-        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
+        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex,
                    "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_INTERVAL_LIST_FILE, 289);
         RemoveInterval(luRemoveInterval);
 
         luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MAX_INDEX);
-        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
+        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex,
                    "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_INTERVAL_LIST_FILE, 294);
         RemoveInterval(luRemoveInterval);
 
@@ -203,13 +203,13 @@ namespace CgsSceneManager
         CGS_ASSERT_AT(lpMaxIntervalOut != NULL, "lpMaxIntervalOut != NULL", CGS_ARTIST_ASSERT_FILE, 319);
 
         u16 luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MIN_INDEX);
-        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
+        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex,
                    "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_ASSERT_FILE, 323);
         *lpMinIntervalOut = mpaIntervals[luRemoveInterval];
         RemoveInterval(luRemoveInterval);
 
         luRemoveInterval = mpaObjectToIntervalMap[luObjectIndex].GetIntervalIndex(KI_MAX_INDEX);
-        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].mu16ObjectIndex == luObjectIndex,
+        CGS_ASSERT_AT(mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex,
                    "mpaIntervals[luRemoveInterval].GetObjectIndex() == luObjectIndex", CGS_ARTIST_ASSERT_FILE, 331);
         *lpMaxIntervalOut = mpaIntervals[luRemoveInterval];
         RemoveInterval(luRemoveInterval);

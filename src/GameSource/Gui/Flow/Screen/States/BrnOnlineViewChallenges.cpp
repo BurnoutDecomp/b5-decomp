@@ -81,7 +81,7 @@ void OnlineViewChallenges::HandleGuiCacheEvent(const CgsModule::Event* event)
 // ARTIST 0x824A1F98.
 void OnlineViewChallenges::CheckForCompletedLoads()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 227 /* ARTIST 0x824A1FD0 */);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 227 /* ARTIST 0x824A1FD0 */);
     if (meSubState == E_SUBSTATE_LOADING_SCREEN)
     {
         if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad, miNumResourcesToLoad))

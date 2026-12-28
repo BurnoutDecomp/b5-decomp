@@ -85,7 +85,7 @@ namespace Props
         // ARTIST 0x825BAD74: the empty base two-phase init (PS3 DecFIGS body `;`), folded at 0x8284CB38.
         CgsDev::DebugComponent::Construct();
 
-        CGS_ASSERT_AT(lpPropManager, "lpPropManager != NULL",
+        CGS_ASSERT_AT(lpPropManager != NULL, "lpPropManager != NULL",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../Physics/PropManager/BrnPropDebugComponent.cpp", 52 /* ARTIST 0x825BAD88 */);
 
@@ -98,7 +98,7 @@ namespace Props
     // assert *(this+0xC), null it, then the folded-empty base Destruct.
     void PropDebugComponent::Destruct()
     {
-        CGS_ASSERT_AT(mpPropManager, "mpPropManager != NULL", CGS_ARTIST_FILE, 69);            // baked line 69
+        CGS_ASSERT_AT(mpPropManager != NULL, "mpPropManager != NULL", CGS_ARTIST_FILE, 69);            // baked line 69
 
         mpPropManager = NULL;
         CgsDev::DebugComponent::Destruct();

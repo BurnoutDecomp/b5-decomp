@@ -185,7 +185,7 @@ void BrnSunCorona::Construct(rw::IResourceAllocator* lpAllocator)
 // ARTIST823F8298. Only the descriptor resource is released here.
 void BrnSunCorona::Destruct()
 {
-    CGS_ASSERT_AT(mpAllocator != 0, "mpAllocator", CGS_ARTIST_FILE, 170);
+    CGS_ASSERT_AT(mpAllocator, "mpAllocator", CGS_ARTIST_FILE, 170);
     renderengine::VertexDescriptor::Release(mpVertexDescriptor);
     mpAllocator->Free(mVertexDescriptorResource);
 }

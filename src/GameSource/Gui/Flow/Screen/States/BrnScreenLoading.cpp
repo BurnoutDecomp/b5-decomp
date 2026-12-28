@@ -104,7 +104,7 @@ namespace BrnGui
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
                 const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 106);   // cpp:106
+                CGS_ASSERT_AT(lpCacheEvent->mpCachePointer, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 106);   // cpp:106
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
 
@@ -171,7 +171,7 @@ namespace BrnGui
         s32 liOptionDataEventId;                        // :198
         CgsGui::GuiEventQueueSmall lOptionDataEventQueue;   // :199
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 201);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 201);
 
         lOptionDataEventQueue.Construct();
         mpGuiCache->GetMenuOptionsData()->NotifyOtherModulesLoadComplete(&lOptionDataEventQueue);
@@ -184,7 +184,7 @@ namespace BrnGui
             case 458:
             {
                 const GuiEventAudioTraxUpdate* lpTraxEvent = reinterpret_cast<const GuiEventAudioTraxUpdate*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpTraxEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 216);
+                CGS_ASSERT_AT(lpTraxEvent, "lpTraxEvent", CGS_ARTIST_FILE, 216);
                 GuiEventAudioTraxUpdate lTraxEvent = *lpTraxEvent;
                 mpStateInterface->OutputGuiEvent(lTraxEvent);
                 break;
@@ -192,7 +192,7 @@ namespace BrnGui
             case 459:
             {
                 const GuiEventAudioTraxLastPlayedIndexes* lpTraxEvent = reinterpret_cast<const GuiEventAudioTraxLastPlayedIndexes*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpTraxEvent != 0, "lpTraxEvent", CGS_ARTIST_FILE, 224);
+                CGS_ASSERT_AT(lpTraxEvent, "lpTraxEvent", CGS_ARTIST_FILE, 224);
                 GuiEventAudioTraxLastPlayedIndexes lTraxEvent = *lpTraxEvent;
                 mpStateInterface->OutputGuiEvent(lTraxEvent);
                 break;
@@ -200,7 +200,7 @@ namespace BrnGui
             case 463:
             {
                 const GuiEventAudioSettings* lpSettingsEvent = reinterpret_cast<const GuiEventAudioSettings*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpSettingsEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 232);
+                CGS_ASSERT_AT(lpSettingsEvent, "lpSettingsEvent", CGS_ARTIST_FILE, 232);
                 GuiEventAudioSettings lSettingsEvent = *lpSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lSettingsEvent);
                 break;
@@ -208,7 +208,7 @@ namespace BrnGui
             case 462:
             {
                 const GuiEventAudioTraxPlayOrder* lpPlayOrderEvent = reinterpret_cast<const GuiEventAudioTraxPlayOrder*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpPlayOrderEvent != 0, "lpPlayOrderEvent", CGS_ARTIST_FILE, 240);
+                CGS_ASSERT_AT(lpPlayOrderEvent, "lpPlayOrderEvent", CGS_ARTIST_FILE, 240);
                 GuiEventAudioTraxPlayOrder lPlayOrderEvent = *lpPlayOrderEvent;
                 mpStateInterface->OutputGuiEvent(lPlayOrderEvent);
                 break;
@@ -216,7 +216,7 @@ namespace BrnGui
             case 475:
             {
                 const GuiEventDirectorSettings* lpSettingsEvent = reinterpret_cast<const GuiEventDirectorSettings*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpSettingsEvent != 0, "lpSettingsEvent", CGS_ARTIST_FILE, 248);
+                CGS_ASSERT_AT(lpSettingsEvent, "lpSettingsEvent", CGS_ARTIST_FILE, 248);
                 GuiEventDirectorSettings lSettingsEvent = *lpSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lSettingsEvent);
                 break;
@@ -224,7 +224,7 @@ namespace BrnGui
             case 472:
             {
                 const GuiEventControllerSettings* lpControllerSettingsEvent = reinterpret_cast<const GuiEventControllerSettings*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpControllerSettingsEvent != 0, "lpControllerSettingsEvent", CGS_ARTIST_FILE, 256);
+                CGS_ASSERT_AT(lpControllerSettingsEvent, "lpControllerSettingsEvent", CGS_ARTIST_FILE, 256);
                 GuiEventControllerSettings lControllerSettingsEvent = *lpControllerSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lControllerSettingsEvent);
                 break;
@@ -232,7 +232,7 @@ namespace BrnGui
             case 473:
             {
                 const GuiEventGameOptionsSettings* lpGameOptionsSettingsEvent = reinterpret_cast<const GuiEventGameOptionsSettings*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpGameOptionsSettingsEvent != 0, "lpGameOptionsSettingsEvent", CGS_ARTIST_FILE, 264);
+                CGS_ASSERT_AT(lpGameOptionsSettingsEvent, "lpGameOptionsSettingsEvent", CGS_ARTIST_FILE, 264);
                 GuiEventGameOptionsSettings lGameOptionsSettingsEvent = *lpGameOptionsSettingsEvent;
                 mpStateInterface->OutputGuiEvent(lGameOptionsSettingsEvent);
                 break;
@@ -240,7 +240,7 @@ namespace BrnGui
             case 278:
             {
                 const GuiEventNetworkSettingsUpdate* lpNetworkUpdate = reinterpret_cast<const GuiEventNetworkSettingsUpdate*>(lpOptionDataEvent);
-                CGS_ASSERT_AT(lpNetworkUpdate != 0, "lpNetworkUpdate", CGS_ARTIST_FILE, 272);
+                CGS_ASSERT_AT(lpNetworkUpdate, "lpNetworkUpdate", CGS_ARTIST_FILE, 272);
                 GuiEventNetworkSettingsUpdate lNetworkUpdate = *lpNetworkUpdate;
                 mpStateInterface->OutputGuiEvent(lNetworkUpdate);
                 break;

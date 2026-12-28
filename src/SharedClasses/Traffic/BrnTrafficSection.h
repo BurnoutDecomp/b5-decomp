@@ -108,7 +108,7 @@ namespace BrnTraffic
     {
         const Vector3 lDiff = rw::math::vpu::Subtract(maPoints[1], maPoints[0]);
         // ARTIST 0x82001770 holds the SDK's EPSILON (0x34000000) for the VecFloat tolerance.
-        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lDiff, VecFloat(rw::math::fpu::EPSILON)), "!RwMath::IsZero( lDiff )",
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lDiff), "!RwMath::IsZero( lDiff )",
             "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h", 328);
         return rw::math::vpu::Normalize(lDiff);
     }

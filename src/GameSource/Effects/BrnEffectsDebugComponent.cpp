@@ -462,7 +462,7 @@ namespace BrnEffects
         // The active effect.
         const u32 lActiveLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lpEffectsDebugComponent->mnJunkyardVfxId];
         BrnParticle::LionEffect* const lpActiveLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lActiveLionEffectHandle);
-        CGS_ASSERT_AT(lpActiveLionEffect != NULL, "lpActiveLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 476);
+        CGS_ASSERT_AT(lpActiveLionEffect, "lpActiveLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 476);
 
         // Snapshot its translation (the affine transform's position row) into the editor.
         const rw::math::vpu::Matrix44Affine& lTransform = lpActiveLionEffect->GetTransform();
@@ -491,7 +491,7 @@ namespace BrnEffects
                 const u32 lLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lnCount];
                 BrnParticle::LionEffect* const lpLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lLionEffectHandle);
                 const bool lbActiveEffect = (lnCount == lpEffectsDebugComponent->mnJunkyardVfxId);
-                CGS_ASSERT_AT(lpLionEffect != NULL, "lpLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 502);
+                CGS_ASSERT_AT(lpLionEffect, "lpLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 502);
                 lpLionEffect->SetEnabled(lbActiveEffect);
             }
         }

@@ -25,27 +25,27 @@
 
 namespace BrnMassive
 {
-    System360HWMassive::EPrepareStage operator++(System360HWMassive::EPrepareStage& reStage, int)
+    System360HWMassive::EPrepareStage operator++(System360HWMassive::EPrepareStage& leEnumIndex, int)
     {
-        System360HWMassive::EPrepareStage lePrevious = reStage;
-        reStage = static_cast<System360HWMassive::EPrepareStage>(reStage + 1);
-        CGS_ASSERT_AT(reStage <= System360HWMassive::E_PREPARESTAGE_DONE,
+        System360HWMassive::EPrepareStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<System360HWMassive::EPrepareStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= System360HWMassive::E_PREPARESTAGE_DONE,
             "leEnumIndex <= System360HWMassive::E_PREPARESTAGE_DONE",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\x360\\BrnSystemHWX360Massive.h", 98 /* ARTIST 0x823A8984 */);
 
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // Postfix increment for the Massive release-stage state machine: the same shape as the
     // prepare-stage one above with the release enum and its DONE bound (3).
-    System360HWMassive::EReleaseStage operator++(System360HWMassive::EReleaseStage& reStage, int)
+    System360HWMassive::EReleaseStage operator++(System360HWMassive::EReleaseStage& leEnumIndex, int)
     {
-        System360HWMassive::EReleaseStage lePrevious = reStage;
-        reStage = static_cast<System360HWMassive::EReleaseStage>(reStage + 1);
-        CGS_ASSERT_AT(reStage <= System360HWMassive::E_RELEASESTAGE_DONE,
+        System360HWMassive::EReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<System360HWMassive::EReleaseStage>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= System360HWMassive::E_RELEASESTAGE_DONE,
             "leEnumIndex <= System360HWMassive::E_RELEASESTAGE_DONE",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\x360\\BrnSystemHWX360Massive.h", 99 /* ARTIST 0x823A89E4 */);
-        return lePrevious;
+        return leOldEnumIndex;
     }
 
     // The single Massive heap global (X360 .data spHeapMalloc). Filled by

@@ -90,7 +90,7 @@ StreamingEffect::StreamingEffect()
 const StreamRequest& StreamingEffect::GetRequest() const
 {
     const StreamingState* lpState = static_cast<const StreamingState*>(mpState);
-    CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 267);
+    CGS_ASSERT_AT(lpState, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 267);
     return lpState->GetRequest();
 }
 
@@ -150,7 +150,7 @@ bool StreamingEffect::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    CGS_ASSERT_AT(GetRequest().mpAttachment != 0, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 128);
+    CGS_ASSERT_AT(GetRequest().mpAttachment, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 128);
     mCreateParams = GetRequest().mpAttachment->GetCreateParams();
     mVoice.Create(mCreateParams);
     mVoice.Play(0);
@@ -198,7 +198,7 @@ void StreamingEffect::ProcessUpdate()
 f32 StreamingEffect::GetFadeOut() const
 {
     const StreamingState* lpState = static_cast<const StreamingState*>(mpState);
-    CGS_ASSERT_AT(lpState != 0, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 287);
+    CGS_ASSERT_AT(lpState, "lpState", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 287);
     return lpState->GetFadeOut();
 }
 
@@ -273,7 +273,7 @@ void StreamingEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
     // No null guard after the first assert: ARTIST 0x82683AF8 reads the header straight away (DWARF
     // BrnStreamingEffect.cpp:240..:243: the two asserts, then lpMessage).
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 240);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 240);
     CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 16,
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_QUEUE_ELEMENT", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 241);
     const CgsSound::Io::Message<CgsSound::Io::QueueElement>* lpMessage =

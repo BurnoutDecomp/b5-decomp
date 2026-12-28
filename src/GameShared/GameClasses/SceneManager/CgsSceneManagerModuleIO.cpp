@@ -52,8 +52,7 @@ void CgsSceneManager::SceneManagerIO::OutputBuffer::Construct()
 
     mTriangleCacheInterface.mpTriangleCacheManager = 0;      // this + 217164
 
-    const bool lbResultsQueuePrepared = mResultsQueue.Prepare();
-    CGS_ASSERT_AT(lbResultsQueuePrepared,
+    CGS_ASSERT_AT(mResultsQueue.Prepare(),
                "mResultsQueue.Prepare()", KAC_SCENE_MANAGER_IO_ARTIST_FILE, 224);
 
     mPotentialContactQueue.Clear();
@@ -76,8 +75,7 @@ void CgsSceneManager::SceneManagerIO::OutputBuffer::Destruct()
     mErrorQueue.Clear();
     mPotentialContactQueue.Clear();
 
-    const bool lbResultsQueueReleased = mResultsQueue.Release();
-    CGS_ASSERT_AT(lbResultsQueueReleased,
+    CGS_ASSERT_AT(mResultsQueue.Release(),
                "mResultsQueue.Release()", KAC_SCENE_MANAGER_IO_ARTIST_FILE, 256);
 
     mErrorQueue.Clear();

@@ -99,7 +99,7 @@ bool AemsFactory::DoCreateVoice(const VoiceSpec& lVoiceSpec,
     // through the CgsHandle.h:239 view (its acquire and operator='s merge into the `+2` at
     // 0x826E9B48; the old out-object released, the temporary destroyed), and the handle's
     // validity returned.
-    CGS_ASSERT_AT(E_PLAYER_VOICE == lVoiceSpec.mu8VoiceType,
+    CGS_ASSERT_AT(E_PLAYER_VOICE == lVoiceSpec.GetVoiceType(),
                   "E_PLAYER_VOICE == lVoiceSpec.GetVoiceType()",
                   "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/AEMS/CgsAemsFactory.cpp", 112);
     lhVoiceOut = FactoryNew<AemsPlayerVoice>(lVoiceSpec, luiIdent);

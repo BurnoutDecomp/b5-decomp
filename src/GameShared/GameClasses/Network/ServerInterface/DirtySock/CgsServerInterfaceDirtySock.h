@@ -83,13 +83,13 @@ namespace CgsNetwork
     // walk over maComponents uses (inlined at each loop).
     inline EComponents operator++(EComponents& leEnumIndex, int)
     {
-        const EComponents leOld = leEnumIndex;
+        const EComponents leOldEnumIndex = leEnumIndex;
         leEnumIndex = static_cast<EComponents>(leEnumIndex + 1);
         CGS_ASSERT_AT(leEnumIndex <= E_COMPONENTS_COUNT,
             "leEnumIndex <= E_COMPONENTS_COUNT",
                 "..\\..\\..\\GameShared\\GameClasses\\Network/ServerInterface\\"
                 "DirtySock\\CgsServerInterfaceDirtySock.h", 99 /* ARTIST 0x8287617C */);
-        return leOld;
+        return leOldEnumIndex;
     }
 
     // CgsServerInterfaceDirtySock.h:101
@@ -209,7 +209,7 @@ namespace CgsNetwork
         // most posts and keeps a copy (0x82580B48) for the three callers it does not inline.
         char* GetMessageBuffer() const
         {
-            CGS_ASSERT_AT(mpacMessageBuffer != 0, "mpacMessageBuffer",
+            CGS_ASSERT_AT(mpacMessageBuffer, "mpacMessageBuffer",
                           "..\\..\\..\\GameShared\\GameClasses\\Network/ServerInterface\\DirtySock\\CgsServerInterfaceDirtySock.h",
                           719);
             return mpacMessageBuffer;

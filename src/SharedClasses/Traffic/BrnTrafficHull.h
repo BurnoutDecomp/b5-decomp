@@ -178,7 +178,7 @@ inline const f32* Hull::GetRungLengthsForSection(u32 luSection) const
 
 inline const Neighbour* Hull::GetNeighbour(u32 luIndex) const
 {
-    CGS_ASSERT_AT(mpaNeighbourData != 0,
+    CGS_ASSERT_AT(mpaNeighbourData,
         "mpaNeighbourData",
             CGS_ARTIST_BRNTRAFFICHULL_FILE, 247 /* ARTIST 0x821F5388 */);
     CGS_ASSERT_AT(luIndex < muNumNeighbours,
@@ -189,7 +189,7 @@ inline const Neighbour* Hull::GetNeighbour(u32 luIndex) const
 
 inline const Neighbour* Hull::GetNeighbours() const
 {
-    CGS_ASSERT_AT(mpaNeighbourData != 0, "mpaNeighbourData", CGS_ARTIST_BRNTRAFFICHULL_FILE, 231);
+    CGS_ASSERT_AT(mpaNeighbourData, "mpaNeighbourData", CGS_ARTIST_BRNTRAFFICHULL_FILE, 231);
     return mpaNeighbourData;
 }
 

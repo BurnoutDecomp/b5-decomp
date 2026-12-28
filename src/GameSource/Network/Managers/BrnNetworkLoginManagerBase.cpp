@@ -95,13 +95,13 @@ namespace BrnNetwork
     // X360 0x82543808
     void LoginManagerBase::Construct(BrnNetworkModule* lpNetworkModule)
     {
-        CGS_ASSERT_AT(lpNetworkModule != 0,
+        CGS_ASSERT_AT(lpNetworkModule,
             "lpNetworkModule",
             CGS_ARTIST_FILE, 60 /* ARTIST 0x82543840 */);
         mpNetworkModule = lpNetworkModule;
 
         mpNetworkManager = lpNetworkModule->GetNetworkManager();
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 65 /* ARTIST 0x82543874 */);
 
@@ -402,7 +402,7 @@ namespace BrnNetwork
     // X360 0x8254FEC8
     void LoginManagerBase::PrepareConnectTelemetry()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(NULL != mpNetworkManager,
             "NULL != mpNetworkManager",
             CGS_ARTIST_FILE, 1116 /* ARTIST 0x8254FEFC */);
 
@@ -430,7 +430,7 @@ namespace BrnNetwork
     // X360 0x82543D88
     void LoginManagerBase::PrepareLoadSettings()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 1156 /* ARTIST 0x82543DC0 */);
 
@@ -444,7 +444,7 @@ namespace BrnNetwork
     // X360 0x82543E08
     void LoginManagerBase::PreparePingRegions()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 1176 /* ARTIST 0x82543E40 */);
 

@@ -1393,11 +1393,11 @@ void RacingLineGenerator::SetUpIncomingPortalTarget(RacingLine* lpRacingLine, s3
 void RacingLineGenerator::InitialiseRacingLine(RacingLine* lpRacingLine, AICar* lpCar,
                                                s32 liSectionIndex, AISectionsData* lpSectionsData)
 {
-    CGS_ASSERT_AT(lpRacingLine != 0, "lpRacingLine", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1196);      // :1196
-    CGS_ASSERT_AT(lpSectionsData != 0, "lpSectionsData", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1197);  // :1197
+    CGS_ASSERT_AT(lpRacingLine, "lpRacingLine", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1196);      // :1196
+    CGS_ASSERT_AT(lpSectionsData, "lpSectionsData", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1197);  // :1197
 
     const Route* lpRoute = lpCar->GetRoute();
-    CGS_ASSERT_AT(lpRoute != 0, "lpRoute", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1201);                                                // :1201
+    CGS_ASSERT_AT(lpRoute, "lpRoute", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1201);                                                // :1201
     CGS_ASSERT_AT(lpRoute->GetStatus() != Route::E_STATUS_UNINITIALISED,
                "lpRoute->IsInitialised()", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 1202);                                             // :1202
 

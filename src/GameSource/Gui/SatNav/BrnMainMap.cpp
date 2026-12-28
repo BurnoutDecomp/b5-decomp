@@ -230,7 +230,7 @@ namespace BrnGui
     // part of the world on screen, posts the render event and publishes the zoomed transforms. Returns the caller's next centre.
     Vector2 MainMapComponent::Update(Vector2 lv2WorldCentre)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 167);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 167);
 
         Vector2 lv2ZoomedWorldCentre = ApplyZoom(lv2WorldCentre, KF_WORLD_RECT_ASPECT);
         Vector2 lv2OffsetWorldCentre = CalculateOffsetWorldCentre(lv2ZoomedWorldCentre, E_OFFSETPADDING_IN);
@@ -389,7 +389,7 @@ namespace BrnGui
     // each take the caller's centre (0x8245EDE8 / 0x8245EE1C / 0x8245EE34); only the rect they install is kept.
     void MainMapComponent::SnapToLocation(Vector2 lv2MapCentre)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 397);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 397);
 
         SetDesiredWorldCentre(lv2MapCentre);
         mfWorldZoomScaleFactor = mfDesiredWorldZoomFactor;
@@ -480,7 +480,7 @@ namespace BrnGui
             // DWARF local lfZoomScaleFactor (cpp:454).
             f32 lfZoomScaleFactor = mfZoomScalFactors[meCurrentZoomFactor];
 
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 456);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 456);
 
             // DWARF: vpu::operator* (Vector4, VecFloat from the scalar), then Vector4::operator[]
             // and VecFloatRefIndex::operator*= (the swizzle-table store, ARTIST 0x82469BB0).

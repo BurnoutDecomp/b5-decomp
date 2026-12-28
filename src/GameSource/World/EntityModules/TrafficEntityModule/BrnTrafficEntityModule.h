@@ -2218,7 +2218,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     {
         CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2584);
         CGS_ASSERT_AT(luPlan < KU_PARAM_NUM_PLANS, "luPlan < KU_PARAM_NUM_PLANS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2585);
-        CGS_ASSERT_AT((maParams[luParam].mxFlags & Param::E_FLAG_ALIVE) != 0, "maParams[luParam].IsAlive()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2586);
+        CGS_ASSERT_AT(maParams[luParam].IsAlive(), "maParams[luParam].IsAlive()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2586);
         return &maParams[luParam].maPlans[luPlan];
     }
 
@@ -2228,7 +2228,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     {
         CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2602);
         CGS_ASSERT_AT(luPlan < KU_PARAM_NUM_PLANS, "luPlan < KU_PARAM_NUM_PLANS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2603);
-        CGS_ASSERT_AT((maParams[luParam].mxFlags & Param::E_FLAG_ALIVE) != 0, "maParams[luParam].IsAlive()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2604);
+        CGS_ASSERT_AT(maParams[luParam].IsAlive(), "maParams[luParam].IsAlive()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2604);
         return &maParams[luParam].maPlans[luPlan];
     }
 
@@ -2249,7 +2249,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
 
     inline void TrafficEntityModule::UpdateVehicleStuckSideTime(u32 luFlags, TrafficPhysicsInfo::EContactSideFlag leSide, f32 lfReset, f32 lfThreshold, f32* lpfTimer)
     {
-        CGS_ASSERT_AT(lpfTimer != 0,
+        CGS_ASSERT_AT(lpfTimer,
                    "lpfTimer", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2637);   // 0x82707F3C
 
         if ((luFlags & leSide) != 0)

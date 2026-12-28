@@ -148,7 +148,7 @@ namespace BrnGui
     // and forward to the component's transition-complete handler.
     void BrnShowtimeMessageComponent::TransitionCompleteCallback(void* lpUserData, u16 /*luFrame*/)
     {
-        CGS_ASSERT_AT(lpUserData != 0,
+        CGS_ASSERT_AT(lpUserData,
             "lpUserData",
                 "..\\..\\..\\GameSource\\Gui/Flow/Permanent/Components/BrnShowtimeMessageComponent.cpp", 190 /* ARTIST 0x8241665C */);
 

@@ -404,7 +404,7 @@ namespace Deformation
         mbFrozen = (lpUpdateEvent->mRigidBody.GetState() & rw::physics::FROZEN_BODY) != 0;
 
         // Tripwire: !IsJoinedToVehicle().
-        CGS_ASSERT_AT(!mbJoinedToVehicle, "!IsJoinedToVehicle()", KAC_BRNPHYSICALBODYPART_H, 621);
+        CGS_ASSERT_AT(!IsJoinedToVehicle(), "!IsJoinedToVehicle()", KAC_BRNPHYSICALBODYPART_H, 621);
 
         if ( !mbFrozen )   // if ( !*(this+486) )
         {
@@ -514,7 +514,7 @@ namespace Deformation
         Matrix44Affine lVehicleDeltaTransform;
         Vector3        lNewPointOnA;
 
-        CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == 6 || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == 7,
+        CGS_ASSERT_AT(lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART,
                    "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR_DEFORMABLE_PART || "
                    "lContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_DEFORMABLE_PART", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 678);
 

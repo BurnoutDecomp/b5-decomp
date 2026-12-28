@@ -216,7 +216,7 @@ namespace BrnNetwork
             *lpbWonRound                = mbWonRound;                  // +0x3E -> r10
 
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 "..\\..\\..\\GameSource\\Network/Messages/BrnPlayerFinishedRoundMessage.cpp", 170 /* ARTIST 0x8257DC04 */);
             return true;

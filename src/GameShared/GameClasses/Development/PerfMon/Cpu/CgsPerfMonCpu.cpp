@@ -54,7 +54,7 @@ namespace CgsDev
         miMaxMonitorCount = liMaxMonitors;
         mpMonitorsArray = static_cast<PerfMonCpuInstance*>(
             lpAllocator->AllocateMemoryResource(sizeof(PerfMonCpuInstance) * liMaxMonitors, 16, 0));
-        CGS_ASSERT_AT(mpMonitorsArray != 0, "mpMonitorsArray", gpcSource, 71);
+        CGS_ASSERT_AT(mpMonitorsArray, "mpMonitorsArray", gpcSource, 71);
         miMonitorCount = 0;
         meGameFrequency = E_PMF_60HZ;
         mbResetAllValues = true;
@@ -201,7 +201,7 @@ namespace CgsDev
     // ARTIST82824FF8. Trace values are zero in this build, independently of tag state.
     void PerfMonCpu::GetMonitorData(s32 liMonitorID, PerfMonCpuMonitorData* lpResult)
     {
-        CGS_ASSERT_AT(lpResult != 0, "lpResult", gpcSource, 315);
+        CGS_ASSERT_AT(lpResult, "lpResult", gpcSource, 315);
         CGS_ASSERT_AT(liMonitorID >= 0 && liMonitorID < miMonitorCount,
                       "liMonitorID >= 0 && liMonitorID < miMonitorCount", gpcSource, 316);
         lpResult->mpcName = mpMonitorsArray[liMonitorID].macName;

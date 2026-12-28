@@ -206,7 +206,7 @@ bool SweetenersEffect::Attach()
         static_cast<BrnSound::Logic::GlobalStateManager*>(
             static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetEnvironment().GetStateManager(0));
     mpFXBank = &lpGlobal->GetFxSpliceBank();
-    CGS_ASSERT_AT(mpFXBank != 0, "mpFXBank", BRN_SWEETENERSEFFECT_CPP_FILE, 618);
+    CGS_ASSERT_AT(mpFXBank, "mpFXBank", BRN_SWEETENERSEFFECT_CPP_FILE, 618);
 
     // ARTIST builds a local vehicleengine from the exhaust component's key (0x826FD930..93C: the Key
     // constructor 0x82696FE0); the effect reads this instance, not PhysicsControl's own view.
@@ -448,7 +448,7 @@ void SweetenersEffect::UpdateCarStart(f32 lfTimeStep)
 // started with the splice bank's sample, and the round-robin counter is the function-local static gsRoundRobin (0x8300C74C).
 void SweetenersEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", BRN_SWEETENERSEFFECT_CPP_FILE, 168);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", BRN_SWEETENERSEFFECT_CPP_FILE, 168);
     if (lpMessageHeader->GetEventId() == E_SOUND_MESSAGE_PLAY_BANG)
     {
         mfDelayToBang.Update(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetRandomGenerator()
@@ -647,7 +647,7 @@ void SweetenersEffect::ProcessUpdate()
     if (mSweetenerVoice.IsAlive())
     {
         f32 lfSweetenerVolume = GetRWACMixerOutputValue(mi16SweetenerSlot, Nicotine::DMixIO::DMX_VOL);
-        CGS_ASSERT_AT(GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT,
+        CGS_ASSERT_AT(E_SWEETENER_BANK_ELEMENT_COUNT > GetCurrentBankElement(),
             "E_SWEETENER_BANK_ELEMENT_COUNT > GetCurrentBankElement()", BRN_SWEETENERSEFFECT_CPP_FILE, 528);
         lfSweetenerVolume = maSweetenerInfo[GetCurrentBankElement()].mfVolume * lfSweetenerVolume;
         mSweetenerVoice.SetParameter(

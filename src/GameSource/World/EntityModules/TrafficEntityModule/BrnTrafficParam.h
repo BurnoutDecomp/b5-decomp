@@ -489,7 +489,7 @@ inline Vector3 ParamTransform::GetRight() const
 // builds the up axis. The IsSimilar tolerance at 0x820BA240 is SMALL_FLOAT (0x37800000).
 inline Vector3 ParamTransform::CalcUp() const
 {
-    CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(GetDirection(), GetRight(), VecFloat(rw::math::fpu::SMALL_FLOAT)),
+    CGS_ASSERT_AT(!IsSimilar(GetDirection(), GetRight()),
                "!IsSimilar( GetDirection(), GetRight() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 592);
 
     const Vector3 lUp = rw::math::vpu::Normalize(rw::math::vpu::Cross(GetDirection(), GetRight()));
@@ -621,9 +621,9 @@ inline void Param::GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u
         "muNextHistoryToWrite < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER",
             CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 769 /* ARTIST 0x8274FA64 */);
 
-    CGS_ASSERT_AT(lpOutSegmentIndex != 0,
+    CGS_ASSERT_AT(lpOutSegmentIndex,
         "lpOutSegmentIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 770 /* ARTIST 0x8274FA88 */);
-    CGS_ASSERT_AT(lpOutHullIndex != 0,
+    CGS_ASSERT_AT(lpOutHullIndex,
         "lpOutHullIndex", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 771 /* ARTIST 0x8274FAAC */);
 
     const u32 luIndexToRead =
@@ -677,7 +677,7 @@ inline void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
 inline void Param::SetDivorced()
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 847);
-    CGS_ASSERT_AT((mxFlags & E_FLAG_SHOULD_BE_REMOVED) == 0, "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 848);
+    CGS_ASSERT_AT(!ShouldBeRemoved(), "!ShouldBeRemoved()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 848);
 
     mxFlags |= E_FLAG_DIVORCED;
 }

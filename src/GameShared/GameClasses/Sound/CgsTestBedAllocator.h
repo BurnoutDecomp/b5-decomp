@@ -637,7 +637,7 @@ namespace TestBed
         else
         {
             lRes = mpAllocator->Allocate(lResDesc, 0);
-            CGS_ASSERT_AT(lRes.GetMemoryResource() == 0, "0 == lRes.GetMemoryResource()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 546);
+            CGS_ASSERT_AT(0 == lRes.GetMemoryResource(), "0 == lRes.GetMemoryResource()", CGS_ARTIST_CGSTESTBEDALLOCATOR_H_FILE, 546);
         }
 
         mbAllocEntered = false;

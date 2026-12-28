@@ -731,8 +731,8 @@ namespace Vehicle
         VecFloat lfMass;            // :326
         VecFloat lfOne;             // :327
 
-        CGS_ASSERT_AT(lpaWheelPositions != NULL, "lpaWheelPositions", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 329);
-        CGS_ASSERT_AT(lpafWheelRadii != NULL,    "lpafWheelRadii", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 330);
+        CGS_ASSERT_AT(lpaWheelPositions, "lpaWheelPositions", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 329);
+        CGS_ASSERT_AT(lpafWheelRadii,    "lpafWheelRadii", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 330);
 
         mfMass = GetSimpleAttribs()->GetMass();
         if (mfMass <= 0.0f)
@@ -826,7 +826,7 @@ namespace Vehicle
                                              const Vector3* lpWheelPositions,
                                              const f32* lpafWheelRadii)
     {
-        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 299);                 // BrnSimpleVehiclePhysics.cpp:299
+        CGS_ASSERT_AT(lpAttribs, "lpAttribs", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 299);                 // BrnSimpleVehiclePhysics.cpp:299
         mSimpleAttribs.SetupAttribs(lpAttribs);                  // bl @0x8262E190
         return SetAttributes(lpWheelPositions, lpafWheelRadii);  // bl @0x8262E1A0 (the 2-arg)
     }
@@ -932,7 +932,7 @@ namespace Vehicle
         mDeformableAABB = lrAABB;                // +0x6D0, four ld/std out of lAABB
         mOriginalAABB   = lrAABB;                // +0x6F0, the SAME source
 
-        CGS_ASSERT_AT(lpAttribs != 0, "lpAttribs", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 299);                                                    // :299
+        CGS_ASSERT_AT(lpAttribs, "lpAttribs", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 299);                                                    // :299
         mSimpleAttribs.SetupAttribs(lpAttribs);            // bl @0x8262FCB4 -- the second call
         SetAttributes(lpWheelPositions, lpafWheelRadii);   // bl @0x8262FCC4
 

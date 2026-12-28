@@ -69,7 +69,7 @@ bool LuaState::Prepare(CgsResource::LuaCodeResource* lpLuaCodeResource, CgsMemor
 // @ DWARF CgsLuaState.cpp:103 (folded in ARTIST).
 bool LuaState::Release()
 {
-    CGS_ASSERT_AT(mpLuaState != 0, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 105);
+    CGS_ASSERT_AT(mpLuaState, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 105);
     lua_close(mpLuaState);
     mpLuaState = 0;
     return true;
@@ -84,7 +84,7 @@ bool LuaState::IsLuaResourceValid() const
 // @ 0x82835DD0 -- uncompress the CgsID to its printable form, drop the space padding, push it.
 void LuaState::LuaPushId(CgsID lId)
 {
-    CGS_ASSERT_AT(mpLuaState != 0,
+    CGS_ASSERT_AT(mpLuaState,
         "mpLuaState", KAC_ARTIST_ASSERT_FILE, 438 /* ARTIST 0x82835E00 */);
     char lacId[KI_CGSID_STRING_LEN];
     CgsIDUnCompress(lId, lacId);
@@ -98,7 +98,7 @@ void LuaState::LuaPushId(CgsID lId)
 // @ 0x82836514 -- call the Lua global GetCurrentState() and compress its returned name.
 CgsID LuaState::GetCurrentState()
 {
-    CGS_ASSERT_AT(mpLuaState != 0, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 369);
+    CGS_ASSERT_AT(mpLuaState, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 369);
     CgsID lResult = CgsIDCompress("UNKNOWN");
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, KPC_GET_STATE_FUNCTION_NAME);
     lua_pcall(mpLuaState, 0, 1, 0);
@@ -114,7 +114,7 @@ CgsID LuaState::GetCurrentState()
 // Call the Lua global NextState(eventId) to advance the machine.
 void LuaState::NextState(CgsID lEventId)
 {
-    CGS_ASSERT_AT(mpLuaState != 0, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 341);
+    CGS_ASSERT_AT(mpLuaState, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 341);
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, KPC_NEXT_STATE_FUNCTION_NAME);
     LuaPushId(lEventId);
     lua_pcall(mpLuaState, 1, 0, 0);
@@ -125,7 +125,7 @@ void LuaState::NextState(CgsID lEventId)
 // @ 0x828360EC -- call <fn>(id) and read an integer result.
 int LuaState::GetInt(const char* lpcFunctionName, CgsID lVariableId)
 {
-    CGS_ASSERT_AT(mpLuaState != 0, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 169);
+    CGS_ASSERT_AT(mpLuaState, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 169);
     int liResult = 0;
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, lpcFunctionName);
     LuaPushId(lVariableId);
@@ -142,7 +142,7 @@ int LuaState::GetInt(const char* lpcFunctionName, CgsID lVariableId)
 // @ 0x82836234 -- call <fn>(id) and copy the string result into the caller's buffer.
 const char* LuaState::GetString(const char* lpcFunctionName, CgsID lVariableId, char* lpcOut, int liOutSize)
 {
-    CGS_ASSERT_AT(mpLuaState != 0, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 212);
+    CGS_ASSERT_AT(mpLuaState, "mpLuaState", KAC_ARTIST_ASSERT_FILE, 212);
     lpcOut[0] = '\0';
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, lpcFunctionName);
     LuaPushId(lVariableId);
@@ -165,7 +165,7 @@ const char* LuaState::GetString(const char* lpcFunctionName, CgsID lVariableId, 
 // Call <fn>(id, value) -- the value setters (folded in ARTIST; uniform pattern).
 void LuaState::SetInt(const char* lpcFunctionName, CgsID lVariableId, s32 liValue)
 {
-    CGS_ASSERT(mpLuaState != 0, "mpLuaState");
+    CGS_ASSERT(mpLuaState, "mpLuaState");
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, lpcFunctionName);
     LuaPushId(lVariableId);
     lua_pushinteger(mpLuaState, liValue);
@@ -175,7 +175,7 @@ void LuaState::SetInt(const char* lpcFunctionName, CgsID lVariableId, s32 liValu
 
 void LuaState::SetBool(const char* lpcFunctionName, CgsID lVariableId, bool lbValue)
 {
-    CGS_ASSERT(mpLuaState != 0, "mpLuaState");
+    CGS_ASSERT(mpLuaState, "mpLuaState");
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, lpcFunctionName);
     LuaPushId(lVariableId);
     lua_pushboolean(mpLuaState, lbValue ? 1 : 0);
@@ -185,7 +185,7 @@ void LuaState::SetBool(const char* lpcFunctionName, CgsID lVariableId, bool lbVa
 
 void LuaState::SetString(const char* lpcFunctionName, CgsID lVariableId, const char* lpcValue)
 {
-    CGS_ASSERT(mpLuaState != 0, "mpLuaState");
+    CGS_ASSERT(mpLuaState, "mpLuaState");
     lua_getfield(mpLuaState, LUA_GLOBALSINDEX, lpcFunctionName);
     LuaPushId(lVariableId);
     lua_pushstring(mpLuaState, lpcValue);

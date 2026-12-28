@@ -370,9 +370,8 @@ namespace BrnNetwork
         lpBuddyManager->miNumBuddiesAtUpload = 0;
         for (s32 liBuddyIndex = 0; liBuddyIndex < lpBuddyManager->GetNumBuddies(); ++liBuddyIndex)
         {
-            const bool lbGotName = lpBuddyManager->GetBuddyName(
-                liBuddyIndex, &lpBuddyManager->maBuddyListAtUpload[lpBuddyManager->miNumBuddiesAtUpload]);
-            CGS_ASSERT_AT(lbGotName,
+            CGS_ASSERT_AT(lpBuddyManager->GetBuddyName(
+                liBuddyIndex, &lpBuddyManager->maBuddyListAtUpload[lpBuddyManager->miNumBuddiesAtUpload]),
                 "lpBuddyManager->GetBuddyName( liBuddyIndex, &lpBuddyManager->maBuddyListAtUpload[lpBuddyManager->miNumBuddiesAtUpload] )",
                     CGS_ARTIST_FILE, 543 /* ARTIST 0x82591C90 */);
 

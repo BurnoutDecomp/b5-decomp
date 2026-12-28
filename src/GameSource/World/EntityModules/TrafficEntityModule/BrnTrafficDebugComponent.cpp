@@ -577,7 +577,7 @@ void DebugComponent::UpdateStats()
 bool DebugComponent::ShouldObjectBeCulled(const Vector3 lPos,
                                          CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 915);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 915);
     if (rw::math::vpu::MagnitudeSquared(lPos - lpDisplay->GetCameraPosition())
         < mfRenderCullDistance * mfRenderCullDistance)
     {
@@ -594,9 +594,9 @@ bool DebugComponent::ShouldSectionBeCulled(const Section* lpSection, const Hull*
 {
     // Assert lines 938..940 of the unity member (ARTIST 0x82750034 / 0x82750058 / 0x8275007C); DWARF
     // BrnTrafficDebugComponent.cpp:942 lpRung0, :948 lpRung1.
-    CGS_ASSERT_AT(lpSection != 0, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 938);
-    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 939);
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 940);
+    CGS_ASSERT_AT(lpSection, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 938);
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 939);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 940);
     const LaneRung* lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset];
     if (!ShouldObjectBeCulled(lpRung0->maPoints[0], lpDisplay))
     {
@@ -658,8 +658,8 @@ void DebugComponent::DrawSections(CgsDev::Debug3DImmediateRender* lpDisplay) con
 // ARTIST 0x82760C98.
 void DebugComponent::DrawSectionCurves(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT_AT(mpModule != 0, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1040);
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1041);
+    CGS_ASSERT_AT(mpModule, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1040);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1041);
     // DWARF: the loop block's local is uint32_t luHull, through Set::operator[] / GetLength; ARTIST
     // tests miHullToDrawFor == -1 first (bne to the single-hull call at the end).
     if (miHullToDrawFor == -1)
@@ -717,7 +717,7 @@ void DebugComponent::DrawSectionCurvesInHull(s32 liHull, CgsDev::Debug3DImmediat
     Vector3 lDir;
 
     const Hull* lpHull = mpModule->GetHull(liHull);
-    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1132);
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1132);
 
     for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
     {
@@ -1429,7 +1429,7 @@ void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDispla
             const TrafficPhysicsInfo* lpPhysicsInfo = mpModule->GetTrafficPhysicsInfoForVehicle(luVehicle);
 
             const VehicleTypeRuntime* lpVehicleTypeRuntime = mpModule->GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
-            CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2149);
+            CGS_ASSERT_AT(lpVehicleTypeRuntime, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2149);
 
             lMatrix = mpModule->GetVehicleTransform(luVehicle);
 
@@ -1680,7 +1680,7 @@ void DebugComponent::DrawAllKillZones(CgsDev::Debug3DImmediateRender* lpDisplay)
     TrafficData::KillZoneId lId;                                                      // :2516
     const KillZone* lpKillZone;                                                       // :2517
 
-    CGS_ASSERT_AT(mpModule != 0, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2519);
+    CGS_ASSERT_AT(mpModule, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2519);
     for (luKillZone = 0; luKillZone < mpModule->mpData->muNumKillZones; ++luKillZone)
     {
         lpKillZone = &mpModule->mpData->mpaKillZones[luKillZone];
@@ -1692,7 +1692,7 @@ void DebugComponent::DrawAllKillZones(CgsDev::Debug3DImmediateRender* lpDisplay)
 // ARTIST 0x827611A8.
 void DebugComponent::DrawRecentKillZones(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT_AT(mpModule != 0, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2545);
+    CGS_ASSERT_AT(mpModule, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2545);
     for (u32 luZone = 0; luZone < mpModule->mDEBUGRecentlyFiredKillZones.GetLength(); ++luZone)
     {
         const u64 luId = mpModule->mDEBUGRecentlyFiredKillZones.GetItem(luZone).mKillZoneId;
@@ -1728,7 +1728,7 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
     static const f32 KF_APPROX_MAX_VEHICLE_LENGTH = 18.0f; // 0x82009B9C, stored under the third guard bit (0x8275B738)
     static const f32 KF_EXTENSION_DISTANCE = KF_APPROX_MAX_VEHICLE_LENGTH;
 
-    CGS_ASSERT_AT(lpKillZone != 0, "lpKillZone", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2592);
+    CGS_ASSERT_AT(lpKillZone, "lpKillZone", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2592);
 
     lCentroid.SetZero();
     lfCentroidDivisor = 0.0f;
@@ -1822,7 +1822,7 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
 void DebugComponent::FireKillZone(void* lpUserData)
 {
     DebugComponent* const lpComponent = static_cast<DebugComponent*>(lpUserData);
-    CGS_ASSERT_AT(lpComponent != 0,
+    CGS_ASSERT_AT(lpComponent,
         "lpComponent", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2700 /* ARTIST 0x8275BB64 */);
     const u64 luKillZoneId = lpComponent->mpModule->mpData->mpaKillZoneIds[
         lpComponent->muKillZoneToFire];
@@ -1833,7 +1833,7 @@ void DebugComponent::FireKillZone(void* lpUserData)
 void DebugComponent::FireAirRam(void* lpUserData)
 {
     DebugComponent* const lpComponent = static_cast<DebugComponent*>(lpUserData);
-    CGS_ASSERT_AT(lpComponent != 0,
+    CGS_ASSERT_AT(lpComponent,
         "lpComponent", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2719 /* ARTIST 0x8275052C */);
     lpComponent->mpModule->meDEBUGAirRamToFire = lpComponent->miAirRamTypeToFire;
 }
@@ -1845,7 +1845,7 @@ void DebugComponent::DrawRearArticPoints(CgsDev::Debug3DImmediateRender* lpDispl
     Matrix44Affine lMatrix;
     u32 luVehicle;
 
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2739);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2739);
 
     for (luVehicle = 0; luVehicle < KU_MAX_STANDARD_TRAFFIC; ++luVehicle)
     {
@@ -1872,7 +1872,7 @@ void DebugComponent::DrawFrontArticPoints(CgsDev::Debug3DImmediateRender* lpDisp
     Matrix44Affine lMatrix;
     u32 luVehicle;
 
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2787);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2787);
 
     for (luVehicle = 0; luVehicle < KU_MAX_TRAILER_TRAFFIC; ++luVehicle)
     {
@@ -1898,7 +1898,7 @@ void DebugComponent::DrawAxles(CgsDev::Debug3DImmediateRender* lpDisplay) const
     Matrix44Affine lVehicleTransform;
     u32 luVehicle;
 
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2830);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2830);
 
     for (luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
     {
@@ -1931,7 +1931,7 @@ void DebugComponent::DrawAxles(CgsDev::Debug3DImmediateRender* lpDisplay) const
 // ARTIST 0x8275BBC0. The original validates xyz by self-equality (NaN only).
 void DebugComponent::DrawAxle(const Axle* lpAxle, CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT_AT(lpAxle != 0, "lpAxle", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2876);
+    CGS_ASSERT_AT(lpAxle, "lpAxle", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2876);
 
     const Vector3 lPos = lpAxle->mPosAndWheelRadius.GetVector3();
     if (rw::math::vpu::IsValid(lPos))
@@ -1965,7 +1965,7 @@ void DebugComponent::DrawHorns(CgsDev::Debug3DImmediateRender* lpDisplay) const
     Matrix44Affine lVehicleTransform;
     u32 luVehicle;
 
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2922);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2922);
 
     for (luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
     {
@@ -2224,13 +2224,13 @@ void DebugComponent::DrawShowtime(CgsDev::Debug3DImmediateRender* lpDisplay) con
     for (u32 luIndex = 0; luIndex < mpModule->muShowtimeVehicleInfoCount; ++luIndex)
     {
         const ShowtimeVehicleInfo* lpShowtimeInfo = &mpModule->maShowtimeVehicleInfoList[luIndex];
-        CGS_ASSERT_AT(lpShowtimeInfo != 0, "lpShowtimeInfo", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3364);
+        CGS_ASSERT_AT(lpShowtimeInfo, "lpShowtimeInfo", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3364);
 
         const Matrix44Affine lVehicleTransform = mpModule->GetVehicleTransform(lpShowtimeInfo->muVehicleIndex);
         const Vector3 lVehiclePos = lVehicleTransform.GetW();
 
         const Vehicle* lpVehicle = mpModule->GetVehicle(lpShowtimeInfo->muVehicleIndex);
-        CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3370);
+        CGS_ASSERT_AT(lpVehicle, "lpVehicle", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3370);
 
         if ((lpShowtimeInfo->muFlags & 2) != 0)
         {
@@ -2292,7 +2292,7 @@ void DebugComponent::OnKillNearPlayer(void* lpUserData)
 // muCurrentVehicleToPick must be mutable (same real u32 member, no new storage).
 void DebugComponent::DrawPickedVehicle(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT_AT(mpModule != 0, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3483);
+    CGS_ASSERT_AT(mpModule, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3483);
 
     const Matrix44Affine lCameraTransform = mpModule->mCameraLastFrame.GetTransform();
     rw::RGBA lCamBoxColour(255, 255, 0, 255);
@@ -2371,7 +2371,7 @@ void DebugComponent::OnPickVehicle(void* lpUserData)
 void DebugComponent::ReloadBehaviourData(void* lpUserData)
 {
     DebugComponent* const lpComponent = static_cast<DebugComponent*>(lpUserData);
-    CGS_ASSERT_AT(lpComponent != 0,
+    CGS_ASSERT_AT(lpComponent,
         "lpComponent", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3593 /* ARTIST 0x827614FC */);
     lpComponent->mpModule->mFuzzyBehaviours.ReloadBehaviours();
 }
@@ -2451,7 +2451,7 @@ void DebugComponent::RenderVerticalMeter(CgsDev::Debug3DImmediateRender* lpDispl
                                          rw::RGBA lBarScaleColour, rw::RGBA lBarMarkerColour,
                                          f32 lfReadingMax, f32 lfReading) const
 {
-    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3926);
+    CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3926);
 
     Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBasePosition, lpDisplay->GetViewProjectionMatrix());
     if (lScreenBase.GetZ() < 0.001f /* 0x820C0BC4 */)

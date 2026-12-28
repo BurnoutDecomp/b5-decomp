@@ -388,13 +388,13 @@ private:
 // shared copy 0x82765A10 five times and inlines the last one (0x82798390..0x827983C0).
 inline AIModule::EPrepareStage operator++(AIModule::EPrepareStage& leEnumIndex, int)
 {
-    AIModule::EPrepareStage leOldValue = leEnumIndex;
+    AIModule::EPrepareStage leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<AIModule::EPrepareStage>(static_cast<int>(leEnumIndex) + 1);
     CGS_ASSERT_AT(leEnumIndex <= AIModule::E_PREPARESTAGE_DONE,
         "leEnumIndex <= AIModule::E_PREPARESTAGE_DONE",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 418 /* ARTIST 0x82765A3C */);
 
-    return leOldValue;
+    return leOldEnumIndex;
 }
 AIModule::EReleaseStage operator++(AIModule::EReleaseStage& leEnumIndex, int);   // the release-stage twin
 }

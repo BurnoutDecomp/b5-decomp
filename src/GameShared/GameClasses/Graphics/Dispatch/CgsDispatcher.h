@@ -463,7 +463,7 @@ inline void DispatchBin::BeginPacket()
         "m_pNextWord != NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 455 /* ARTIST 0x822A06F4 */);
     CGS_ASSERT_AT(m_pPacketStart == NULL,
         "m_pPacketStart == NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 456 /* ARTIST 0x822A071C */);
-    CGS_ASSERT_AT(static_cast<u32>(m_pNextWord - m_pBin) < m_uSize,
+    CGS_ASSERT_AT(uint32_t(m_pNextWord - m_pBin) < m_uSize,
         "uint32_t( m_pNextWord - m_pBin ) < m_uSize",
             CGS_ARTIST_CGSDISPATCHER_H_FILE, 457 /* ARTIST 0x822A0754 */);
 
@@ -544,7 +544,7 @@ inline void DispatchList::Submit(u64 lu64SortKey, DispatchCommand* lpPacket)
     const u32 luNextSlot = mpBlockListTail->muKeyCount;
     mpBlockListTail->mpKeyArray[luNextSlot].mu64Whole = luKeyWhole;
 
-    CGS_ASSERT_AT(static_cast<u32>(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET,
+    CGS_ASSERT_AT(uint32_t(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET,
                   "uint32_t(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET",
                   CGS_ARTIST_CGSDISPATCHER_H_FILE, 588);
 

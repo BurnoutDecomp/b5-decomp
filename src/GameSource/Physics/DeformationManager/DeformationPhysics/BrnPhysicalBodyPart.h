@@ -569,7 +569,7 @@ namespace BrnPhysics { namespace Deformation {
     // twice, each with its own vcfsx one) and the vmulfp128 against the splatted rotation.
     inline VecFloat PhysicalBodyPart::GetJointRotationProportion() const
     {
-        CGS_ASSERT_AT(mbJoinedToVehicle, "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE, 743);
+        CGS_ASSERT_AT(IsJoinedToVehicle(), "IsJoinedToVehicle()", CGS_ARTIST_BRNPHYSICALBODYPART_H_FILE, 743);
 
         const VecFloat lvfMaxJointAngle = mLocalInitialComPositionPlusMaxJointAngle.GetPlus();
         const VecFloat lvfJointRotation = mLocalJointPositionPlusRotation.GetPlus();

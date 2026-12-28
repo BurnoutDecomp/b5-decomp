@@ -114,7 +114,7 @@ namespace CgsGraphics
         const rw::math::vpu::Matrix44Affine* const* lpaModelInstancingArray,
         const rw::math::vpu::Vector4* lpaModelInstancingIndexArray)
     {
-        CGS_ASSERT_AT(liModelInstanceCount <= static_cast<s32>(KU_MAX_INSTANCES_PER_GROUP),
+        CGS_ASSERT_AT(liModelInstanceCount <= int32_t(Model::KU_MAX_INSTANCES_PER_GROUP),
                    "liModelInstanceCount <= int32_t(Model::KU_MAX_INSTANCES_PER_GROUP)", CGS_ARTIST_CGSMODEL_FILE, 558);
         CGS_ASSERT_AT(lpaModelInstancingArray != 0, "lpaModelInstancingArray != NULL", CGS_ARTIST_CGSMODEL_FILE, 559);
 

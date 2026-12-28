@@ -99,7 +99,7 @@ namespace BrnGui
     void CrashNavProfile::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm,
                                     ProfileManager& lrProfileManager)
     {
-        CGS_ASSERT_AT(lpFsm != 0,
+        CGS_ASSERT_AT(lpFsm,
             "lpFsm",
                 CGS_ARTIST_FILE, 85 /* ARTIST 0x824B7AC4 */);
 

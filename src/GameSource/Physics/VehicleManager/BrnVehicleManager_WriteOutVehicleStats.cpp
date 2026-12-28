@@ -173,7 +173,7 @@ void VehicleManager::WriteOutVehicleStats(VehicleOutputInterface* lpOutputInterf
 
         // 0x8263F7B4..0x8263F7CC: rw::math::vpu::IsValid over the 16-byte GetSteeringAngle return
         // (`lvx128 v0 ; vcmpeqfp. v0,v0,v0 ; mfocrf ; rlwinm`).
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpRaceCar->GetSteeringAngle()),
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(maRaceCarVehicles[liRaceCar].GetSteeringAngle()),
                    "RwMath::IsValid( maRaceCarVehicles[liRaceCar].GetSteeringAngle() )", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 7294);
 
         // The console's four-wheel publish loop @0x8263F7F4, verbatim: one call per wheel, bool

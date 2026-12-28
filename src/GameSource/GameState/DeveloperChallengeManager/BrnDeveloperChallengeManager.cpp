@@ -130,8 +130,8 @@ void DeveloperChallengeManager::SetChallengeCompleted(s32 liChallengeIndex)
         CGS_ASSERT_STREAM_AT(liChallengeIndex < E_DEV_CHALLENGE_COUNT,
                              "Out of range developer challnge" << liChallengeIndex << ".\n",
                              CGS_ARTIST_FILE, 683);
-        CGS_ASSERT_AT(mpProgressionManager != 0,             "mpProgressionManager", CGS_ARTIST_FILE, 685);
-        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 686);
+        CGS_ASSERT_AT(mpProgressionManager,             "mpProgressionManager", CGS_ARTIST_FILE, 685);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile(), "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 686);
 
         // Persist the completion on the player's Profile, then record it locally in the bit set.
         mpProgressionManager->GetProfile()->SetDeveloperChallengeComplete(liChallengeIndex);
@@ -145,8 +145,8 @@ void DeveloperChallengeManager::SetChallengeCompleted(s32 liChallengeIndex)
 // ----------------------------------------------------------------------------
 bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
 {
-    CGS_ASSERT_AT(mpGameStateModule != 0,                "mpGameStateModule", CGS_ARTIST_FILE, 710);
-    CGS_ASSERT_AT(mpGameStateModule->GetVehicleList() != 0, "mpGameStateModule->GetVehicleList()", CGS_ARTIST_FILE, 711);
+    CGS_ASSERT_AT(mpGameStateModule,                "mpGameStateModule", CGS_ARTIST_FILE, 710);
+    CGS_ASSERT_AT(mpGameStateModule->GetVehicleList(), "mpGameStateModule->GetVehicleList()", CGS_ARTIST_FILE, 711);
 
     CgsID lCurrentId = lCarId;
     while (lCurrentId != 0)
@@ -160,7 +160,7 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
         // The CgsID overload of GetVehicleData is header-inline (VehicleList.h:109): a negative index
         // gives NULL and shares the SAME null-entry assert path as a missing entry (asm 0x8237F820).
         const BrnResource::VehicleListEntry* lpVehicleListEntry = lpVehicleList->GetVehicleData(lCurrentId);
-        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 726);
+        CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 726);
 
         // Walk up to the parent car (0 == no parent -> chain ends).
         lCurrentId = lpVehicleListEntry->GetParentId();
@@ -174,8 +174,8 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
 // ----------------------------------------------------------------------------
 __forceinline bool DeveloperChallengeManager::IsChallengeCompleted(s32 liChallengeIndex) const
 {
-    CGS_ASSERT_AT(mpProgressionManager != 0, "mpProgressionManager", CGS_ARTIST_FILE, 664);
-    CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+    CGS_ASSERT_AT(mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 664);
+    CGS_ASSERT_AT(mpProgressionManager->GetProfile(), "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
     return mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(liChallengeIndex);
 }
 
@@ -246,8 +246,8 @@ void DeveloperChallengeManager::OnTakedownChain(s32 liChainLength)
         }
 
         // Car-specific variant: the chain happened in a car descended from "PUSRI01".
-        CGS_ASSERT_AT(mpProgressionManager != 0,                      "mpProgressionManager", CGS_ARTIST_FILE, 544);
-        CGS_ASSERT_AT(mpProgressionManager->GetCurrentCarData() != 0, "mpProgressionManager->GetCurrentCarData()", CGS_ARTIST_FILE, 545);
+        CGS_ASSERT_AT(mpProgressionManager,                      "mpProgressionManager", CGS_ARTIST_FILE, 544);
+        CGS_ASSERT_AT(mpProgressionManager->GetCurrentCarData(), "mpProgressionManager->GetCurrentCarData()", CGS_ARTIST_FILE, 545);
 
         const CgsID lCurrentCarId = mpProgressionManager->GetCurrentCarData()->GetId();
         const CgsID lTargetCarId  = CgsIDCompress("PUSRI01");
@@ -452,14 +452,14 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
     {
     case 3:
     {
-        CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 335);
+        CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 335);
         const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
         CGS_ASSERT_AT((lePlayerRaceCarIndex > ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
                    && (lePlayerRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "( leLocalPlayerRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) "
                    "&& ( leLocalPlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 337);
 
-        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 340);
+        CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 340);
         CarData* lpCarData = mpScoringSystem->GetCarData(lePlayerRaceCarIndex);   // 0x8231DCD0
 
         // `lwz r11, 0xFC(r3) ; cmpwi 0 ; ble` 0x8238DE64: CarScoreData::miBarrelRollCount (written by
@@ -470,7 +470,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
             // module's embedded mLastActiveRaceCarInterface, then the `lpActiveCarInterface` assert (:346).
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
                 lpActiveCarInterface = mpGameStateModule->GetLastActiveRaceCarInterface();
-            CGS_ASSERT_AT(lpActiveCarInterface != 0, "lpActiveCarInterface", CGS_ARTIST_FILE, 346);
+            CGS_ASSERT_AT(lpActiveCarInterface, "lpActiveCarInterface", CGS_ARTIST_FILE, 346);
 
             // Car-specific race win: the active car's model id (the interface's GetCarModelId, 0x82277A18)
             // descends from "PUSCV01" (0x82031D7C); CgsIDCompress runs first (0x8238DEA8), then GetCarModelId.
@@ -497,7 +497,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
     }
     case 7:
     {
-        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 369);
+        CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 369);
 
         // The online vs offline stunt scorer is selected by game mode (0x8238DB64..0x8238DB7C: +0x2620 / +0x350).
         StuntModeScoring* lpStuntScorer = mpScoringSystem->GetStuntScorer(mpGameStateModule->IsOnlineGameMode());
@@ -541,10 +541,10 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
 void DeveloperChallengeManager::PreWorldUpdate(const GameStateModuleIO::PreWorldInputBuffer* lpPreWorldInputBuffer,
                                                GameStateModuleIO::OutputBuffer*         lpOutput)
 {
-    CGS_ASSERT_AT(lpPreWorldInputBuffer != 0, "lpPreWorldInputBuffer", CGS_ARTIST_FILE, 155);
-    CGS_ASSERT_AT(lpPreWorldInputBuffer->GetTimerStatusInterface() != 0,
+    CGS_ASSERT_AT(lpPreWorldInputBuffer, "lpPreWorldInputBuffer", CGS_ARTIST_FILE, 155);
+    CGS_ASSERT_AT(lpPreWorldInputBuffer->GetTimerStatusInterface(),
                "lpPreWorldInputBuffer->GetTimerStatusInterface()", CGS_ARTIST_FILE, 156);
-    CGS_ASSERT_AT(lpPreWorldInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus() != 0,
+    CGS_ASSERT_AT(lpPreWorldInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus(),
                "lpPreWorldInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()", CGS_ARTIST_FILE, 157);
 
     // Current race time = Time::GetFloatVal() of the sim timer status's time (the int at
@@ -559,7 +559,7 @@ void DeveloperChallengeManager::PreWorldUpdate(const GameStateModuleIO::PreWorld
     // mBeatTheTeamGame.IsEnabled()) and skips to the epilogue with it clear.
     if (BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsEnabled())
     {
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 162);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 162);
 
         // 0x8238D798..0x8238D7D0: the one-word FastBitArray<15>::IsZero loop over the u64 field at +0x98;
         // NON-ZERO == "challenges completed since the last publish" -> post.
@@ -575,7 +575,7 @@ void DeveloperChallengeManager::PreWorldUpdate(const GameStateModuleIO::PreWorld
         // copy of the bitset is read from ARTIST's `ld / std` pair before the queue lookup.
         if (!maCompletedChallenges.IsZero())
         {
-            CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 169);
+            CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 169);
 
             // GameStateModuleIO::GameActionQueue is the real VariableEventQueue<13312,16> typedef now
             // and GetGameActionQueue() is bodied + mounted (BrnGameStateModuleIO.cpp).

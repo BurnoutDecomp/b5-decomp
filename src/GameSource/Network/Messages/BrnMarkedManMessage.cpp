@@ -73,7 +73,7 @@ namespace BrnNetwork
 
     bool MarkedManMessage::Retrieve(NetworkPlayerID* lpMarkedMan, bool* lpbFinalAnswer)
     {
-        CGS_ASSERT_AT(lpMarkedMan != 0,
+        CGS_ASSERT_AT(lpMarkedMan,
             "lpMarkedMan",
             CGS_ARTIST_FILE, 109 /* ARTIST 0x8257E96C */);
         CGS_ASSERT_AT(lpbFinalAnswer != 0,
@@ -87,7 +87,7 @@ namespace BrnNetwork
             *lpMarkedMan    = mMarkedMan;
             *lpbFinalAnswer = mbFinalAnswer;
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 121 /* ARTIST 0x8257E9E4 */);
             return true;

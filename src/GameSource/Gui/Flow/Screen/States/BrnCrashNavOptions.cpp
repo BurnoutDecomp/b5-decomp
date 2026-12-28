@@ -274,7 +274,7 @@ namespace BrnGui
     // tab expects and ask the view to play the movie. Returns true once declared.
     bool CrashNavOptions::UpdateLoading()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 347);   // cpp:347
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 347);   // cpp:347
 
         bool lbReturnValue = false;   // DWARF local cpp:350
 
@@ -295,7 +295,7 @@ namespace BrnGui
     // build the four rows. This is the first frame the tab can be read or driven.
     bool CrashNavOptions::UpdateWFInit()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 385);   // cpp:385
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 385);   // cpp:385
 
         bool lbReturnValue = false;
 
@@ -621,7 +621,7 @@ namespace BrnGui
 
     void CrashNavOptions::SetSettingsFromProfile()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 853);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 853);
         mOptionsData.SetFromProfile(mpGuiCache->GetMenuOptionsData());
     }
 
@@ -632,8 +632,8 @@ namespace BrnGui
     // this is the call that was missing.
     void CrashNavOptions::ApplyAndSaveSettings()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 867 /* ARTIST 0x824CDD38 */);             // cpp:867
-        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 868 /* ARTIST 0x824CDD60 */); // cpp:868
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 867 /* ARTIST 0x824CDD38 */);             // cpp:867
+        CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 868 /* ARTIST 0x824CDD60 */); // cpp:868
 
         mOptionsData.SetToProfile(mpGuiCache->GetMenuOptionsData());
         mOptionsData.OutputEvents(mpGuiCache->GetMenuOptionsData(), mpStateInterface);
@@ -646,7 +646,7 @@ namespace BrnGui
     // Publish the model's CURRENT (uncommitted) volumes so scrubbing is audible.
     void CrashNavOptions::UpdateSoundSettings()
     {
-        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 927 /* ARTIST 0x824CDF38 */);
+        CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 927 /* ARTIST 0x824CDF38 */);
 
         GuiEventAudioSettings lAudioSettingsEvent;   // DWARF cpp:929
         lAudioSettingsEvent.miMusicVolume = static_cast<s32>(mOptionsData.GetMusicVolume());
@@ -658,7 +658,7 @@ namespace BrnGui
     // The inverse: republish the PROFILE's volumes, undoing an abandoned scrub.
     void CrashNavOptions::RestoreSoundSettings()
     {
-        CGS_ASSERT_AT((mpStateInterface != 0) && (mpGuiCache != 0),
+        CGS_ASSERT_AT((mpStateInterface) && (mpGuiCache),
                    "( mpStateInterface ) && ( mpGuiCache )", CGS_ARTIST_FILE, 886);   // cpp:886
 
         // DWARF local lAudioSettingsEvent (cpp:888); GetMenuOptionsData() per read, no profile local.
@@ -671,7 +671,7 @@ namespace BrnGui
     // ---- RestoreVoipSettings @0x824CDE68 -------------------------------------------
     void CrashNavOptions::RestoreVoipSettings()
     {
-        CGS_ASSERT_AT((mpStateInterface != 0) && (mpGuiCache != 0),
+        CGS_ASSERT_AT((mpStateInterface) && (mpGuiCache),
                    "( mpStateInterface ) && ( mpGuiCache )", CGS_ARTIST_FILE, 906 /* ARTIST 0x824CDEAC */);   // cpp:906
 
         GuiEventCrashNavVoipVolume lVoipEvent;

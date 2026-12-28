@@ -74,7 +74,7 @@ namespace BrnNetwork
     // flag is set, then clears it. Returns whether anything was retrieved.
     bool BurningHomeRunSwitchRunnerMessage::Retrieve(NetworkPlayerID* lpNewRunnerID)
     {
-        CGS_ASSERT_AT(lpNewRunnerID != 0,
+        CGS_ASSERT_AT(lpNewRunnerID,
             "lpNewRunnerID",
             "..\\..\\..\\GameSource\\Network/Messages/BrnBurningHomeRunSwitchRunnerMessage.cpp", 98 /* ARTIST 0x8257F2E4 */);
 

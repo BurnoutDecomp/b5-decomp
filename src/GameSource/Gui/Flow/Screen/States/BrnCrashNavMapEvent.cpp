@@ -201,7 +201,7 @@ namespace BrnGui
     // =================================================================================
     void CrashNavMapEvent::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
     {
-        CGS_ASSERT_AT(lpFsm != 0,
+        CGS_ASSERT_AT(lpFsm,
             "lpFsm",
                 "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapEvent.cpp", 61 /* ARTIST 0x824B7538 */);                                   // cpp:61
 
@@ -526,7 +526,7 @@ namespace BrnGui
             break;
 
         case E_CREATE_EVENT_EDIT_MODIFIER:
-            CGS_ASSERT_AT(mpGuiKeyboard != 0, "mpGuiKeyboard", CGS_ARTIST_FILE, 493);               // cpp:493
+            CGS_ASSERT_AT(mpGuiKeyboard, "mpGuiKeyboard", CGS_ARTIST_FILE, 493);               // cpp:493
             meCreateEventStage = E_CREATE_EVENT_KEYBOARD;
 
             mpGuiKeyboard->Show(KPC16_DEFAULT_EVENT_NAME, KPC16_DIALOG_TITLE,
@@ -619,7 +619,7 @@ namespace BrnGui
             {
                 const GuiEventKeyboardResponse* lpKeyboardResponse =
                     static_cast<const GuiEventKeyboardResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard != 0,
+                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard,
                            "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 170);
                 mpGuiKeyboard = lpKeyboardResponse->lpKeyboard;
                 break;

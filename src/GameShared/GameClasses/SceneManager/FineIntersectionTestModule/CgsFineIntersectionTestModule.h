@@ -132,28 +132,26 @@ namespace CgsSceneManager
     // Post-increment over the prepare/release stage enums (used by Prepare/Release to
     // advance the handshake). DecFIGS CgsFineIntersectionTestModule.h:137-138.
     inline FineIntersectionTestModule::EFineIntersectionTestPrepareStage
-    operator++(FineIntersectionTestModule::EFineIntersectionTestPrepareStage& leStage, int)
+    operator++(FineIntersectionTestModule::EFineIntersectionTestPrepareStage& leEnumIndex, int)
     {
-        const FineIntersectionTestModule::EFineIntersectionTestPrepareStage leOld = leStage;
-        const s32 liNextStage = static_cast<s32>(leOld) + 1;
-        leStage = static_cast<FineIntersectionTestModule::EFineIntersectionTestPrepareStage>(liNextStage);
-        CGS_ASSERT_AT(liNextStage <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE,
+        const FineIntersectionTestModule::EFineIntersectionTestPrepareStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<FineIntersectionTestModule::EFineIntersectionTestPrepareStage>(leOldEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE,
                       "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_PREPARE_DONE",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
                       "FineIntersectionTestModule/CgsFineIntersectionTestModule.h", 137);
-        return leOld;
+        return leOldEnumIndex;
     }
 
     inline FineIntersectionTestModule::EFineIntersectionTestReleaseStage
-    operator++(FineIntersectionTestModule::EFineIntersectionTestReleaseStage& leStage, int)
+    operator++(FineIntersectionTestModule::EFineIntersectionTestReleaseStage& leEnumIndex, int)
     {
-        const FineIntersectionTestModule::EFineIntersectionTestReleaseStage leOld = leStage;
-        const s32 liNextStage = static_cast<s32>(leOld) + 1;
-        leStage = static_cast<FineIntersectionTestModule::EFineIntersectionTestReleaseStage>(liNextStage);
-        CGS_ASSERT_AT(liNextStage <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE,
+        const FineIntersectionTestModule::EFineIntersectionTestReleaseStage leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<FineIntersectionTestModule::EFineIntersectionTestReleaseStage>(leOldEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE,
                       "leEnumIndex <= FineIntersectionTestModule::E_FINE_INTERSECTION_RELEASE_DONE",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
                       "FineIntersectionTestModule/CgsFineIntersectionTestModule.h", 138);
-        return leOld;
+        return leOldEnumIndex;
     }
 }

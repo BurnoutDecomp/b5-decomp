@@ -44,7 +44,7 @@ namespace BrnReplays
     {
         BaseSerialiser::Lock();
         EffectsSerialiserStaticLayout* lpStatic = GetStaticLayout();
-        CGS_ASSERT_AT(lpStatic != 0, "lpStatic", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayEffectsSerialiser.cpp", 69);
+        CGS_ASSERT_AT(lpStatic, "lpStatic", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayEffectsSerialiser.cpp", 69);
         // ARTIST 0x82650558..0x826505C8: the inlined stalled / preparing / restoring predicates,
         // then the recording / playing if-else chain.
         if (!IsStalled() && !IsPreparing() && !IsRestoring())

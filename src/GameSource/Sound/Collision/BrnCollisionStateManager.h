@@ -163,7 +163,7 @@ unsigned int CrashBinUtils< CrashBin >::GetSampleIds(
 {
     CGS_ASSERT_AT( lpfnGetArrayItem != 0, "lpGetArrayItem", CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 287 );
     CGS_ASSERT_AT( lpfnGetArraySize != 0, "lpGetArraySize", CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 288 );
-    CGS_ASSERT_AT( lpauArray        != 0, "lpauArray",      CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 289 );
+    CGS_ASSERT_AT( lpauArray, "lpauArray",      CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 289 );
 
     unsigned int luNumCollisions = ( lpCrashBin->*lpfnGetArraySize )();
 

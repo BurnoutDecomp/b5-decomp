@@ -63,8 +63,8 @@ void TableCell::SetText(const char* lpacText)
 // Inlined into TableRow::AppendExpectedAptComponent (ARTIST 0x824E4E6C..0x824E4EC0; asserts BrnTableCell.cpp:102/:103).
 void TableCell::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
 {
-    CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_BRNTABLECELL_FILE2, 102);
-    CGS_ASSERT_AT(mpComponent != 0, "mpComponent", CGS_ARTIST_BRNTABLECELL_FILE2, 103);
+    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNTABLECELL_FILE2, 102);
+    CGS_ASSERT_AT(mpComponent, "mpComponent", CGS_ARTIST_BRNTABLECELL_FILE2, 103);
 
     lpGuiCache->AppendExpectedAptComponent(leFlow, mpComponent->GetName());
 }

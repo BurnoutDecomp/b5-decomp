@@ -185,7 +185,7 @@ namespace CgsModule
         mbIsConstructed = true;
         miFirstEventOffset = liFirstEventOffset;
 
-        CGS_ASSERT_AT(liFirstEventOffset >= 0,
+        CGS_ASSERT_AT(miFirstEventOffset >= 0,
             "miFirstEventOffset >= 0", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 226);
         CGS_ASSERT_AT(((reinterpret_cast<s32>(macData) + miFirstEventOffset) % ALIGN) == 0,
                    "( ( (int32_t)&macData[0] + miFirstEventOffset ) % Alignment ) == 0", CGS_ARTIST_CGSVARIABLEEVENTQUEUE_H_FILE, 227);

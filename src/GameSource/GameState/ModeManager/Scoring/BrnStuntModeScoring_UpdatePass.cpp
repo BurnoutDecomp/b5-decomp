@@ -227,7 +227,7 @@ namespace BrnGameState
         // E_STUNT_TYPE_COUNT == 15, but the original build's count (and mStuntTypeInfo[18] /
         // maStuntTypeScoreCount[18]) is 18 -- the asm indexes up to type 17. FLAG: the committed
         // E_STUNT_TYPE_COUNT (15) disagrees with the asm's 18-wide range; the literal 18 is faithful.
-        CGS_ASSERT_AT(leStuntType > E_STUNT_TYPE_INVALID && static_cast<s32>(leStuntType) < 18,
+        CGS_ASSERT_AT(leStuntType > E_STUNT_TYPE_INVALID && leStuntType < E_STUNT_TYPE_COUNT,
                    "leStuntType > E_STUNT_TYPE_INVALID && leStuntType < E_STUNT_TYPE_COUNT", CGS_ARTIST_FILE, 1047);
 
         if (!mbStuntInProgress)
@@ -467,7 +467,7 @@ namespace BrnGameState
             lEvent.miFlatSpins         = static_cast<s16>(mRecentStunt.muFlatSpins);
             lEvent.miBarrelRolls       = static_cast<s16>(mRecentStunt.muBarrelRolls);
 
-            CGS_ASSERT_AT(lpOutputActionQueue != 0,
+            CGS_ASSERT_AT(lpOutputActionQueue,
                 "lpOutputActionQueue",
                     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
                     "../GameState/ModeManager/Scoring/BrnStuntModeScoring.cpp", 163 /* ARTIST 0x82344748 */);

@@ -198,7 +198,7 @@ void DualGinsuExhaustEffect::ProcessUpdate()
 {
     DualGinsuEffect::ProcessUpdate();
 
-    CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_DUALGINSUEFFECT_CPP_FILE, 1445);
+    CGS_ASSERT_AT(mpPhysicsControl, "mpPhysicsControl", BRN_DUALGINSUEFFECT_CPP_FILE, 1445);
 
     // The reverse whine rides LoopVoiceSpec: its send name (0x830086AC) and its parameter 0 name (pitch, 0x8300A690).
     const f32 lfGain = GetRWACMixerOutputValue(6, Nicotine::DMixIO::DMX_VOL);

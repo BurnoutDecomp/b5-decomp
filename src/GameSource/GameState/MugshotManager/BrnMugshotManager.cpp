@@ -250,11 +250,11 @@ bool MugshotManager::DoesPlayerHaveACamera(::EActiveRaceCarIndex lePlayerRaceCar
 // ---------------------------------------------------------------------------
 void MugshotManager::UpdateCameraStatusData(const GameStateModuleIO::PreWorldInputBuffer* lpInput)
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 461);
+    CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 461);
 
     const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface* lpPlayerStatusInterface =
         lpInput->GetPlayerStatusInterface();
-    CGS_ASSERT_AT(lpPlayerStatusInterface != 0, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 463);
+    CGS_ASSERT_AT(lpPlayerStatusInterface, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 463);
 
     // DWARF cpp:457 liPlayerIndex, cpp:458 lpPlayerStatusInterface, and the block local lpPlayerData (cpp:468). The PS3 line
     // table (0x24C8B4..) re-reads the player count in the loop test (cpp:466), takes the record through the header-inline
@@ -292,8 +292,8 @@ void MugshotManager::StartMugshotCapture(GameStateModuleIO::OutputBuffer* lpOutp
     ::EActiveRaceCarIndex leImageShowRaceCarIndex;
     GameStateModuleIO::PaybackMugshotAction lMugshotPrepareCaptureAction;
 
-    CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 209);
-    CGS_ASSERT_AT(mpGameStateModule->GetModeManager() != 0, "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 210);
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 209);
+    CGS_ASSERT_AT(mpGameStateModule->GetModeManager(), "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 210);
 
     // Nothing starts while paused, nor in a post-event state unless it is the victory mugshot (cpp:211).
     if (!mbIsAnythingPaused
@@ -326,8 +326,8 @@ void MugshotManager::StartMugshotCapture(GameStateModuleIO::OutputBuffer* lpOutp
                     lAbortMugshotAction.meImageType                      = meCaptureMugshotType;
                     lAbortMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
 
-                    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 251);
-                    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 252);
+                    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 251);
+                    CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 252);
                     lpOutput->GetGameActionQueue()->AddGameAction(lAbortMugshotAction);
                 }
 
@@ -359,8 +359,8 @@ void MugshotManager::StartMugshotCapture(GameStateModuleIO::OutputBuffer* lpOutp
         lMugshotPrepareCaptureAction.mbMugshotRequiresBroadcast       = lbMugshotRequiresBroadcast;
         lMugshotPrepareCaptureAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 290);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 291);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 290);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 291);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotPrepareCaptureAction);
     }
 }
@@ -395,7 +395,7 @@ void MugshotManager::ProcessTakedownEvents(const GameStateModuleIO::PreWorldInpu
                    && leTakedownVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "leTakedownVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 330);
 
-        CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 333);
+        CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 333);
 
         // Only react when the local player is the aggressor or the victim (cpp:334).
         if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leTakedownAggressorRaceCarIndex
@@ -436,10 +436,10 @@ void MugshotManager::ProcessTakedownEvents(const GameStateModuleIO::PreWorldInpu
 void MugshotManager::CheckForSuccessfulPayback(const GameStateModuleIO::PreWorldInputBuffer* lpInput,
                                                GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 378);
-    CGS_ASSERT_AT(lpInput->GetNetworkToGameStateInterface() != 0,
+    CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 378);
+    CGS_ASSERT_AT(lpInput->GetNetworkToGameStateInterface(),
                "lpInput->GetNetworkToGameStateInterface()", CGS_ARTIST_FILE, 379);
-    CGS_ASSERT_AT(lpInput->GetNetworkToGameStateInterface()->GetDirtyTrickQueue() != 0,
+    CGS_ASSERT_AT(lpInput->GetNetworkToGameStateInterface()->GetDirtyTrickQueue(),
                "lpInput->GetNetworkToGameStateInterface()->GetDirtyTrickQueue()", CGS_ARTIST_FILE, 380);
 
     const GameStateModuleIO::NetworkToGameStateInterface::DirtyTrickQueue* lpDirtyTrickQueue =
@@ -509,8 +509,8 @@ void MugshotManager::HandleCapturingMugshot(GameStateModuleIO::OutputBuffer* lpO
         lMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
         lMugshotAction.mbMugshotRequiresBroadcast       = (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 636);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 637);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 636);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 637);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
     }
     // PS3 :643 / :645 / :652 / :654: the type picks one of two complete tests (PS3 0x2A9374 merges the two
@@ -551,8 +551,8 @@ void MugshotManager::HandleTakingMugshot(GameStateModuleIO::OutputBuffer* lpOutp
         lMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
         lMugshotAction.mbMugshotRequiresBroadcast       = (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 687);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 688);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 687);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 688);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
     }
     else if (mfMugshotCaptureTimer >= KF_SHOW_YOUR_MUGSHOT_DURATION)
@@ -573,8 +573,8 @@ void MugshotManager::HandleTakingMugshot(GameStateModuleIO::OutputBuffer* lpOutp
             lMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
             lMugshotAction.mbMugshotRequiresBroadcast       = (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
 
-            CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 713);
-            CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 714);
+            CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 713);
+            CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 714);
             lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
 
             // DWARF cpp:1009 ChangeState (PS3 line 725 of this function), then the type (726) and the road id (727).
@@ -620,8 +620,8 @@ void MugshotManager::HandleCapturingTheirMugshot(GameStateModuleIO::OutputBuffer
         lMugshotAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
         lMugshotAction.mbMugshotRequiresBroadcast       = (meShowMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 775);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 776);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 775);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 776);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
 
         mfMugshotShowTimer           = -1.0f;
@@ -651,8 +651,8 @@ void MugshotManager::HandleShowingTheirMugshot(GameStateModuleIO::OutputBuffer* 
         lMugshotAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
         lMugshotAction.mbMugshotRequiresBroadcast       = (meShowMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 812);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 813);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 812);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 813);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
     }
     else if (mfMugshotShowTimer >= KF_SHOW_THEIR_MUGSHOT_DURATION)
@@ -668,8 +668,8 @@ void MugshotManager::HandleShowingTheirMugshot(GameStateModuleIO::OutputBuffer* 
         lMugshotAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
         lMugshotAction.mbMugshotRequiresBroadcast       = (meShowMugshotType == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT);
 
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 831);
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 832);
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 831);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 832);
         lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
 
         mfMugshotShowTimer           = -1.0f;
@@ -744,9 +744,9 @@ void MugshotManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInpu
 // ---------------------------------------------------------------------------
 void MugshotManager::ProcessImageReceivedEvent(const OnlineImageReceivedEvent* lpImageReceivedEvent)
 {
-    CGS_ASSERT_AT(lpImageReceivedEvent != 0, "lpImageReceivedEvent", CGS_ARTIST_FILE, 853);
-    CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 854);
-    CGS_ASSERT_AT(mpGameStateModule->GetModeManager() != 0, "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 855);
+    CGS_ASSERT_AT(lpImageReceivedEvent, "lpImageReceivedEvent", CGS_ARTIST_FILE, 853);
+    CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 854);
+    CGS_ASSERT_AT(mpGameStateModule->GetModeManager(), "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 855);
 
     // DWARF cpp:851 declares no local. ARTIST 0x82363D20..0x82363D80 proceeds when the show FSM is idle, or is in the
     // capture-their state and the mode is not in a post-event state (ModeManager::IsInPostEvent, header-inline), then
@@ -818,7 +818,7 @@ void MugshotManager::ProcessOnlineWin(GameStateModuleIO::OutputBuffer* lpOutput)
 // ---------------------------------------------------------------------------
 void MugshotManager::ProcessAbortCaptureEvent(const OnlineImageCaptureAbortedEvent* lpAbortEvent)
 {
-    CGS_ASSERT_AT(lpAbortEvent != 0, "lpAbortEvent", CGS_ARTIST_FILE, 889);
+    CGS_ASSERT_AT(lpAbortEvent, "lpAbortEvent", CGS_ARTIST_FILE, 889);
 
     // ARTIST 0x82363E30..0x82363E64: both arms expand ChangeState (DWARF cpp:1009 / cpp:1023: the timer reset, then the
     // state); the capture arm clears the beaten road id with a plain 0 store (0x82363E48 `std r10,0x40(r31)`).

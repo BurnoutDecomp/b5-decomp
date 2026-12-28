@@ -336,10 +336,10 @@ namespace BrnGui
             case KI_EVENT_CACHE_POINTER:
             {
                 const GuiEventCachePointer* lpcacheEvent = reinterpret_cast<const GuiEventCachePointer*>(lpEvent);   // cpp:188
-                CGS_ASSERT_AT(lpcacheEvent->mpCachePointer != 0, "lpcacheEvent->mpCachePointer", CGS_ARTIST_FILE, 189);
+                CGS_ASSERT_AT(lpcacheEvent->mpCachePointer, "lpcacheEvent->mpCachePointer", CGS_ARTIST_FILE, 189);
 
                 const GuiPlayerInfo* lpPlayerInfo = lpcacheEvent->mpCachePointer->GetPlayerInfo();   // cpp:191
-                CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 192);
+                CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 192);
 
                 mPlayersTrackerInfo.meIconType  = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR;
                 mPlayersTrackerInfo.mv3Position = lpPlayerInfo->mv3PlayerCarPosition;
@@ -461,8 +461,8 @@ namespace BrnGui
                                                       CalculateRoute* lpOutCalculateRouteEvent,
                                                       s32 liNodeIndex)
     {
-        CGS_ASSERT_AT(lpInTrackedItem != 0, "lpInTrackedItem", CGS_ARTIST_FILE, 418);
-        CGS_ASSERT_AT(lpOutCalculateRouteEvent != 0, "lpOutCalculateRouteEvent", CGS_ARTIST_FILE, 419);
+        CGS_ASSERT_AT(lpInTrackedItem, "lpInTrackedItem", CGS_ARTIST_FILE, 418);
+        CGS_ASSERT_AT(lpOutCalculateRouteEvent, "lpOutCalculateRouteEvent", CGS_ARTIST_FILE, 419);
         CGS_ASSERT_AT((0 <= liNodeIndex) && (CalculateRoute::KI_MAX_POINTS > liNodeIndex),
                    "(0 <= liNodeIndex) && (CalculateRoute::KI_MAX_POINTS > liNodeIndex)", CGS_ARTIST_FILE, 420);
 
@@ -470,7 +470,7 @@ namespace BrnGui
         {
             case GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK:
             {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 426);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 426);
 
                 GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
                 mpGuiCache->GetLandmarkInfoFromIndex(

@@ -2485,16 +2485,16 @@ void EffectsModule::HandleShowtimeTrafficBounce(
     CGS_ASSERT_AT((lpJustBouncedAction != 0)
                || (lpJustBouncedAction == 0 && mEffectsSerialiser.IsPlaying()),
                "( NULL != lpJustBouncedAction ) || ( NULL == lpJustBouncedAction && mReplayEffectsSerialiser.IsPlaying() )", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2859);
-    CGS_ASSERT_AT(lpEffectsInputBuffer != 0, "NULL != lpEffectsInputBuffer", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2860);                   // :2860
+    CGS_ASSERT_AT(NULL != lpEffectsInputBuffer, "NULL != lpEffectsInputBuffer", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2860);                   // :2860
 
     const CgsSystem::TimerStatus* const lpTimerStatus =
         lpEffectsInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus();                  // `addi r31, r11, 0x18`
     const BrnDirector::Camera::Camera* const lpCamera = lpEffectsInputBuffer->GetCameraInput();
     const RCEntityActiveRaceCarOutputInterface* const lpActiveRaceCarInterface =
         lpEffectsInputBuffer->GetActiveRaceCarInterface();
-    CGS_ASSERT_AT(lpTimerStatus != 0, "NULL != lpTimerStatus", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2867);                                    // :2867
-    CGS_ASSERT_AT(lpCamera != 0, "NULL != lpCamera", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2868);                                              // :2868
-    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "NULL != lpActiveRaceCarInterface", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2869);              // :2869
+    CGS_ASSERT_AT(NULL != lpTimerStatus, "NULL != lpTimerStatus", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2867);                                    // :2867
+    CGS_ASSERT_AT(NULL != lpCamera, "NULL != lpCamera", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2868);                                              // :2868
+    CGS_ASSERT_AT(NULL != lpActiveRaceCarInterface, "NULL != lpActiveRaceCarInterface", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2869);              // :2869
 
     // (f32)seconds + fraction (`fcfid ; frsp ; fadds` 0x8229296C..0x8229297C).
     const f32 lfCurrentTime = lpTimerStatus->GetTime().GetFloatVal();
@@ -2840,7 +2840,7 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerActiveRaceC
             const BrnSound::Module::Io::PopEffectsMessage* const lpPopEffectsMessage =
                 static_cast<const BrnSound::Module::Io::PopEffectsMessage*>(lpAudioEffectsEvent);
             const u8 luRaceCarId = lpPopEffectsMessage->muRaceCarID;
-            CGS_ASSERT_AT(luRaceCarId < KU_NUM_ACTIVE_RACE_CARS, "luRaceCarId < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3378);
+            CGS_ASSERT_AT(luRaceCarId < E_ACTIVE_RACE_CAR_INDEX_COUNT, "luRaceCarId < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3378);
             lafExhaustPopIntensity[luRaceCarId] = lpPopEffectsMessage->mfIntensity;
             labExhaustPop[luRaceCarId] = true;
         }

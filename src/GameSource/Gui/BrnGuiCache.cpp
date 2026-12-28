@@ -231,7 +231,7 @@ namespace BrnGui
         s32 liIndex;   // DWARF cpp:1221
 
         CGS_ASSERT_STREAM_AT(lpGuiTracker != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1226);       // BrnGuiCache.cpp:1226
-        CGS_ASSERT_AT(lpSystemUserProfile != 0, "lpSystemUserProfile", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1227);    // BrnGuiCache.cpp:1227
+        CGS_ASSERT_AT(lpSystemUserProfile, "lpSystemUserProfile", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1227);    // BrnGuiCache.cpp:1227
 
         // The statements are in PS3 cpp:1226..:1480's order; the members ARTIST alone has (the lobby total, the replay block,
         // the DLC1 options) stand where its stores fall (0x82505930..0x825062A8).
@@ -1164,7 +1164,7 @@ namespace BrnGui
     // defined, which is why BrnNetworkPlayerImageRenderer could not link.
     const void* StateLoadingHelper::GetLoadedResource(u32 luId) const
     {
-        CGS_ASSERT_AT(luId < KU_MAX_RESOURCES_TO_WATCH,
+        CGS_ASSERT_AT((luId >= 0) && (luId < KU_MAX_RESOURCES_TO_WATCH),
                    "(luId >= 0) && (luId < KU_MAX_RESOURCES_TO_WATCH)", CGS_ARTIST_FILE, 345);
         CGS_ASSERT_AT(maResources[luId].mpResource != 0, "maResources[luId].mpResource!=NULL", CGS_ARTIST_FILE, 346);
         return maResources[luId].mpResource;
@@ -1727,7 +1727,7 @@ namespace BrnGui
                               "ARTIST lobby roster tail");
             const GuiEventNetworkLobbyPlayerList* lpNetworkPlayerList =
                 reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);
-            CGS_ASSERT_AT(lpNetworkPlayerList != 0, "lpNetworkPlayerList", CGS_ARTIST_FILE, 1943);
+            CGS_ASSERT_AT(lpNetworkPlayerList, "lpNetworkPlayerList", CGS_ARTIST_FILE, 1943);
             std::memcpy(&mLobbyPlayerInfoList, lpNetworkPlayerList, sizeof(mLobbyPlayerInfoList));
             break;
         }
@@ -1783,10 +1783,9 @@ namespace BrnGui
                            "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1990);
 
                 BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpData = GetOnlinePlayerInfoForWriting(lNetworkPlayerID);
-                CGS_ASSERT_AT(lpData != 0, "lpData", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1993);
+                CGS_ASSERT_AT(lpData, "lpData", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 1993);
 
-                CGS_ASSERT_AT((lpData->mPlayerName.macName[0] == 0) ||
-                               (LobbyNameCmp(lpData->mPlayerName.macName, lpNetworkPlayerStatus->maPlayerInfo[liIndex].mPlayerName.macName) == 0),
+                CGS_ASSERT_AT((lpData->mPlayerName.IsEmpty()) || (lpData->mPlayerName.IsEqualTo(lpNetworkPlayerStatus->maPlayerInfo[liIndex].mPlayerName)),
                            "( lpData->mPlayerName.IsEmpty() ) || ( lpData->mPlayerName.IsEqualTo( lpNetworkPlayerStatus->maPlayerInfo[liIndex].mPlayerName ) )", CGS_ARTIST_FILE, 1997);
                 CgsCore::MemCpy(lpData, &lpNetworkPlayerStatus->maPlayerInfo[liIndex], sizeof(*lpData));
             }
@@ -1950,11 +1949,11 @@ namespace BrnGui
                 if (meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE
                     || meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
                 {
-                    CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 2126);
+                    CGS_ASSERT_AT(mpWorldDataController, "mpWorldDataController", CGS_ARTIST_FILE, 2126);
                     mEventDestinationLandmarkIndex = mGameOptions.maEvents[miOnlineRoundIndex].GetLandmark(0);
                     const BrnTrigger::Landmark* lpLandmark =
                         mpWorldDataController->GetLandmarkInfoFromIndex(mEventDestinationLandmarkIndex);
-                    CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 2129);
+                    CGS_ASSERT_AT(lpLandmark, "lpLandmark", CGS_ARTIST_FILE, 2129);
                     mEventDestinationDistrict = lpLandmark->GetDistrict();
                 }
                 else
@@ -2107,7 +2106,7 @@ namespace BrnGui
                 // literal for the same reason every other assert in this switch is: this TU
                 // cannot include BrnGameStateSharedIO.h (see the header note at the top of the
                 // file). Non-gating, exactly like the console's: it fires and then stores anyway.
-                CGS_ASSERT_AT(meGameModeType == 3,
+                CGS_ASSERT_AT(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE == meGameModeType,
                            "BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE == meGameModeType", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 2256); // cpp:2256
 
                 miTakedownsCurrent = lpRoadRageScore->miCurrentTakedowns;   // stwx +0x9FBC
@@ -2169,7 +2168,7 @@ namespace BrnGui
         case 432:   // DWARF cpp:2240 lpScoreUpdate; the payload word is the rival's damage.
             {
                 const s32* lpScoreUpdate = reinterpret_cast<const s32*>(lpEvent);
-                CGS_ASSERT_AT(meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_PURSUIT,
+                CGS_ASSERT_AT(BrnGameState::GameStateModuleIO::E_MODE_PURSUIT == meGameModeType,
                               "BrnGameState::GameStateModuleIO::E_MODE_PURSUIT == meGameModeType", CGS_ARTIST_FILE, 2302);
                 miPursuitRivalDamageLeft_9FE8 = miPursuitRivalTotalDamage - *lpScoreUpdate;
             }
@@ -2333,7 +2332,7 @@ namespace BrnGui
         case 325:   // the road-rule mugshot (ARTIST 0x8250FB54..0x8250FD90)
         {
             const GuiMugshotControlEvent* lpControlEvent = reinterpret_cast<const GuiMugshotControlEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpControlEvent != 0, "lpControlEvent", CGS_ARTIST_FILE, 2441);
+            CGS_ASSERT_AT(lpControlEvent, "lpControlEvent", CGS_ARTIST_FILE, 2441);
 
             if (lpControlEvent->meImageType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT ||
                 lpControlEvent->meImageType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT)
@@ -2480,7 +2479,7 @@ namespace BrnGui
         {
             const CgsGui::GuiEventActiveUserIndex* lpActiveUserIndex =
                 reinterpret_cast<const CgsGui::GuiEventActiveUserIndex*>(lpEvent);
-            CGS_ASSERT_AT(lpActiveUserIndex != 0, "lpActiveUserIndex", CGS_ARTIST_FILE, 2624);
+            CGS_ASSERT_AT(lpActiveUserIndex, "lpActiveUserIndex", CGS_ARTIST_FILE, 2624);
             miActiveControllerIndex = lpActiveUserIndex->miActiveUserIndex;
             break;
         }
@@ -2497,7 +2496,7 @@ namespace BrnGui
         {
             const GuiNetworkRemotePlayerDisconnectEvent* lpRemotePlayerDisconnectEvent =
                 reinterpret_cast<const GuiNetworkRemotePlayerDisconnectEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpRemotePlayerDisconnectEvent != 0, "lpRemotePlayerDisconnectEvent", CGS_ARTIST_FILE, 2648);
+            CGS_ASSERT_AT(lpRemotePlayerDisconnectEvent, "lpRemotePlayerDisconnectEvent", CGS_ARTIST_FILE, 2648);
             maOnlinePlayerDisconnected[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()] = true;
             maShowtimeScoreData[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()].meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
             maShowtimeScoreData[lpRemotePlayerDisconnectEvent->GetActiveRaceCarIndex()].mNetworkPlayerID = -1;
@@ -2759,7 +2758,7 @@ namespace BrnGui
             {
                 const BrnGui::GuiEventProgressionProfileData* lpProfileEvent =
                     reinterpret_cast<const BrnGui::GuiEventProgressionProfileData*>(lpEvent);
-                CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 2977);   // cpp:2977
+                CGS_ASSERT_AT(lpProfileEvent, "lpProfileEvent", CGS_ARTIST_FILE, 2977);   // cpp:2977
                 mpProfile = lpProfileEvent->mpProfile;
                 mbAreRoadRulesAvailable = lpProfileEvent->mbRoadRulesAvailable;
 
@@ -2852,7 +2851,7 @@ namespace BrnGui
         case 366:   // ARTIST 0x82510060: a body shop visit refreshes the nearest-body-shop flag.
         {
             const GuiDriveThroughEvent* lpGuiDriveThroughEvent = reinterpret_cast<const GuiDriveThroughEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpGuiDriveThroughEvent != 0, "lpGuiDriveThroughEvent", CGS_ARTIST_FILE, 3098);
+            CGS_ASSERT_AT(lpGuiDriveThroughEvent, "lpGuiDriveThroughEvent", CGS_ARTIST_FILE, 3098);
             if (lpGuiDriveThroughEvent->meDriveThroughType == GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_BODY_SHOP)
             {
                 if (mpProfile)
@@ -2927,7 +2926,7 @@ namespace BrnGui
     // the cache's leading GuiEventTimeInfo pair.
     void GuiCache::RecTimeInfo(const CgsGui::GuiEventTimeInfo* lpTimeInfo)
     {
-        CGS_ASSERT(lpTimeInfo != 0, "lpTimeInfo");
+        CGS_ASSERT(lpTimeInfo, "lpTimeInfo");
         if (lpTimeInfo == 0)
             return;
 
@@ -3017,7 +3016,7 @@ namespace BrnGui
     // cache (`*(gm + 1021860) = gm + 307836`, i.e. cache+0x4064).
     void GuiCache::SetWorldDataController(WorldDataController* lpController)
     {
-        CGS_ASSERT_AT(lpController != 0, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2310);   // 0x8251897C
+        CGS_ASSERT_AT(lpController, "lpController", CGS_ARTIST_BRNGUICACHE_H_FILE, 2310);   // 0x8251897C
         mpWorldDataController = lpController;
     }
 
@@ -3515,11 +3514,11 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
          s32 liIndex,
          GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
 {
-    CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3586);   // cpp:3586
+    CGS_ASSERT_AT(mpWorldDataController, "mpWorldDataController", CGS_ARTIST_FILE, 3586);   // cpp:3586
 
     const BrnTrigger::Landmark* lpLandmark =
         mpWorldDataController->GetOnlineLandmarkInfoAtPositionInList(liIndex);
-    CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3589);                         // cpp:3589
+    CGS_ASSERT_AT(lpLandmark, "lpLandmark", CGS_ARTIST_FILE, 3589);                         // cpp:3589
 
     const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
     lpOutIconInfo->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
@@ -3757,12 +3756,12 @@ namespace BrnGui
     void GuiCache::GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandmarkIndex,
                                             GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
     {
-        CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3620);   // cpp:3620
+        CGS_ASSERT_AT(mpWorldDataController, "mpWorldDataController", CGS_ARTIST_FILE, 3620);   // cpp:3620
 
 
         const BrnTrigger::Landmark* lpLandmark =
             mpWorldDataController->GetLandmarkInfoFromIndex(lLandmarkIndex);
-        CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3623);                         // cpp:3623
+        CGS_ASSERT_AT(lpLandmark, "lpLandmark", CGS_ARTIST_FILE, 3623);                         // cpp:3623
 
         // The three `lfs` off the landmark's BoxRegion position + `stw 0` for the w lane,
         // then one `stvx128` -- the whole 16-byte lane in one store.
@@ -3793,12 +3792,12 @@ namespace BrnGui
     void GuiCache::GetLandmarkInfoFromID(CgsID lLandmarkID,
                                          GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
     {
-        CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3654);   // cpp:3654
+        CGS_ASSERT_AT(mpWorldDataController, "mpWorldDataController", CGS_ARTIST_FILE, 3654);   // cpp:3654
 
 
         const BrnTrigger::Landmark* lpLandmark =
             mpWorldDataController->GetLandmarkInfoFromID(lLandmarkID);
-        CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3657);                         // cpp:3657
+        CGS_ASSERT_AT(lpLandmark, "lpLandmark", CGS_ARTIST_FILE, 3657);                         // cpp:3657
 
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
         lpOutIconInfo->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
@@ -3883,7 +3882,7 @@ namespace BrnGui
         GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
         u32 luIndex;
 
-        CGS_ASSERT_AT(lpLandmarkIndices != 0, "lpLandmarkIndices", CGS_ARTIST_FILE, 3913);            // cpp:3913
+        CGS_ASSERT_AT(lpLandmarkIndices, "lpLandmarkIndices", CGS_ARTIST_FILE, 3913);            // cpp:3913
 
         lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
         lSetTrackerEvent.mbIsEntireRoute         = true;
@@ -3934,7 +3933,7 @@ namespace BrnGui
         GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
         u32 luIndex;
 
-        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 3947);                // cpp:3947
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 3947);                // cpp:3947
 
         luNumLandmarks = static_cast<u32>(lpEvent->GetNumLandmarks());
 
@@ -4164,7 +4163,7 @@ namespace BrnGui
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEventWithUniqueFinish;
         const BrnTrigger::Landmark* lpLandmark;
 
-        CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3695);       // cpp:3695
+        CGS_ASSERT_AT(mpWorldDataController, "mpWorldDataController", CGS_ARTIST_FILE, 3695);       // cpp:3695
         CGS_ASSERT_AT(static_cast<u32>(liIndexIn) < mEventsWithUniqueFinishPoints.CountSetBits(),
                    "((uint32_t)liIndexIn) < mEventsWithUniqueFinishPoints.CountSetBits()", CGS_ARTIST_FILE, 3696);
                                                                                // cpp:3696
@@ -4185,11 +4184,11 @@ namespace BrnGui
 
         // DWARF lists SpecificGameModeEventInterface::GetEvent here, not GuiCache::GetPresetEvent; ARTIST calls 0x8241E430 directly (0x82506DA8).
         lpEventWithUniqueFinish = mEvents.mEvents.GetEvent(liSetBit);
-        CGS_ASSERT_AT(lpEventWithUniqueFinish != 0, "lpEventWithUniqueFinish", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3708);    // cpp:3708
+        CGS_ASSERT_AT(lpEventWithUniqueFinish, "lpEventWithUniqueFinish", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3708);    // cpp:3708
 
         lpLandmark = mpWorldDataController->GetLandmarkInfoFromIndex(
             lpEventWithUniqueFinish->GetLandmark(lpEventWithUniqueFinish->GetNumLandmarks() - 1));
-        CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3711);                             // cpp:3711
+        CGS_ASSERT_AT(lpLandmark, "lpLandmark", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3711);                             // cpp:3711
 
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
         lpLandmarkInfoOut->mv3Position = lv3LandmarkPosition;                // stvx128 -> +0x00
@@ -4214,10 +4213,10 @@ namespace BrnGui
 void GuiCache::GetLandmarkInfoAtPositionInList(s32 liIndex,
     GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
 {
-    CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3551);
+    CGS_ASSERT_AT(mpWorldDataController, "mpWorldDataController", CGS_ARTIST_FILE, 3551);
     const BrnTrigger::Landmark* lpLandmark =
         mpWorldDataController->GetLandmarkInfoAtPositionInList(liIndex);
-    CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3554);
+    CGS_ASSERT_AT(lpLandmark, "lpLandmark", CGS_ARTIST_FILE, 3554);
         // The three `lfs` off the landmark's BoxRegion position + `stw 0` for the w lane,
         // then one `stvx128` -- the whole 16-byte lane in one store.
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
@@ -4563,7 +4562,7 @@ namespace BrnGui
     // entries of maReplayPlayersActive (@0x141E0) by _SortReplayPlayersActiveByCount.
     void GuiCache::SortReplayPlayersActive()
     {
-        CGS_ASSERT_AT(!mbReplayHasBeenSorted,
+        CGS_ASSERT_AT(mbReplayHasBeenSorted == false,
             "mbReplayHasBeenSorted == false",
                 CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 4501 /* ARTIST 0x824F8C8C */);
 

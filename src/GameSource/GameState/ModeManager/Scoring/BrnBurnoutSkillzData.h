@@ -81,15 +81,15 @@ private:
 // out-of-line copy: the bound assert (BrnBurnoutSkillzData.h:109, "leEnumIndex <= BurnoutSkillzData::
 // E_BURNOUT_SKILL_COUNT") is inlined into every walk of the enum (BurnoutSkillzData::Clear 0x8230FC38,
 // BurnoutSkillzManager::UpdateBurnoutSkillzTotals 0x82322CC8 ...), so the body is header-inline.
-inline BurnoutSkillzData::EBurnoutSkillType operator++(BurnoutSkillzData::EBurnoutSkillType& eSkill, int)
+inline BurnoutSkillzData::EBurnoutSkillType operator++(BurnoutSkillzData::EBurnoutSkillType& leEnumIndex, int)
 {
-    const BurnoutSkillzData::EBurnoutSkillType eOld = eSkill;
-    eSkill = static_cast<BurnoutSkillzData::EBurnoutSkillType>(static_cast<int>(eSkill) + 1);
-    CGS_ASSERT_AT(static_cast<int>(eSkill) <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
+    const BurnoutSkillzData::EBurnoutSkillType leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<BurnoutSkillzData::EBurnoutSkillType>(static_cast<int>(leEnumIndex) + 1);
+    CGS_ASSERT_AT(static_cast<int>(leEnumIndex) <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
         "leEnumIndex <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT",
             CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 109 /* ARTIST 0x8230FC38 */);
 
-    return eOld;
+    return leOldEnumIndex;
 }
 
 inline f32 BurnoutSkillzData::GetBurnoutSkill(EBurnoutSkillType eSkill) const

@@ -43,7 +43,7 @@ namespace Io
     // ---- GetNumSongs @0x82697A20 --------------------------------------------------
     s32 EaTraxHelper::GetNumSongs() const
     {
-        CGS_ASSERT_AT(mGlobalDataKey != 0, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 135);   // cpp:135
+        CGS_ASSERT_AT(0 != mGlobalDataKey, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 135);   // cpp:135
 
         Attrib::Gen::burnoutglobaldata lGlobalData(mGlobalDataKey, 0);
         Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);
@@ -59,7 +59,7 @@ namespace Io
     // here as the accessor it is.
     const Attrib::RefSpec& EaTraxHelper::GetSongRefSpec(s32 liSongIndex) const
     {
-        CGS_ASSERT_AT(mGlobalDataKey != 0, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 181);   // cpp:181
+        CGS_ASSERT_AT(0 != mGlobalDataKey, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 181);   // cpp:181
 
         Attrib::Gen::burnoutglobaldata lGlobalData(mGlobalDataKey, 0);
         Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);

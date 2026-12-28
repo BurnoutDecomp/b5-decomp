@@ -259,7 +259,7 @@ void CompletedGame::Update()
 
         const GuiEventOfflinePostEvent::OfflinePostEventData* const lpLastResults =
             &mpGuiCache->GetOfflinePostEventData();
-        CGS_ASSERT_AT(lpLastResults != 0, "lpLastResults", CGS_ARTIST_FILE, 203);                      // cpp:203
+        CGS_ASSERT_AT(lpLastResults, "lpLastResults", CGS_ARTIST_FILE, 203);                      // cpp:203
 
         const s32 liBurnoutLicenseRank = static_cast<s32>(
             mpGuiCache->GetWorldDataController()->GetProgressionData()
@@ -838,8 +838,8 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
 
         mLicense.ReleaseResources();
 
-        CGS_ASSERT_AT(mpProfile != 0, "NULL != mpProfile", CGS_ARTIST_FILE, 963);                          // cpp:963
-        CGS_ASSERT_AT(meCompletionType == E_COMPLETION_FINISHED_GAME,
+        CGS_ASSERT_AT(NULL != mpProfile, "NULL != mpProfile", CGS_ARTIST_FILE, 963);                          // cpp:963
+        CGS_ASSERT_AT(E_COMPLETION_FINISHED_GAME == meCompletionType,
                    "E_COMPLETION_FINISHED_GAME == meCompletionType", CGS_ARTIST_FILE, 964);             // cpp:964
 
         mpProfile->SetSeen100PercentCompletionSequence();
@@ -901,7 +901,7 @@ void CompletedGame::HandleIncomingEvents()
 
         case KI_EVENT_APT_TRIGGER:
         {
-            CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 1013);                                  // cpp:1013
+            CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1013);                                  // cpp:1013
 
             const CgsGui::GuiEventAptTriggerPayload* const lpTrigger =
                 reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
@@ -973,7 +973,7 @@ void CompletedGame::HandleIncomingEvents()
 // Either component answer that returns true advances the ladder to the photo cleanup.
 void CompletedGame::HandleControllerInput(const CgsModule::Event* lpEvent, s32 liEventType)
 {
-    CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 1124);                                          // cpp:1124
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1124);                                          // cpp:1124
 
     if (liEventType != KI_EVENT_CONTROLLER_INPUT_PRESSED)
     {

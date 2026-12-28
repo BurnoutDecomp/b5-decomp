@@ -280,7 +280,7 @@ bool CrashedHudState::UpdateWFInit()
 {
     bool lbReturnValue = false;   // DWARF local
 
-    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 447);
+    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 447);
 
     if (mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
     {
@@ -405,7 +405,7 @@ bool CrashedHudState::UpdateSetupState()
     }
     mSkipPromptButton.SetItem("$HUD_END_CRASH", FlaptButtonIconComponent::E_PADBUTTON_SELECT, FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE, true);
 
-    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 582);
+    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 582);
     mpCache->SetHudMessagingActive(true);   // ARTIST 0x8247D2FC: stb 1, cache +0x407C
 
     return true;
@@ -592,7 +592,7 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
     else
         DoMugshot(lpEvent);
 
-    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1071 /* ARTIST 0x82476280 */);
+    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 1071 /* ARTIST 0x82476280 */);
     if (IsOnlineFreeBurnLobby(mpCache->GetGameMode()) &&
         (lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_MY_MUGSHOT ||
          lpEvent->meResponse == E_MUGSHOT_RESPONSE_STOP_THEIR_MUGSHOT))
@@ -666,7 +666,7 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
             case 574:
             {
                 const GuiChallengeStartEvent* lpChallengeEvent = reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 869);
+                CGS_ASSERT_AT(lpChallengeEvent, "lpChallengeEvent", CGS_ARTIST_FILE, 869);
                 if (lpChallengeEvent->mbIsLocalHost == false)
                     StartFreeburnChallengeTicker();
                 break;

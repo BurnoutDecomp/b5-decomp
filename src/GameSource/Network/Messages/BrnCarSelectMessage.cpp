@@ -133,7 +133,7 @@ namespace BrnNetwork
             *lpfBaseDeformationAmount  = mfBaseDeformationAmount;   // lfs +0x38
 
             mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
-            CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+            CGS_ASSERT_AT(!CgsNetwork::ReliableMessage::IsMessageValid(),
                 "!CgsNetwork::ReliableMessage::IsMessageValid()",
                 CGS_ARTIST_FILE, 154 /* ARTIST 0x8257E15C */);
             return true;

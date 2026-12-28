@@ -135,7 +135,7 @@ void AmbienceEffect::AttachController(CgsSound::Logic::EffectBase* apController)
 // ---------------------------------------------------------------------------
 void AmbienceEffect::UpdateParams(f32 /*afTimeStep*/)
 {
-    CGS_ASSERT_AT(mpAmbienceControl != 0, "mpAmbienceControl", BRN_AMBIENCEEFFECT_CPP_FILE, 475);
+    CGS_ASSERT_AT(mpAmbienceControl, "mpAmbienceControl", BRN_AMBIENCEEFFECT_CPP_FILE, 475);
 
     // DWARF locals (BrnAmbienceEffect.cpp:476/480/491/500/501): lAmbienceRegion,
     // lpStreamingStateMan, lu8StreamIndex, lStopRequest, lRequest. ARTIST builds both
@@ -147,7 +147,7 @@ void AmbienceEffect::UpdateParams(f32 /*afTimeStep*/)
             static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
                 static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
                     ->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_AMBIENCEEFFECT_CPP_FILE, 482);
+        CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_AMBIENCEEFFECT_CPP_FILE, 482);
 
         mParams.mpLogicModule = mpLogicModule;
         mParams.mFactoryName = static_cast<u32>(
@@ -186,7 +186,7 @@ bool AmbienceEffect::Detach()
             static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
                 static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
                     ->GetEnvironment().GetStateManager(6));
-        CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_AMBIENCEEFFECT_CPP_FILE, 531);
+        CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_AMBIENCEEFFECT_CPP_FILE, 531);
         lpStreamingStateMan->PostStreamRequest(
             BrnSound::Logic::Streaming::StreamStopRequest(this, KF_AMBIENCE_FADE_TIME));
     }

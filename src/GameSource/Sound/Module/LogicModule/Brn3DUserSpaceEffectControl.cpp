@@ -112,7 +112,7 @@ void Brn3DUserSpaceEffectControl::AttachTransform(const Matrix44Affine* apTransf
 // camera translation twice and places audible collisions kilometres away.
 void Brn3DUserSpaceEffectControl::AttachEmitterPosition(const Vector3* apPosition)
 {
-    CGS_ASSERT_AT(mpTransform != 0, "mpTransform", BRN_EFFECTCONTROL_CPP_FILE, 257);
+    CGS_ASSERT_AT(mpTransform, "mpTransform", BRN_EFFECTCONTROL_CPP_FILE, 257);
     CGS_ASSERT_AT(apPosition != 0, "lpPosition", BRN_EFFECTCONTROL_CPP_FILE, 258);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(*mpTransform), "IsValid( *mpTransform )", BRN_EFFECTCONTROL_CPP_FILE, 259);
     CGS_ASSERT_AT(rw::math::vpu::IsValid(*apPosition), "IsValid( *lpPosition )", BRN_EFFECTCONTROL_CPP_FILE, 260);

@@ -281,7 +281,7 @@ namespace CgsGui {
 
         // ARTIST 0x824EBC10..0x824EBC38: the failed assert falls through to the stores (the epilogue is
         // shared; there is no early return after EndAssert 0x824EBC34).
-        CGS_ASSERT_AT(lpCustomRendererManager != 0, "lpCustomRendererManager", CGS_ARTIST_CGSGUIVIEWMODULE_H_FILE, 376);
+        CGS_ASSERT_AT(lpCustomRendererManager, "lpCustomRendererManager", CGS_ARTIST_CGSGUIVIEWMODULE_H_FILE, 376);
 
         mpCustomRendererManager = lpCustomRendererManager;
 

@@ -258,7 +258,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 410 /* ARTIST 0x82554278 */);
-        CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetConnectionComponent(),
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
             CGS_ARTIST_FILE, 411 /* ARTIST 0x825542A4 */);
 
@@ -273,7 +273,7 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent(),
+        CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent(),
             "mpServerInterface->GetCustomCommandsComponent()",
             CGS_ARTIST_FILE, 419 /* ARTIST 0x825542FC */);
         ServerInterfaceCustomCommands* lpCustomCommandsComponent =
@@ -454,7 +454,7 @@ namespace BrnNetwork
     void BuddyManagerBase::UploadServerFriends()
     {
         CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 450);
-        CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetConnectionComponent(), "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 451);
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(), "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 451);
 
         if (!AsBrnServerInterface(mpServerInterface)->GetConnectionComponent()->IsLoggedIn())
         {
@@ -480,7 +480,7 @@ namespace BrnNetwork
 
         if (lbOverwriteServerFriends || mbOverwriteFriendsList)
         {
-            CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 470);
+            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 470);
             lpCustomCommandsComponent = AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent();
             CGS_ASSERT_AT(lpCustomCommandsComponent, "lpCustomCommandsComponent", CGS_ARTIST_FILE, 472);
 
@@ -515,7 +515,7 @@ namespace BrnNetwork
                                    CGS_ARTIST_FILE, 507);
             }
 
-            CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 510);
+            CGS_ASSERT_AT(mpServerInterface->GetCustomCommandsComponent(), "mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_FILE, 510);
             lpCustomCommandsComponent = AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent();
             CGS_ASSERT_AT(lpCustomCommandsComponent, "lpCustomCommandsComponent", CGS_ARTIST_FILE, 512);
 
@@ -558,7 +558,7 @@ namespace BrnNetwork
                 CGS_ASSERT_AT(mpServerInterface,
                     "mpServerInterface",
                     CGS_ARTIST_FILE, 168 /* ARTIST 0x8256B4F8 */);
-                CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetGameComponent(),
+                CGS_ASSERT_AT(mpServerInterface->GetGameComponent(),
                     "mpServerInterface->GetGameComponent()",
                     CGS_ARTIST_FILE, 169 /* ARTIST 0x8256B524 */);
 
@@ -676,10 +676,10 @@ namespace BrnNetwork
 
             BrnNetworkModuleIO::BuddyInformation& lRecord = lEvent.mBuddyInformation[liBuddySlotIndex];
 
-            CGS_ASSERT_AT(GetBuddyName(miNextBuddyToSend, &lRecord.mPlayerName),
+            CGS_ASSERT_AT(GetBuddyName(miNextBuddyToSend, &lEvent.mBuddyInformation[liBuddySlotIndex].mPlayerName),
                 "GetBuddyName( miNextBuddyToSend, &lEvent.mBuddyInformation[liBuddySlotIndex].mPlayerName )",
                 CGS_ARTIST_FILE, 818 /* ARTIST 0x82563978 */);
-            CGS_ASSERT_AT(lRecord.mPlayerName.macName[0] != 0,
+            CGS_ASSERT_AT(!lEvent.mBuddyInformation[liBuddySlotIndex].mPlayerName.IsEmpty(),
                 "!lEvent.mBuddyInformation[liBuddySlotIndex].mPlayerName.IsEmpty()",
                 CGS_ARTIST_FILE, 820 /* ARTIST 0x8256399C */);
 

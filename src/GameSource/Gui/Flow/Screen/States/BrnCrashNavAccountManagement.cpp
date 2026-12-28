@@ -266,7 +266,7 @@ namespace BrnGui
     // this tab expects and ask the view to play the movie.
     bool CrashNavAccountManagement::UpdateLoading()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 306);   // cpp:306
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 306);   // cpp:306
 
         bool lbReturnValue = false;
 
@@ -287,7 +287,7 @@ namespace BrnGui
     // hand and show whichever TOS text the download has reached.
     bool CrashNavAccountManagement::UpdateWFInit()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 344);   // cpp:344
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 344);   // cpp:344
 
         bool lbReturnValue = false;   // DWARF cpp:347
         if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
@@ -297,7 +297,7 @@ namespace BrnGui
             // Each row is the same YES/NO pair with ids { 0, 1 } (DWARF cpp:358; ARTIST 0x824BFCF8 / 0x824BFCFC
             // store them on the stack ahead of the second assert), and "yes" highlights item 0.
             u64 lToggleOptionIds[2] = { 0ull, 1ull };
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 854);   // cpp:854 (the console asserts twice)
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 854);   // cpp:854 (the console asserts twice)
 
             mOptionToggles.SetupToggle(E_TOGGLEROW_SHARE_INFO_1, 2, true,
                                          KAPC_OPTIONS[E_TOGGLEROW_SHARE_INFO_1],

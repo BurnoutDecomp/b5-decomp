@@ -117,7 +117,7 @@ void ServerInterfaceServerInfo::Resume()
 
 void ServerInterfaceServerInfo::FindUrl(const char* lpcUrlKey, char* lpcOut, s32 liOutLen)
 {
-    CGS_ASSERT_AT(mpServerInterface->GetLobbyAPIRef() != 0,
+    CGS_ASSERT_AT(NULL != mpServerInterface->GetLobbyAPIRef(),
                   "NULL != mpServerInterface->GetLobbyAPIRef()", CGS_ARTIST_FILE, 363);
 
     // Pull the 'self' status record and the 'conf' info record, then read the named
@@ -167,7 +167,7 @@ void ServerInterfaceServerInfo::GetNewsUrl(char* lpcOut, s32 liOutLen)
 
 void ServerInterfaceServerInfo::GetTelemetryAuthString(char* lpcOut, s32 liOutLen)
 {
-    CGS_ASSERT_AT(mpServerInterface->GetLobbyAPIRef() != 0,
+    CGS_ASSERT_AT(NULL != mpServerInterface->GetLobbyAPIRef(),
                   "NULL != mpServerInterface->GetLobbyAPIRef()", CGS_ARTIST_FILE, 524);
 
     const char* lpcPred = static_cast<const char*>(
@@ -178,7 +178,7 @@ void ServerInterfaceServerInfo::GetTelemetryAuthString(char* lpcOut, s32 liOutLe
 void ServerInterfaceServerInfo::GetStringFromClientConfig(const char* lpcKey,
                                                           char* lpcOut, s32 liOutLen)
 {
-    CGS_ASSERT_AT(mpServerInterface->GetLobbyAPIRef() != 0,
+    CGS_ASSERT_AT(NULL != mpServerInterface->GetLobbyAPIRef(),
                   "NULL != mpServerInterface->GetLobbyAPIRef()", CGS_ARTIST_FILE, 572);
 
     const char* lpcConf = static_cast<const char*>(
@@ -200,7 +200,7 @@ bool ServerInterfaceServerInfo::IsNewsUpdated() const
 
 u32 ServerInterfaceServerInfo::GetTimeStampFromClientConfig(const char* lpcKey)
 {
-    CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer() != 0,
+    CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer(),
                   "mpServerInterface->GetMessageBuffer()", CGS_ARTIST_FILE, 594);
 
     mpServerInterface->GetMessageBuffer()[0] = 0;

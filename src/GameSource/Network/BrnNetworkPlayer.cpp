@@ -485,7 +485,7 @@ namespace BrnNetwork
                 break;
             }
         }
-        CGS_ASSERT_AT(lpUpdateMessage != 0, "lpUpdateMessage", CGS_ARTIST_FILE, 1039);
+        CGS_ASSERT_AT(lpUpdateMessage, "lpUpdateMessage", CGS_ARTIST_FILE, 1039);
 
         return lpUpdateMessage;
     }
@@ -566,7 +566,7 @@ namespace BrnNetwork
     void BrnNetworkPlayer::SendNewBurnoutSkillzData(const BrnGameState::BurnoutSkillzData* lpBurnoutSkillzData,
                                                     bool lbIsInitial)
     {
-        CGS_ASSERT_AT(lpBurnoutSkillzData != 0,
+        CGS_ASSERT_AT(lpBurnoutSkillzData,
             "lpBurnoutSkillzData", CGS_ARTIST_FILE, 1936 /* ARTIST 0x82582840 */);
 
         mCachedBurnoutSkillzData = *lpBurnoutSkillzData;
@@ -613,7 +613,7 @@ namespace BrnNetwork
             const BrnNetworkModuleIO::NetworkInActiveFburnChallengeEvent* lpActiveFreeburnChallengeEvent,
             CgsNetwork::NetworkPlayerID* lpPlayerIDs)
     {
-        CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent != 0,
+        CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent,
             "lpActiveFreeburnChallengeEvent",
             CGS_ARTIST_FILE, 2073 /* ARTIST 0x82582A30 */);
         mActiveFburnChallengeMessageSend.PrepareForSend(mpTimeManager->GetU16FrameCount(),
@@ -645,10 +645,10 @@ namespace BrnNetwork
                                                           s32 liStuntMultiplier,
                                                           s64 li64MultiplierData)
     {
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 1632 /* ARTIST 0x82593E38 */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
             "mpNetworkModule->GetNetworkManager()",
             CGS_ARTIST_FILE, 1633 /* ARTIST 0x82593E64 */);
 
@@ -663,7 +663,7 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 1638 /* ARTIST 0x82593ECC */);
         CgsNetwork::NetworkPlayer* lpNetworkPlayer =
             mpPlayerManager->GetPlayerByID(lNetworkPlayerID);
-        CGS_ASSERT_AT(lpNetworkPlayer != 0,
+        CGS_ASSERT_AT(lpNetworkPlayer,
             "lpNetworkPlayer",
             CGS_ARTIST_FILE, 1640 /* ARTIST 0x82593F00 */);
 
@@ -694,10 +694,10 @@ namespace BrnNetwork
         lEvent.miStuntMultiplier  = liConvertedMultiplier;
         lEvent.mi64MultiplierData = li64MultiplierData;
 
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 1672 /* ARTIST 0x82593FA0 */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(),
             "mpNetworkModule->GetNetworkEventQueue()",
             CGS_ARTIST_FILE, 1673 /* ARTIST 0x82593FCC */);
         mpNetworkModule->GetNetworkEventQueue()->AddEvent(lEvent);   // console record: 16 bytes
@@ -713,9 +713,9 @@ namespace BrnNetwork
     {
         BrnNetworkPlayer* lpNetPlayer        = static_cast<BrnNetworkPlayer*>(lpUserData);
         CarSelectMessage* lpCarSelectMessage = static_cast<CarSelectMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer", CGS_ARTIST_FILE, 2109 /* ARTIST 0x82582AAC */);
-        CGS_ASSERT_AT(lpCarSelectMessage != 0,
+        CGS_ASSERT_AT(lpCarSelectMessage,
             "lpCarSelectMessage", CGS_ARTIST_FILE, 2110 /* ARTIST 0x82582AD0 */);
 
         CgsID lCarId;
@@ -744,10 +744,10 @@ namespace BrnNetwork
     {
         BrnNetworkPlayer*   lpNetPlayer           = static_cast<BrnNetworkPlayer*>(lpUserData);
         CollectableMessage* lpCollectabledMessage = static_cast<CollectableMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer",
             CGS_ARTIST_FILE, 2163 /* ARTIST 0x82594034 */);
-        CGS_ASSERT_AT(lpCollectabledMessage != 0,
+        CGS_ASSERT_AT(lpCollectabledMessage,
             "lpCollectabledMessage",
             CGS_ARTIST_FILE, 2164 /* ARTIST 0x82594058 */);
 
@@ -787,10 +787,10 @@ namespace BrnNetwork
         BrnNetworkPlayer* lpNetPlayer = static_cast<BrnNetworkPlayer*>(lpUserData);
         BurningHomeRunSwitchRunnerMessage* lpSwitchRunnerMessage =
             static_cast<BurningHomeRunSwitchRunnerMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpNetPlayer != 0,
+        CGS_ASSERT_AT(lpNetPlayer,
             "lpNetPlayer",
             CGS_ARTIST_FILE, 2241 /* ARTIST 0x82594148 */);
-        CGS_ASSERT_AT(lpSwitchRunnerMessage != 0,
+        CGS_ASSERT_AT(lpSwitchRunnerMessage,
             "lpSwitchRunnerMessage",
             CGS_ARTIST_FILE, 2244 /* ARTIST 0x8259416C */);
 
@@ -810,10 +810,10 @@ namespace BrnNetwork
     {
         BrnNetworkPlayer*     lpPlayer               = static_cast<BrnNetworkPlayer*>(lpUserData);
         BurnoutSkillzMessage* lpBurnoutSkillzMessage = static_cast<BurnoutSkillzMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpPlayer != 0,
+        CGS_ASSERT_AT(lpPlayer,
             "lpPlayer",
             CGS_ARTIST_FILE, 2290 /* ARTIST 0x82594204 */);
-        CGS_ASSERT_AT(lpBurnoutSkillzMessage != 0,
+        CGS_ASSERT_AT(lpBurnoutSkillzMessage,
             "lpBurnoutSkillzMessage",
             CGS_ARTIST_FILE, 2293 /* ARTIST 0x82594228 */);
 
@@ -833,10 +833,10 @@ namespace BrnNetwork
     {
         BrnNetworkPlayer*      lpPlayer                = static_cast<BrnNetworkPlayer*>(lpUserData);
         ShowtimeSwitchMessage* lpShowtimeSwitchMessage = static_cast<ShowtimeSwitchMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpPlayer != 0,
+        CGS_ASSERT_AT(lpPlayer,
             "lpPlayer",
             CGS_ARTIST_FILE, 2341 /* ARTIST 0x825942B4 */);
-        CGS_ASSERT_AT(lpShowtimeSwitchMessage != 0,
+        CGS_ASSERT_AT(lpShowtimeSwitchMessage,
             "lpShowtimeSwitchMessage",
             CGS_ARTIST_FILE, 2344 /* ARTIST 0x825942D8 */);
 
@@ -856,10 +856,10 @@ namespace BrnNetwork
     {
         BrnNetworkPlayer*         lpPlayer                   = static_cast<BrnNetworkPlayer*>(lpUserData);
         FreeburnChallengeMessage* lpFreeburnChallengeMessage = static_cast<FreeburnChallengeMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpPlayer != 0,
+        CGS_ASSERT_AT(lpPlayer,
             "lpPlayer",
             CGS_ARTIST_FILE, 2391 /* ARTIST 0x8259435C */);
-        CGS_ASSERT_AT(lpFreeburnChallengeMessage != 0,
+        CGS_ASSERT_AT(lpFreeburnChallengeMessage,
             "lpFreeburnChallengeMessage",
             CGS_ARTIST_FILE, 2394 /* ARTIST 0x82594380 */);
 
@@ -883,12 +883,12 @@ namespace BrnNetwork
                                                                        void* lpUserData)
     {
         BrnNetworkPlayer* lpPlayer = static_cast<BrnNetworkPlayer*>(lpUserData);
-        CGS_ASSERT_AT(lpPlayer != 0,
+        CGS_ASSERT_AT(lpPlayer,
             "lpPlayer", CGS_ARTIST_FILE, 2442 /* ARTIST 0x8258EEA8 */);
 
         FburnChallengeStatusMessage* lpFreeburnChallengeStatusMessage =
             static_cast<FburnChallengeStatusMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpFreeburnChallengeStatusMessage != 0,
+        CGS_ASSERT_AT(lpFreeburnChallengeStatusMessage,
             "lpFreeburnChallengeStatusMessage",
                 CGS_ARTIST_FILE, 2445 /* ARTIST 0x8258EECC */);
 
@@ -897,18 +897,18 @@ namespace BrnNetwork
         lCompletedChallengesData.mNetworkPlayerID = lNetworkPlayerID;
         if (lpFreeburnChallengeStatusMessage->Retrieve(&lCompletedChallengesData.mCompletedFreeburnChallenges))
         {
-            CGS_ASSERT_AT(lpPlayer->mpNetworkModule != 0,
+            CGS_ASSERT_AT(lpPlayer->mpNetworkModule,
                 "lpPlayer->mpNetworkModule",
                     CGS_ARTIST_FILE, 2455 /* ARTIST 0x8258EF10 */);
 
 
             BrnNetworkModuleIO::NetworkToGameStateInterface* lpNetworkToGameStateInterface =
                 lpPlayer->mpNetworkModule->GetNetworkToGameStateInterface();
-            CGS_ASSERT_AT(lpNetworkToGameStateInterface != 0,
+            CGS_ASSERT_AT(lpNetworkToGameStateInterface,
                 "lpNetworkToGameStateInterface",
                     CGS_ARTIST_FILE, 2457 /* ARTIST 0x8258EF40 */);
 
-            CGS_ASSERT_AT(lpNetworkToGameStateInterface->GetCompletedChallengesQueue() != 0,
+            CGS_ASSERT_AT(lpNetworkToGameStateInterface->GetCompletedChallengesQueue(),
                 "lpNetworkToGameStateInterface->GetCompletedChallengesQueue()",
                     CGS_ARTIST_FILE, 2458 /* ARTIST 0x8258EF64 */);
 
@@ -926,10 +926,10 @@ namespace BrnNetwork
         BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(lpUserData);
         ActiveFburnChallengeMessage* lpActiveChallengeMessage =
             static_cast<ActiveFburnChallengeMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpNetworkPlayer != 0,
+        CGS_ASSERT_AT(lpNetworkPlayer,
             "lpNetworkPlayer",
             CGS_ARTIST_FILE, 2485 /* ARTIST 0x82594408 */);
-        CGS_ASSERT_AT(lpActiveChallengeMessage != 0,
+        CGS_ASSERT_AT(lpActiveChallengeMessage,
             "lpActiveChallengeMessage",
             CGS_ARTIST_FILE, 2489 /* ARTIST 0x8259442C */);
 
@@ -938,7 +938,7 @@ namespace BrnNetwork
         if (lpActiveChallengeMessage->Retrieve(&lActiveChallengeEvent.mChallengeID, laPlayersInChallengeIDs,
                                                &lActiveChallengeEvent.miNumPlayersInChallenge))
         {
-            CGS_ASSERT_AT(lpNetworkPlayer->mpNetworkModule != 0,
+            CGS_ASSERT_AT(lpNetworkPlayer->mpNetworkModule,
                 "lpNetworkPlayer->mpNetworkModule",
                 CGS_ARTIST_FILE, 2495 /* ARTIST 0x82594474 */);
 
@@ -948,7 +948,7 @@ namespace BrnNetwork
                     lpNetworkPlayer->mpNetworkModule->GetActiveRaceCarIndex(laPlayersInChallengeIDs[liIndex]);
             }
 
-            CGS_ASSERT_AT(lpNetworkPlayer->mpNetworkModule->GetNetworkEventQueue() != 0,
+            CGS_ASSERT_AT(lpNetworkPlayer->mpNetworkModule->GetNetworkEventQueue(),
                 "lpNetworkPlayer->mpNetworkModule->GetNetworkEventQueue()",
                 CGS_ARTIST_FILE, 2502 /* ARTIST 0x825944EC */);
             lpNetworkPlayer->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lActiveChallengeEvent);   // console record: 48 bytes
@@ -962,7 +962,7 @@ namespace BrnNetwork
     {
         CheckpointTriggeredMessage* lpCheckpointTriggeredMessage =
             static_cast<CheckpointTriggeredMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpCheckpointTriggeredMessage != 0,
+        CGS_ASSERT_AT(lpCheckpointTriggeredMessage,
             "lpCheckpointTriggeredMessage",
             CGS_ARTIST_FILE, 2563 /* ARTIST 0x82594554 */);
 
@@ -970,7 +970,7 @@ namespace BrnNetwork
         if (lpCheckpointTriggeredMessage->Retrieve(&lCheckpointEvent.miCheckpointIndex))
         {
             BrnNetworkPlayer* lpPlayer = static_cast<BrnNetworkPlayer*>(lpUserData);
-            CGS_ASSERT_AT(lpPlayer != 0,
+            CGS_ASSERT_AT(lpPlayer,
                 "lpPlayer",
                 CGS_ARTIST_FILE, 2571 /* ARTIST 0x82594590 */);
 
@@ -986,7 +986,7 @@ namespace BrnNetwork
     {
         StuntScoreUpdatedMessage* lpStuntScoreUpdatedMessage =
             static_cast<StuntScoreUpdatedMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpStuntScoreUpdatedMessage != 0,
+        CGS_ASSERT_AT(lpStuntScoreUpdatedMessage,
             "lpStuntScoreUpdatedMessage",
             CGS_ARTIST_FILE, 2614 /* ARTIST 0x825945FC */);
 
@@ -994,7 +994,7 @@ namespace BrnNetwork
         if (lpStuntScoreUpdatedMessage->Retrieve(&lEvent.miStuntScore))
         {
             BrnNetworkPlayer* lpPlayer = static_cast<BrnNetworkPlayer*>(lpUserData);
-            CGS_ASSERT_AT(lpPlayer != 0,
+            CGS_ASSERT_AT(lpPlayer,
                 "lpPlayer",
                 CGS_ARTIST_FILE, 2622 /* ARTIST 0x82594638 */);
 

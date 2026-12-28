@@ -203,7 +203,7 @@ namespace BrnGui
                     // on the service, and go back to the menu either way.
                     if (luNotificationParam == 0)
                     {
-                        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 183);
+                        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 183);
                         if (XUserGetSigninState(static_cast<u32>(mpGuiCache->GetActiveControllerIndex())) ==
                             eXUserSigninState_SignedInToLive)
                         {
@@ -291,7 +291,7 @@ namespace BrnGui
     // ================================================================================
     bool OnlineQuickCustomCreate::UpdateLoadResources()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 361);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 361);
 
         // The loaded arm returns inside the if (ARTIST branches to a shared `return false` tail).
         if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
@@ -367,14 +367,14 @@ namespace BrnGui
             switch (liEventId)
             {
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 543);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 543);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("GO_BACK");
                 break;
 
             case KI_EVENT_COLLISION_WORLD:
                 // The collision-world request handler, inlined: only its event assert remains.
-                CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 597);
+                CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 597);
                 break;
             }
         }

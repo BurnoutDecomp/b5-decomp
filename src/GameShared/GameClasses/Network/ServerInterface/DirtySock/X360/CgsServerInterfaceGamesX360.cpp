@@ -346,7 +346,7 @@ namespace CgsNetwork
     // flags ('sflg'), preserving the untouched bits.
     void ServerInterfaceGamesX360::SetSessionFlags(s32 liFlags)
     {
-        CGS_ASSERT_AT(mpServerInterface->GetConnAPIRef() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetConnAPIRef(),
             "mpServerInterface->GetConnAPIRef()",
                 "..\\..\\..\\GameShared\\GameClasses\\Network\\ServerInterface\\DirtySock\\Components\\X360\\CgsServerInterfaceGamesX360.cpp", 471 /* ARTIST 0x8287F7E4 */);
 

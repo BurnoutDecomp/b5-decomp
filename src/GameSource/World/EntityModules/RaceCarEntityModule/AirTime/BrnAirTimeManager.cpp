@@ -86,8 +86,8 @@ void AirTimeManager::Update(const BrnPhysics::Vehicle::RaceCarState* lpRaceCarSt
                             f32 lfSimTimerTimeStep,
                             GameEventQueue* lpEventQueue)
 {
-    CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 139);
-    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 140);
+    CGS_ASSERT_AT(lpEventQueue, "lpEventQueue", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 139);
+    CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_UNITY_BRNAIRTIMEMANAGER_CPP_FILE, 140);
 
     // A crashed/reset car forces the machine back to CRASHING and runs the case-0 logic.
     // +0x44A mbCrashing, +0x44E mbResetCarTransform.

@@ -386,7 +386,7 @@ namespace BrnGui
     // for the toggle row and play this screen's own movie on display level 3.
     bool CrashNavColourCalibrate::UpdateLoading()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 332);   // cpp:332
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 332);   // cpp:332
 
         bool lbReturnValue = false;
 
@@ -409,7 +409,7 @@ namespace BrnGui
     // and build the row.
     bool CrashNavColourCalibrate::UpdateWFInit()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 371);   // cpp:371
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 371);   // cpp:371
 
         bool lbReturnValue = false;
 
@@ -633,7 +633,7 @@ namespace BrnGui
     // brightness but never contrast.
     void CrashNavColourCalibrate::GetSettingsFromProfile()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavColourCalibrate.cpp", 688 /* ARTIST 0x824B83B0 */);   // cpp:688
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavColourCalibrate.cpp", 688 /* ARTIST 0x824B83B0 */);   // cpp:688
 
         // X360 `addis r3, r11, 1 ; addi r3, r3, -0x4788` == cache + 0xB878 (47224) ==
         // GuiCache::GetOptionsDataProfile().
@@ -646,7 +646,7 @@ namespace BrnGui
     // republishes through the dispatch buffer every frame.
     void CrashNavColourCalibrate::ApplySettings()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 708 /* ARTIST 0x824CEB78 */);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 708 /* ARTIST 0x824CEB78 */);
 
         // X360 `ld` of the ADJACENT member pair 0xED8/0xEDC into one 8-byte payload; on
         // the host the two words are copied by name (same bytes, no guest-offset read).

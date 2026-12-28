@@ -306,7 +306,7 @@ namespace CgsNetwork
     {
         CGS_ASSERT_AT(miEventCallback == -1, "miEventCallback == -1", CGS_ARTIST_SERVER_GAMES_FILE, 313);
         CGS_ASSERT_AT(miRespCallback == -1, "miRespCallback == -1", CGS_ARTIST_SERVER_GAMES_FILE, 314);
-        CGS_ASSERT_AT(mpFoundGames == 0, "!mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 315);
+        CGS_ASSERT_AT(!mpFoundGames, "!mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 315);
 
         mpServerInterface = lpServerInterface;
         meCurrentAction   = E_ACTION_COUNT;
@@ -628,7 +628,7 @@ namespace CgsNetwork
     void ServerInterfaceGames::SearchForGames(ServerInterfaceGameSearchParamsBase* lpSearchParams)
     {
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: SearchForGames \n";
-        CGS_ASSERT_AT(mpFoundGames != 0, "mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 1176 /* ARTIST 0x82886FEC */);
+        CGS_ASSERT_AT(mpFoundGames, "mpFoundGames", CGS_ARTIST_SERVER_GAMES_FILE, 1176 /* ARTIST 0x82886FEC */);
 
         // GetMessageBuffer asserts itself (h:719); no second check here.
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
@@ -712,9 +712,9 @@ namespace CgsNetwork
 
     void ServerInterfaceGames::SetGameServerConnectionType(EGameServerConnectionType leConnectionType)
     {
-        CGS_ASSERT_AT(mpServerInterface->GetGameManagerRef() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetGameManagerRef(),
                       "mpServerInterface->GetGameManagerRef()", CGS_ARTIST_SERVER_GAMES_FILE, 2267);
-        CGS_ASSERT_AT(mpServerInterface->GetConnAPIRef() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetConnAPIRef(),
                       "mpServerInterface->GetConnAPIRef()", CGS_ARTIST_SERVER_GAMES_FILE, 2268);
 
         switch (leConnectionType)
@@ -772,7 +772,7 @@ namespace CgsNetwork
         const bool lbHasServerAuth = ((mLastGameRecord.uSysflags >> 18) & 1) != 0;
         if (lbHasServerAuth)
         {
-            CGS_ASSERT_AT(::strlen(mLastGameRecord.strAuth) > 0,
+            CGS_ASSERT_AT(strlen(mLastGameRecord.strAuth) > 0,
                           "strlen( mLastGameRecord.strAuth ) > 0", CGS_ARTIST_SERVER_GAMES_FILE, 2043);
         }
 
@@ -814,7 +814,7 @@ namespace CgsNetwork
         s32 liPlayerIndex;
         LobbyApiUserT lUser;
 
-        CGS_ASSERT_AT(lpPlayerParams != 0, "lpPlayerParams", CGS_ARTIST_SERVER_GAMES_FILE, 1827);
+        CGS_ASSERT_AT(lpPlayerParams, "lpPlayerParams", CGS_ARTIST_SERVER_GAMES_FILE, 1827);
         CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1828);
         CGS_ASSERT_AT(lPlayerID != -1, "Invalid player ID", CGS_ARTIST_SERVER_GAMES_FILE, 1829);
 
@@ -1010,7 +1010,7 @@ namespace CgsNetwork
 
     s32 ServerInterfaceGames::GetNumberOfFoundGames() const
     {
-        CGS_ASSERT_AT(mpFoundGames != 0,
+        CGS_ASSERT_AT(mpFoundGames,
             "mpFoundGames", CGS_ARTIST_FILE, 1337 /* ARTIST 0x82878130 */);
         return DispListCount(mpFoundGames);
     }

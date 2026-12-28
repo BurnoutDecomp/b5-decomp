@@ -147,7 +147,7 @@ bool CrashedStuntHudState::UpdateWFInit()
 {
     bool lbReturnValue = false;   // DWARF local
 
-    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 272);
+    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 272);
 
     if (mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
     {
@@ -160,7 +160,7 @@ bool CrashedStuntHudState::UpdateWFInit()
 // ARTIST 0x82475910, inline helper sub_824F87C0 hashes and appends each name.
 void CrashedStuntHudState::SetExpectedAptComponentList()
 {
-    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 762);
+    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 762);
     mpCache->ClearExpectedAptComponentList(E_GUIFLOW_HUD);
     // ARTIST 0x82475968-0x824759A8 appends the clips in their construction order.
     mpCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mStuntScoreAnimator.GetName());
@@ -205,7 +205,7 @@ bool CrashedStuntHudState::UpdateSetupState()
     }
     meRunningState = E_CRASHRUNNINGSTATE_TRANSIN;
     mScoreTallyAnimator.Run(KAPC_SCORETALLY_FRAMELABELS[meRunningState]);
-    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 358);   // ARTIST 0x8247DBE0, li r5,0x166
+    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 358);   // ARTIST 0x8247DBE0, li r5,0x166
     mpCache->SetHudMessagingActive(true);
     return true;
 }

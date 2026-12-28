@@ -581,7 +581,7 @@ namespace BrnGui
                     if (mbFirstMapUpdate && mpGuiCache != 0 && mbIsScreenLoaded)
                     {
                         const GuiPlayerInfo* lpPlayerInfo = mpGuiCache->GetPlayerInfo();   // DWARF cpp:802
-                        CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerInfo", CGS_ARTIST_FILE, 813);   // cpp:813 (non-fatal)
+                        CGS_ASSERT_AT(lpPlayerInfo, "lpPlayerInfo", CGS_ARTIST_FILE, 813);   // cpp:813 (non-fatal)
 
                         // The X360 permutes the world position into the 2-D map point with
                         // unk_82CDA450 == 00010203 18191A1B 00010203 00010203, i.e. the
@@ -643,7 +643,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameRoomPlayerInfo::UpdateSoundSettings()
     {
-        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 4636);
+        CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 4636);
 
         // DWARF cpp:4594 lAudioSettingsEvent: { 8, 463, 12, music, sfx } on channel 40 (X360 record size 20).
         // The X360 copies the two adjacent option words out as one doubleword; they are the two volume
@@ -698,7 +698,7 @@ namespace BrnGui
     // overrides and the first-map-update latch.
     void OnlineGameRoomPlayerInfo::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
     {
-        CGS_ASSERT_AT(lpFsm != 0,
+        CGS_ASSERT_AT(lpFsm,
             "lpFsm",
                 CGS_ARTIST_FILE, 338 /* ARTIST 0x82484B58 */);   // X360 BrnOnlineGameRoomPlayerInfo.cpp:338
 
@@ -927,7 +927,7 @@ namespace BrnGui
     {
         bool lbAllResourcesLoaded;   // DWARF cpp:967
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 979);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 979);
 
         switch (meSubState)
         {
@@ -948,7 +948,7 @@ namespace BrnGui
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 meSubState = E_SUBSTATE_MAIN;
 
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1011);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1011);
 
                 mOptionsAnimation.Run(KAPC_ANIMATION_STATES[1]);
                 mSelectedPlayerID = -1;
@@ -1045,7 +1045,7 @@ namespace BrnGui
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 meSubState = E_SUBSTATE_SETTINGS;
 
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1153);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1153);
 
                 mSettingToggle.SetupGroup(KI_SETTINGS_TOGGLE_ITEMS, false);
                 ShowSettingsOptions();
@@ -1087,7 +1087,7 @@ namespace BrnGui
                 {
                     meSubState = E_SUBSTATE_VIEW_EVENT;
 
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1208);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1208);
 
                     ShowViewEventOptions();
                 }
@@ -1137,7 +1137,7 @@ namespace BrnGui
     // 1 (true) as MenuToggle::AppendExpectedAptComponent's trailing argument.
     void OnlineGameRoomPlayerInfo::SetExpectedChallengesComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 3962 /* ARTIST 0x824850AC */);   // cpp:3962
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -1156,7 +1156,7 @@ namespace BrnGui
     // the whole page, and its AppendExpectedAptComponent walks its own live rows.
     void OnlineGameRoomPlayerInfo::SetExpectedSettingsComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 4354 /* ARTIST 0x8248C65C */);   // cpp:4354
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -1497,7 +1497,7 @@ namespace BrnGui
     {
         typedef BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData InGamePlayerStatusData;
 
-        CGS_ASSERT_AT(lpiNumOptions != 0, "lpiNumOptions", CGS_ARTIST_FILE, 3279 /* ARTIST 0x82484CFC */);   // cpp:3279
+        CGS_ASSERT_AT(lpiNumOptions, "lpiNumOptions", CGS_ARTIST_FILE, 3279 /* ARTIST 0x82484CFC */);   // cpp:3279
 
         s32 liOptionIndex = 0;
 
@@ -2108,7 +2108,7 @@ namespace BrnGui
     // debounce timers (Update runs them down).
     void OnlineGameRoomPlayerInfo::HandleControllerInputFreeBurnSubState(const CgsModule::Event* lpControllerEvent)
     {
-        CGS_ASSERT_AT(lpControllerEvent != 0,
+        CGS_ASSERT_AT(lpControllerEvent,
             "lpControllerEvent",
                 CGS_ARTIST_FILE, 1532 /* ARTIST 0x824A4A34 */);   // cpp:1532 (non-fatal)
 
@@ -3385,8 +3385,8 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2869);                                   // cpp:2869
-            CGS_ASSERT_AT(mpGuiCache->GetFreeburnChallengeManager() != 0,
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2869);                                   // cpp:2869
+            CGS_ASSERT_AT(mpGuiCache->GetFreeburnChallengeManager(),
                        "mpGuiCache->GetFreeburnChallengeManager()", CGS_ARTIST_FILE, 2870);                     // cpp:2870
 
             // The accessor's own "mpChallengeManager" assert (BrnGuiCache.h:2390) is what
@@ -3525,7 +3525,7 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::ClearSplashScreenOverlay(
         const OverlayCompleteData* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2990);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2990);
 
         const s32 leGameModeType = mpGuiCache->meGameModeType;
         if (leGameModeType != BrnGameState::GameStateModuleIO::E_MODE_NONE)
@@ -3568,7 +3568,7 @@ namespace BrnGui
     // header-stripped shared payload.
     void OnlineGameRoomPlayerInfo::HandleSplashScreenRequests(const CgsModule::Event* lpNetworkSplashEvent)
     {
-        CGS_ASSERT_AT(lpNetworkSplashEvent != 0, "lpNetworkSplashEvent", CGS_ARTIST_FILE, 2770);   // cpp:2770
+        CGS_ASSERT_AT(lpNetworkSplashEvent, "lpNetworkSplashEvent", CGS_ARTIST_FILE, 2770);   // cpp:2770
 
         const u32 luSplashState =
             reinterpret_cast<const GuiEventNetworkSplashEvent*>(lpNetworkSplashEvent)->meSplashState;
@@ -3621,7 +3621,7 @@ namespace BrnGui
         {
             if (!mbShowSplashScreen)
             {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2812);   // cpp:2812
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2812);   // cpp:2812
 
                 const s32 leGameModeType = mpGuiCache->meGameModeType;
                 CGS_ASSERT_AT(leGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE,
@@ -3829,7 +3829,7 @@ namespace BrnGui
     // the screen answers each name their own overlay; any other reason is ignored.
     void OnlineGameRoomPlayerInfo::HandleInviteFailed(const CgsModule::Event* lpInviteFailedEvent)
     {
-        CGS_ASSERT_AT(lpInviteFailedEvent != 0, "lpInviteFailedEvent", CGS_ARTIST_FILE, 2735);   // cpp:2735
+        CGS_ASSERT_AT(lpInviteFailedEvent, "lpInviteFailedEvent", CGS_ARTIST_FILE, 2735);   // cpp:2735
 
         const s32 liReason =
             reinterpret_cast<const GuiEventInviteFailedPayload*>(lpInviteFailedEvent)->miReason;
@@ -4094,7 +4094,7 @@ namespace BrnGui
     {
         // The X360 fires BOTH asserts back-to-back on the null path: the bare expression
         // text (cpp:2408) then the streamed message (cpp:2409).
-        CGS_ASSERT_AT(lpLeftGameEvent != 0, "lpLeftGameEvent", CGS_ARTIST_FILE, 2408);                                  // cpp:2408
+        CGS_ASSERT_AT(lpLeftGameEvent, "lpLeftGameEvent", CGS_ARTIST_FILE, 2408);                                  // cpp:2408
         CGS_ASSERT_STREAM_AT(lpLeftGameEvent != 0,
     "Invalid event sent to OnlineGameRoomPlayerInfo::HandleLeftGameEvent", CGS_ARTIST_FILE, 2409);    // cpp:2409
 
@@ -4322,7 +4322,7 @@ namespace BrnGui
         mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4161.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 4161);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 4161);
 
         // Re-read (not the asserted copy): the X360 reloads the member and re-tests it.
         if (mpGuiCache != 0)
@@ -4343,7 +4343,7 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lMovie);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4203.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 4203);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 4203);
 
         if (mpGuiCache != 0)
         {
@@ -4363,7 +4363,7 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lMovie);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4224.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 4224);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 4224);
 
         if (mpGuiCache != 0)
         {
@@ -4417,7 +4417,7 @@ namespace BrnGui
     // player rows. The asm passes flow 0 (E_GUIFLOW_SCREEN) to every call.
     void OnlineGameRoomPlayerInfo::SetExpectedLobbyComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 3908 /* ARTIST 0x82484EA4 */);   // cpp:3908
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -4462,7 +4462,7 @@ namespace BrnGui
     // menu and its button-prompt animation are the whole page.
     void OnlineGameRoomPlayerInfo::SetExpectedPauseComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 3944 /* ARTIST 0x82485014 */);   // cpp:3944
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -4477,7 +4477,7 @@ namespace BrnGui
     // the route-info panel (which walks its own owned text fields).
     void OnlineGameRoomPlayerInfo::SetExpectedViewEventComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(mpGuiCache,
             "mpGuiCache", CGS_ARTIST_FILE, 4482 /* ARTIST 0x824851DC */);   // cpp:4482
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -4604,7 +4604,7 @@ namespace BrnGui
                 BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
             {
                 // Non-fatal assert; the tracker is dereferenced either way.
-                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0,
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(),
                            "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 956);   // cpp:956
 
                 mpGuiCache->GetGuiTracker()->ClearTracker();
@@ -4709,7 +4709,7 @@ namespace BrnGui
             return;
         }
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1242);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1242);
 
         const Vector3& lrv4CameraPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
         const Vector3 lv3InitialCursorPosWorldSpace(lrv4CameraPosition.mV);
@@ -5134,7 +5134,7 @@ namespace BrnGui
 
         mpStateInterface->PlayAptMovie("", KI_APT_MOVIE_LEVEL);
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 4255);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 4255);
 
         if (mpGuiCache != 0)
         {
@@ -5623,7 +5623,7 @@ namespace BrnGui
         lLeaveOverlayFinishRequest.Construct("CNOnlLvgGame");
         mpStateInterface->OutputGuiEvent(lLeaveOverlayFinishRequest);
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2578);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 2578);
 
         if (mpGuiCache != 0 && mpGuiCache->IsLocalPlayerHost())
         {
@@ -5635,7 +5635,7 @@ namespace BrnGui
         {
             const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =   // DWARF cpp:2578
                 mpGuiCache->GetOnlinePlayerInfo(lpLaunchingEvent->mPlayerID);
-            CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 2591);
+            CGS_ASSERT_AT(lpPlayerStatusData, "lpPlayerStatusData", CGS_ARTIST_FILE, 2591);
 
             lLaunchingOverlayRequest.Construct("CNOnlLchGame");
             lLaunchingOverlayRequest.AddMessageParam(KU_LAUNCH_PARAM_PLAYER_NAME,
@@ -5651,7 +5651,7 @@ namespace BrnGui
     // Raise the current game mode's splash overlay and clear the pending-splash latch.
     void OnlineGameRoomPlayerInfo::ShowSplashScreen()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache",
                       CGS_ARTIST_FILE, 3877);
 
         const s32 leGameModeType = mpGuiCache->GetGameMode();
@@ -5982,7 +5982,7 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lMovie);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4135.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache",
                       CGS_ARTIST_FILE, 4135);
 
         // Re-read (not the asserted copy): the X360 reloads the member and re-tests it.
@@ -6005,7 +6005,7 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lMovie);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4182.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache",
                       CGS_ARTIST_FILE, 4182);
 
         if (mpGuiCache != 0)

@@ -133,10 +133,10 @@ void FlybyData::AddCar(EActiveRaceCarIndex leRaceCarIndex, const CgsNetwork::Pla
 
     CGS_ASSERT_AT(lpPlayerName,
         "lpPlayerName", CGS_ARTIST_FILE, 244 /* ARTIST 0x82356F70 */);
-    CGS_ASSERT_AT(lpPlayerName,
+    CGS_ASSERT_AT(lpPlayerName->GetPlayerName(),
         "lpPlayerName->GetPlayerName()", CGS_ARTIST_FILE, 245 /* ARTIST 0x82356F8C */);
 
-    CGS_ASSERT_AT(std::strlen(lpPlayerName->GetPlayerName()) != 0,
+    CGS_ASSERT_AT(strlen(lpPlayerName->GetPlayerName()) > 0,
         "strlen( lpPlayerName->GetPlayerName() ) > 0", CGS_ARTIST_FILE, 246 /* ARTIST 0x82356FD4 */);
 
     CGS_ASSERT_AT(std::strlen(lpPlayerName->GetPlayerName()) < static_cast<u32>(CgsNetwork::PlayerName::KI_USERNAME_LENGTH),

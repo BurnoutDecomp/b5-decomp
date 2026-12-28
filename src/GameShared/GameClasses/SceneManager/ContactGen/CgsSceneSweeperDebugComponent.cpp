@@ -53,7 +53,7 @@ namespace CgsSceneManager
             const s32 liObjectIndex = lpMinInterval->mu16ObjectIndex;   // DWARF :105
             const Interval* lpMaxInterval = lpIntervalList->GetObjectInterval(
                 liObjectIndex, IntervalList::KI_MAX_INDEX);
-            CGS_ASSERT_AT(lpMaxInterval->mu16ObjectIndex == lpMinInterval->mu16ObjectIndex,
+            CGS_ASSERT_AT(lpMaxInterval->GetObjectIndex() == lpMinInterval->GetObjectIndex(),
                        "lpMaxInterval->GetObjectIndex() == lpMinInterval->GetObjectIndex()", CGS_ARTIST_CGSSCENESWEEPERDEBUGCOMPONENT_FILE, 133);
 
             const f32 lfMaxX = lpMaxInterval->mfXInterval;   // DWARF :103

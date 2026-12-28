@@ -98,7 +98,7 @@ namespace BrnGui
         // console: the store follows unconditionally.
         void SetGuiCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 208);   // BrnCompassComponent.h:208
+            CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 208);   // BrnCompassComponent.h:208
             mpGuiCache = lpGuiCache;
         }
 

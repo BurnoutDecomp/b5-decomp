@@ -15,8 +15,8 @@ void WorldModule::BridgeEntityModulesToCrashModule_PreScene(
     BrnWorld::CrashIO::InputBuffer_PreScene* lpCrashInputBuffer_PreScene,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpCrashInputBuffer_PreScene != 0, "lpCrashInputBuffer_PreScene", CGS_ARTIST_FILE, 37);           // :37
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 38);     // :38
+    CGS_ASSERT_AT(lpCrashInputBuffer_PreScene, "lpCrashInputBuffer_PreScene", CGS_ARTIST_FILE, 37);           // :37
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 38);     // :38
 
     lpCrashInputBuffer_PreScene->SetActiveRaceCarInterface(
         lpRaceCarOutputBuffer_PreScene->GetActiveRaceCarOutputInterface());

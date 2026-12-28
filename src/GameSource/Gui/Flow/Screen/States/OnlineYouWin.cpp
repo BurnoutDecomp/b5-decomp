@@ -154,7 +154,7 @@ void OnlineYouWin::Update()
 // leave the screen as soon as the cache is known.
 void OnlineYouWin::UpdateGetCache()
 {
-    CGS_ASSERT_AT(mpGuiCache == 0, "NULL == mpGuiCache", CGS_ARTIST_FILE, 218);
+    CGS_ASSERT_AT(NULL == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 218);
 
 
     const CgsModule::Event* lpEvent;
@@ -166,7 +166,7 @@ void OnlineYouWin::UpdateGetCache()
         if (liEventId == KI_EVENT_GUI_CACHE)
         {
             const GuiEventCachePointer* lpCacheEvent = reinterpret_cast<const GuiEventCachePointer*>(lpEvent);
-            CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 228);
+            CGS_ASSERT_AT(NULL != lpCacheEvent->mpCachePointer, "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 228);
             mpGuiCache = lpCacheEvent->mpCachePointer;
             if (IsStuntRunGameMode(mpGuiCache->GetGameMode()))
             {
@@ -176,7 +176,7 @@ void OnlineYouWin::UpdateGetCache()
         }
     }
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 243);
+    CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 243);
 }
 
 // ---- UpdateWFWinResult ---------------------------------------------------------

@@ -240,7 +240,7 @@ namespace BrnWorld
     // == 600 == 0x258).
     inline bool CrashModule::WillTrafficVehicleBeRecycledNextFrame(u16 luVehicle)
     {
-        CGS_ASSERT_AT(luVehicle < 0x258u, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_BRNCRASHMODULE_H_BODY, 467);
+        CGS_ASSERT_AT(luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_BRNCRASHMODULE_H_BODY, 467);
 
         // DWARF (_compile/BrnWorldUnity.cpp) locals: liEvent (h:469) and the event reference
         // lRecycledEvent (h:474); the length is re-read every pass (ARTIST 0x827BBB7C).

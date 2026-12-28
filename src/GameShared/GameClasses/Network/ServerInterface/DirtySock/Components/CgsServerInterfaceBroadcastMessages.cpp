@@ -91,7 +91,7 @@ namespace CgsNetwork
     // @ 0x82886030 -- bind the server interface and register the lobby chat callback.
     bool ServerInterfaceBroadcastMessages::Prepare(ServerInterfaceDirtySock* lpServerInterface)
     {
-        CGS_ASSERT_AT(miChatCallback == KI_NO_CHAT_CALLBACK,
+        CGS_ASSERT_AT(miChatCallback == -1,
             "miChatCallback == -1",
                 "..\\..\\..\\GameShared\\GameClasses\\Network\\ServerInterface\\DirtySock\\Components\\CgsServerInterfaceBroadcastMessages.cpp", 136 /* ARTIST 0x82886060 */);
 

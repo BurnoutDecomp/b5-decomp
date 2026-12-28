@@ -712,14 +712,14 @@ namespace CgsPhysics
     PhysicsSimulationModule::EReleaseStage
     operator++(PhysicsSimulationModule::EReleaseStage& leEnumIndex, int)
     {
-        PhysicsSimulationModule::EReleaseStage leOld = leEnumIndex;
+        PhysicsSimulationModule::EReleaseStage leOldEnumIndex = leEnumIndex;
         leEnumIndex = static_cast<PhysicsSimulationModule::EReleaseStage>(
             static_cast<int>(leEnumIndex) + 1);
         CGS_ASSERT_AT(leEnumIndex <= PhysicsSimulationModule::RELEASESTAGE_DONE,
             "leEnumIndex <= PhysicsSimulationModule::RELEASESTAGE_DONE",
                 KAC_ARTIST_ASSERT_FILE, 566 /* ARTIST 0x8289CF44 */);
 
-        return leOld;
+        return leOldEnumIndex;
     }
 
     // DWARF CgsPhysicsSimulationModule.h:565. The prepare-stage twin of the operator above;
@@ -728,13 +728,13 @@ namespace CgsPhysics
     PhysicsSimulationModule::EPrepareStage
     operator++(PhysicsSimulationModule::EPrepareStage& leEnumIndex, int)
     {
-        PhysicsSimulationModule::EPrepareStage leOld = leEnumIndex;
+        PhysicsSimulationModule::EPrepareStage leOldEnumIndex = leEnumIndex;
         leEnumIndex = static_cast<PhysicsSimulationModule::EPrepareStage>(
             static_cast<int>(leEnumIndex) + 1);
         CGS_ASSERT_AT(leEnumIndex <= PhysicsSimulationModule::PREPARESTAGE_DONE,
                       "leEnumIndex <= PhysicsSimulationModule::PREPARESTAGE_DONE",
                       KAC_ARTIST_ASSERT_FILE, 565);   // ARTIST 0x828A6A8C li r5,0x235
-        return leOld;
+        return leOldEnumIndex;
     }
 
     // ===================================================================================
@@ -1674,7 +1674,7 @@ namespace CgsPhysics
             if (liBodyIndex != -1)
             {
                 rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liBodyIndex);   // DWARF :1465
-                CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1466);
+                CGS_ASSERT_AT(lpBody, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1466);
 
                 lpBody->SetTransform(lEvent.mTransform);
                 lpBody->SetAngularVelocity(lEvent.mAngularVel);
@@ -1719,7 +1719,7 @@ namespace CgsPhysics
             }
 
             rw_physics::RigidBody* const lpBody = mBodyData.GetRigidBody(liBodyIndex);   // called @0x8289D020
-            CGS_ASSERT_AT(lpBody != NULL,
+            CGS_ASSERT_AT(lpBody,
                 "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1356 /* ARTIST 0x828A3A94 */);   // .cpp:1356
             CGS_ASSERT_AT(lpBody->GetState() == lrEvent.mRigidBody.GetState(),
                 "Can't change the state in an update RigidBody",
@@ -1769,7 +1769,7 @@ namespace CgsPhysics
             if (liBodyIndex != -1)
             {
                 rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liBodyIndex);
-                CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1405);
+                CGS_ASSERT_AT(lpBody, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1405);
 
                 lpBody->AddForce(lEvent.mForce, rw_physics::WORLD_SPACE);   // 0x828A6C1C..0x828A6C7C
 
@@ -1807,7 +1807,7 @@ namespace CgsPhysics
             if (liRigidBodyIndex != -1)
             {
                 rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liRigidBodyIndex);
-                CGS_ASSERT_AT(lpBody != NULL, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1683 /* ARTIST 0x828A4A28 */);
+                CGS_ASSERT_AT(lpBody, "lpBody", KAC_ARTIST_ASSERT_SOURCE, 1683 /* ARTIST 0x828A4A28 */);
                 lpBody->SetSpy(lEvent.mSpy);
             }
         }
@@ -1845,7 +1845,7 @@ namespace CgsPhysics
             }
 
             Inertia* const lpInertia = mBodyData.GetInertia(liBodyIndex);   // called @0x8289D0C0
-            CGS_ASSERT_AT(lpInertia != NULL, "lpInertia", KAC_ARTIST_ASSERT_SOURCE, 1716);
+            CGS_ASSERT_AT(lpInertia, "lpInertia", KAC_ARTIST_ASSERT_SOURCE, 1716);
             CGS_ASSERT_STREAM_AT(lrEvent.mu32Flags != 0, "You didn't send any flags!\n",
                 KAC_ARTIST_ASSERT_SOURCE, 1718);
 
@@ -1994,10 +1994,10 @@ namespace CgsPhysics
                 CGS_ASSERT_STREAM_AT((lpBodyA->GetState() & rw_physics::ACTIVE_BODY) != 0 || (lpBodyB->GetState() & rw_physics::ACTIVE_BODY) != 0,
                     "Rigid Body A: " << CgsDev::E_PRINTMODE_HEX << lNewContact.mIDA << "Rigid Body B: " << CgsDev::E_PRINTMODE_HEX << lNewContact.mIDB,
                     KAC_ARTIST_ASSERT_SOURCE, 1302);
-                CGS_ASSERT_AT(lpBodyB != NULL, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);
+                CGS_ASSERT_AT(lpBodyB, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);
 
                 rw_physics::Contact* lpContact = mpSimulation->GetFreeContact();
-                CGS_ASSERT_AT(lpContact != NULL, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 1312);
+                CGS_ASSERT_AT(lpContact, "lpContact", KAC_ARTIST_ASSERT_SOURCE, 1312);
 
                 // 0x828A3708..0x828A39B4: the fill keeps the four parameters of the record, then the drain sets its own. The tag is the
                 // loop index.

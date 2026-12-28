@@ -17,7 +17,7 @@ namespace CgsGui
     // ARTIST82856FA8. The non-null assertion does not gate continuation.
     void GuiModule::Construct(ViewModule* lpViewModule, bool lbHighDef)
     {
-        CGS_ASSERT_AT(lpViewModule != 0, "lpViewModule", CGS_ARTIST_FILE, 64);
+        CGS_ASSERT_AT(lpViewModule, "lpViewModule", CGS_ARTIST_FILE, 64);
         CgsModule::ModuleSingleBuffered::Construct();
         mGuiModel.Construct(lbHighDef);
         mpGuiView = lpViewModule;

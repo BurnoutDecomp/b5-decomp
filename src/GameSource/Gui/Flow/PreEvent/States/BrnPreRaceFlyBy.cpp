@@ -369,7 +369,7 @@ namespace BrnGui
         char lacSatNavIconName[64];
         s32  i;
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 750 /* ARTIST li r5,0x2EE */);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 750 /* ARTIST li r5,0x2EE */);
 
         mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mEventName.GetName());
         mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mModeType.GetName());
@@ -642,7 +642,7 @@ namespace BrnGui
         mbHiddenDueToPause  = false;
         mIconManagerOwnerId = MapIconManager::E_PRERACE_FLYBY_MAP;
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 271);   // cpp:271 (non-fatal)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 271);   // cpp:271 (non-fatal)
 
         // X360 `stbx r24, mpGuiCache, 0xA015` -- the cache-side "a fly-by is running" latch.
         mpGuiCache->SetPreRaceFlyByActive(true);
@@ -652,7 +652,7 @@ namespace BrnGui
         if (IsMapApplicableToGameMode(static_cast<GSM::EGameModeType>(mpGuiCache->GetGameMode())))
         {
             mpIconManager = mpGuiCache->GetMapIconManager();
-            CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 277);   // cpp:277 (non-fatal)
+            CGS_ASSERT_AT(mpIconManager, "mpIconManager", CGS_ARTIST_FILE, 277);   // cpp:277 (non-fatal)
 
             mpIconManager->SetIconsVisible(true);
 
@@ -877,7 +877,7 @@ namespace BrnGui
             {
                 case KI_EVENT_PRERACE_MESSAGES:
                 {
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 819);   // cpp:819
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 819);   // cpp:819
 
                     // The online modes have no fly-by: any pre-race message ends it.
                     if (mpGuiCache->GetGameMode() >= GSM::E_MODE_ONLINE_MODE_START
@@ -957,7 +957,7 @@ namespace BrnGui
     // DWARF BrnPreRaceFlyBy.h:333 (PS3 cpp:979..:982): the null-payload assert is the whole body.
     void PreRaceFlyByState::HandlePreRaceTriggerEvent(const GuiEventPreraceTrigger* lpPreRaceTrigger)
     {
-        CGS_ASSERT_AT(lpPreRaceTrigger != 0, "lpPreRaceTrigger", CGS_ARTIST_FILE, 984);   // ARTIST li r5,0x3d8 at 0x824D6864
+        CGS_ASSERT_AT(lpPreRaceTrigger, "lpPreRaceTrigger", CGS_ARTIST_FILE, 984);   // ARTIST li r5,0x3d8 at 0x824D6864
     }
 
     // -------------------------------------------------------------------------------
@@ -1549,7 +1549,7 @@ namespace BrnGui
     {
         ECompassPoints leEventDirection;   // DWARF cpp:1603
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1601);   // cpp:1601
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1601);   // cpp:1601
 
         CGS_ASSERT_AT((mpGuiCache->GetGameMode() == GSM::E_MODE_OFFLINE_RACE)
                        || (mpGuiCache->GetGameMode() == GSM::E_MODE_BURNING_ROUTE)
@@ -1596,7 +1596,7 @@ namespace BrnGui
         leEventDirection = static_cast<ECompassPoints>(liDirectionsInArc);
 
         // cpp:1648 -- `cmpwi cr6, r31, 8` / `blt`.
-        CGS_ASSERT_AT(liDirectionsInArc < E_COMPASS_POINTS_COUNT,
+        CGS_ASSERT_AT(E_COMPASS_POINTS_COUNT > leEventDirection,
                    "E_COMPASS_POINTS_COUNT > leEventDirection", CGS_ARTIST_FILE, 1648);
 
         return leEventDirection;
@@ -1666,8 +1666,8 @@ namespace BrnGui
         const BrnProgression::RaceEventData* const lpRaceEventData =
             mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(luEventID);
 
-        CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1781);           // cpp:1781
-        CGS_ASSERT_AT(lpRaceEventData != 0, "lpRaceEventData", CGS_ARTIST_FILE, 1782);     // cpp:1782
+        CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1781);           // cpp:1781
+        CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 1782);     // cpp:1782
 
         Vector2 lv2FlattenedStartPos = MapTransform::Flatten(lpEventStart->GetPosition());
         lBBPos1 = lv2FlattenedStartPos;
@@ -1789,7 +1789,7 @@ namespace
 // -------------------------------------------------------------------------------------
 void PreRaceFlyByState::SetBurningRouteDescription()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1456);   // cpp:1456
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1456);   // cpp:1456
 
     const ECompassPoints leEventDirection = FindEventDirection();
     maEventDescriptionText[0].SetLocalisedText("PRE_BURNINGROUTE_PART1", LM::E_FORMAT_ID_LOOKUP, 1,
@@ -1826,11 +1826,11 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     // stack slot (0x824C7A3C / 0x824C7B08, r1+0x60).
     {
         const WorldDataController* lpWorldDataController = mpGuiCache->GetWorldDataController();
-        CGS_ASSERT_AT(lpWorldDataController != 0, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
+        CGS_ASSERT_AT(lpWorldDataController, "lpWorldDataController", CGS_ARTIST_FILE, 1521);   // cpp:1521
 
         const BrnProgression::RaceEventData* lpEventData =
             lpWorldDataController->GetEventInfoFromEventId(mpGuiCache->GetEventID());
-        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 1523);                                     // cpp:1523
+        CGS_ASSERT_AT(lpEventData, "lpEventData", CGS_ARTIST_FILE, 1523);                                     // cpp:1523
 
         // cpp:1524 -- the X360 inlines IsSpecialEvent() to "the record's +0x10 doubleword is
         // not null". It then loads that SAME doubleword a second time as the players-car id
@@ -1840,7 +1840,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
         CGS_ASSERT_AT(lpEventData->IsSpecialEvent(), "lpEventData->IsSpecialEvent()", CGS_ARTIST_FILE, 1524);
         CgsID lPlayersCarId = lpEventData->GetSpecialEventCarId();   // BrnRaceEventData.h DWARF mSpecialEventCarId, +0x10
         CGS_ASSERT_AT(lPlayersCarId != 0, "kCGSID_NULL != lPlayersCarId", CGS_ARTIST_FILE, 1526);                  // cpp:1526
-        CGS_ASSERT_AT(lpWorldDataController->GetVehicleList() != 0,
+        CGS_ASSERT_AT(lpWorldDataController->GetVehicleList(),
                    "lpWorldDataController->GetVehicleList()", CGS_ARTIST_FILE, 1529);                           // cpp:1529
 
         BrnProgression::DerivedCarArray lCarVariants;
@@ -1901,7 +1901,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
 // -------------------------------------------------------------------------------------
 void PreRaceFlyByState::SetMarkedManDescription()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1351);   // cpp:1351
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1351);   // cpp:1351
 
     const ECompassPoints leEventDirection = FindEventDirection();
     maEventDescriptionText[0].SetLocalisedText("PRE_SURVIVAL_PART1", LM::E_FORMAT_ID_LOOKUP, 1,
@@ -1966,7 +1966,7 @@ void PreRaceFlyByState::SetMarkedManDescription()
 // -------------------------------------------------------------------------------------
 void PreRaceFlyByState::SetRaceDescription()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1133);   // cpp:1133
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1133);   // cpp:1133
 
     const ECompassPoints leEventDirection = FindEventDirection();
     maEventDescriptionText[0].SetLocalisedText("PRE_RACE_PART1", LM::E_FORMAT_ID_LOOKUP, 1,
@@ -2108,7 +2108,7 @@ namespace
 // -------------------------------------------------------------------------------
 void PreRaceFlyByState::SetFreestyleDescription()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1271);   // cpp:1271
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1271);   // cpp:1271
 
     char lacDescriptionString[128];
     CgsCore::SPrintf(lacDescriptionString, sizeof(lacDescriptionString), "%d",
@@ -2202,7 +2202,7 @@ void PreRaceFlyByState::SetFreestyleDescription()
 // -------------------------------------------------------------------------------
 void PreRaceFlyByState::SetRoadRageDescription()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1208);   // cpp:1208
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1208);   // cpp:1208
 
     char lacDescriptionString[128];
     CgsCore::SPrintf(lacDescriptionString, sizeof(lacDescriptionString), "%d",

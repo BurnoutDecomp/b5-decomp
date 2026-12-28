@@ -63,7 +63,7 @@ namespace BrnNetwork
     // Append one cell: length-check the text into the next 31-char cell and count it.
     void ScoreboardRow::AddCell(const char* lpcData)
     {
-        CGS_ASSERT_AT(lpcData != 0, "lpcData", KAC_ARTIST_ASSERT_SOURCE, 330);
+        CGS_ASSERT_AT(lpcData, "lpcData", KAC_ARTIST_ASSERT_SOURCE, 330);
         CGS_ASSERT_AT(miNumberOfColumns < KI_MAX_SCOREBOARD_COLUMNS,
                       "miNumberOfColumns < KI_MAX_SCOREBOARD_COLUMNS", KAC_ARTIST_ASSERT_SOURCE, 331);
 

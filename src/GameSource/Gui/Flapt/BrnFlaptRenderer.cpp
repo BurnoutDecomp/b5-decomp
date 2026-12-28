@@ -110,10 +110,10 @@ void FlaptRenderer::SetSpecialTextureShaderProgram(s32 liShaderProgram)
 // changed since the last submission so the command only re-binds what it must.
 void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
 {
-    CGS_ASSERT_AT(lpMesh != 0, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 198);
-    CGS_ASSERT_AT(lpFile != 0, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 199);
-    CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer != 0, "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 200);
-    CGS_ASSERT_AT(lpFile->mpaVerts != 0, "lpFile->mpaVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 201);
+    CGS_ASSERT_AT(lpMesh, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 198);
+    CGS_ASSERT_AT(lpFile, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 199);
+    CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer, "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 200);
+    CGS_ASSERT_AT(lpFile->mpaVerts, "lpFile->mpaVerts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 201);
 
     const FlaptFile::GuiTexture* lpTexture;
     bool lbIsSpecialTexture = false;
@@ -188,10 +188,10 @@ void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
 void FlaptRenderer::RenderTextField(const CgsGraphics::TextObject* lpTextObject)
 {
     // The original BrnFlaptRenderer.cpp lines 363-365 (ARTIST 0x82470A48 / A74 / A9C).
-    CGS_ASSERT_AT(lpTextObject != 0, "lpTextObject", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 363);
-    CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer != 0,
+    CGS_ASSERT_AT(lpTextObject, "lpTextObject", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 363);
+    CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer,
                "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 364);
-    CGS_ASSERT_AT(mpTextRenderer != 0, "mpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 365);
+    CGS_ASSERT_AT(mpTextRenderer, "mpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 365);
 
     const CgsGraphics::Im2dTransform& lrTransform = mTransformStack.Peek();
     mpImRenderSet->mpIm2dRenderBuffer->SetTransform(lrTransform);
@@ -239,10 +239,10 @@ void FlaptRenderer::RenderTextField(const CgsGraphics::TextObject* lpTextObject)
 void FlaptRenderer::Construct(FlaptRenderSet* lpImRenderSet, void* lpTextRenderer,
                               void* lpLanguageManager, const void* lpFonts)
 {
-    CGS_ASSERT_AT(lpImRenderSet != 0, "lpImRenderSet", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 58);
-    CGS_ASSERT_AT(lpTextRenderer != 0, "lpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 59);
-    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 60);
-    CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 61);
+    CGS_ASSERT_AT(lpImRenderSet, "lpImRenderSet", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 58);
+    CGS_ASSERT_AT(lpTextRenderer, "lpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 59);
+    CGS_ASSERT_AT(lpLanguageManager, "lpLanguageManager", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 60);
+    CGS_ASSERT_AT(lpFonts, "lpFonts", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 61);
 
     mpImRenderSet     = lpImRenderSet;
     mpTextRenderer    = lpTextRenderer;
@@ -285,9 +285,9 @@ void FlaptRenderer::Construct(FlaptRenderSet* lpImRenderSet, void* lpTextRendere
 void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
                                const FlaptFile::GuiTexture* lpTexture)
 {
-    CGS_ASSERT_AT(lpMesh != 0, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 294);
-    CGS_ASSERT_AT(lpFile != 0, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 295);
-    CGS_ASSERT_AT(lpTexture != 0, "lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 296);
+    CGS_ASSERT_AT(lpMesh, "lpMesh", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 294);
+    CGS_ASSERT_AT(lpFile, "lpFile", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 295);
+    CGS_ASSERT_AT(lpTexture, "lpTexture", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 296);
     CGS_ASSERT_AT(IsRenderingMask(), "IsRenderingMask()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 297);
     CGS_ASSERT_AT(!mMaskMeshCounts.IsEmpty(), "!mMaskMeshCounts.IsEmpty()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 298);
 

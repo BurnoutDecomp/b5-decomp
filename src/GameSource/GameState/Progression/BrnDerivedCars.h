@@ -99,11 +99,11 @@ namespace BrnProgression
             CgsID lParentCarId;
             const BrnResource::VehicleListEntry* lpVehicleListEntry;
 
-            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_BRNDERIVEDCARS_FILE, 93);
+            CGS_ASSERT_AT(lpVehicleList, "lpVehicleList", CGS_ARTIST_BRNDERIVEDCARS_FILE, 93);
             CGS_ASSERT_AT(lParentOrSiblingCarId != 0, "lParentOrSiblingCarId != kCGSID_NULL", CGS_ARTIST_BRNDERIVEDCARS_FILE, 94);
 
             lpVehicleListEntry = lpVehicleList->GetVehicleData(lParentOrSiblingCarId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 97);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 97);
 
             // A colour-livery seed hops to its parent; a base car IS the parent.
             if (lpVehicleListEntry->IsLiveryColour())
@@ -121,7 +121,7 @@ namespace BrnProgression
 
             // Seed both arrays with the parent's entry.
             lpVehicleListEntry = lpVehicleList->GetVehicleData(lParentCarId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 120);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 120);
             Append(lParentCarId);
             maLiveryTypes.Append(static_cast<BrnResource::VehicleListEntry::ELiveryType>(
                 lpVehicleListEntry->GetLiveryType()));
@@ -130,7 +130,7 @@ namespace BrnProgression
             for (s32 liCurrentVehicle = 0; liCurrentVehicle < lpVehicleList->GetVehicleCount(); ++liCurrentVehicle)
             {
                 lpVehicleListEntry = lpVehicleList->GetVehicleData(liCurrentVehicle);
-                CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 130);
+                CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 130);
                 if (lpVehicleListEntry->GetParentId() == lParentCarId && lpVehicleListEntry->IsLiveryColour())
                 {
                     Append(lpVehicleListEntry->GetId());
@@ -151,11 +151,11 @@ namespace BrnProgression
             CgsID lParentCarId;
             const BrnResource::VehicleListEntry* lpVehicleListEntry;
 
-            CGS_ASSERT_AT(lpVehicleList != 0, "lpVehicleList", CGS_ARTIST_BRNDERIVEDCARS_FILE, 159);
+            CGS_ASSERT_AT(lpVehicleList, "lpVehicleList", CGS_ARTIST_BRNDERIVEDCARS_FILE, 159);
             CGS_ASSERT_AT(lParentOrSiblingCarId != 0, "lParentOrSiblingCarId != kCGSID_NULL", CGS_ARTIST_BRNDERIVEDCARS_FILE, 160);
 
             lpVehicleListEntry = lpVehicleList->GetVehicleData(lParentOrSiblingCarId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 163);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 163);
             CGS_ASSERT_AT(!lpVehicleListEntry->IsLiveryColour(),
                        "!lpVehicleListEntry->IsLiveryColour()", CGS_ARTIST_BRNDERIVEDCARS_FILE, 164);
 
@@ -174,7 +174,7 @@ namespace BrnProgression
             maLiveryTypes.Construct();   // X360 `*(this+104)=0`
 
             lpVehicleListEntry = lpVehicleList->GetVehicleData(lParentCarId);
-            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 186);
+            CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 186);
             Append(lParentCarId);
             maLiveryTypes.Append(static_cast<BrnResource::VehicleListEntry::ELiveryType>(
                 lpVehicleListEntry->GetLiveryType()));
@@ -182,7 +182,7 @@ namespace BrnProgression
             for (s32 liCurrentVehicle = 0; liCurrentVehicle < lpVehicleList->GetVehicleCount(); ++liCurrentVehicle)
             {
                 lpVehicleListEntry = lpVehicleList->GetVehicleData(liCurrentVehicle);
-                CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 196);
+                CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_BRNDERIVEDCARS_FILE, 196);
                 if (lpVehicleListEntry->GetParentId() == lParentCarId
                     && lpVehicleListEntry->GetLiveryType() == BrnResource::VehicleListEntry::E_LIVERY_TYPE_PATTERN)
                 {

@@ -68,9 +68,9 @@ namespace BrnWorld
         f32 lrMaxAngleToTest;
         f32 lrTrueAngleToTest;
 
-        CGS_ASSERT_AT(lpTrueAngle != 0, "lpTrueAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 65);
-        CGS_ASSERT_AT(lpMinAngle  != 0, "lpMinAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 66);
-        CGS_ASSERT_AT(lpMaxAngle  != 0, "lpMaxAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 67);
+        CGS_ASSERT_AT(lpTrueAngle, "lpTrueAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 65);
+        CGS_ASSERT_AT(lpMinAngle, "lpMinAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 66);
+        CGS_ASSERT_AT(lpMaxAngle, "lpMaxAngle", CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE, 67);
 
         if ((lpRotationParams->mnRotSpeed & BrnPhysics::Props::knAngularRotationBits) == BrnPhysics::Props::knYAngularRotation)
         {

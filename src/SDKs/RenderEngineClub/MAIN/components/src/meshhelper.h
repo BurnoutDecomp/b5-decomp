@@ -46,13 +46,15 @@ public:
     {
         return static_cast<const VertexBuffer*>(m_buffers[m_numIndexBuffers + index]);
     }
-    VertexBuffer* GetVertexBuffer(u32 index);
-    const IndexBuffer* GetIndexBuffer(u32 index) const;
-    IndexBuffer* GetIndexBuffer(u32 index);
+    // Header inlines like the const form above: ARTIST keeps no copy of any of them, and FixUp 0x82678490 expands the
+    // comparison its assert text prints.
+    VertexBuffer* GetVertexBuffer(u32 index) { return static_cast<VertexBuffer*>(m_buffers[m_numIndexBuffers + index]); }
+    const IndexBuffer* GetIndexBuffer(u32 index) const { return static_cast<const IndexBuffer*>(m_buffers[index]); }
+    IndexBuffer* GetIndexBuffer(u32 index) { return static_cast<IndexBuffer*>(m_buffers[index]); }
 
     template<class TDevice> void Dispatch(TDevice*) const;
 
-protected:
+    // Not protected: the assert text of BrnVFXMeshCollectionResourceType::FixUp reads `lpMeshHelper->m_buffers[0]` (ARTIST 0x820A7F38).
     u32 m_numIndexBuffers;
     u32 m_numVertexBuffers;
     void* m_buffers[1];

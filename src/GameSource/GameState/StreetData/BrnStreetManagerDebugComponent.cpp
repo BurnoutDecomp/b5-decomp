@@ -360,7 +360,7 @@ namespace BrnGameState
             // (0x8231D4B8, id 232 at 0x8234A8F8).
             GameStateModuleIO::RoadRulesChallengeScoresAction lRoadRulesChallengeScoresAction;
 
-            CGS_ASSERT_AT( lpOutput != NULL, "lpOutput", CGS_ARTIST_FILE, 111 );
+            CGS_ASSERT_AT( lpOutput, "lpOutput", CGS_ARTIST_FILE, 111 );
             CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 112 );
             CGS_ASSERT_AT( mpStreetManager->mpProgressionManager,
                            "mpStreetManager->mpProgressionManager", CGS_ARTIST_FILE, 113 );

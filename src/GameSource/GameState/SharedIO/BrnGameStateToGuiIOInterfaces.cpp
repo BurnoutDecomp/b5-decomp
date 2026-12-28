@@ -177,7 +177,7 @@ void GameStateToGuiInterface::AddFinishedRaceEvent(BrnGui::EFinishType leFinishT
 void GameStateToGuiInterface::AppendRaceCarCrashes(
     const CgsModule::EventQueue<BrnPhysics::Vehicle::RaceCarCrashEvent, 8>* lpRaceCarCrashEventQueue)
 {
-    CGS_ASSERT_AT(lpRaceCarCrashEventQueue != 0,
+    CGS_ASSERT_AT(lpRaceCarCrashEventQueue,
         "lpRaceCarCrashEventQueue",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../GameState/SharedIO/BrnGameStateToGuiIOInterfaces.cpp", 247 /* ARTIST 0x823799AC */);   // line 247

@@ -185,10 +185,7 @@ namespace BrnNetwork
             DWORD lBufferSize;
             HANDLE lEnumerationHandle;
             CGS_ASSERT_AT(
-                XPresenceCreateEnumerator(0, static_cast<u32>(liNumPeers), laXUIDs,
-                                          static_cast<u32>(liNumPeersRetrieved),
-                                          static_cast<u32>(liNumPeersToRetrieve),
-                                          &lBufferSize, &lEnumerationHandle) == 0,
+                XPresenceCreateEnumerator(0, liNumPeers, laXUIDs, liNumPeersRetrieved, liNumPeersToRetrieve, &lBufferSize, &lEnumerationHandle) == ERROR_SUCCESS,
                 "XPresenceCreateEnumerator( 0, liNumPeers, laXUIDs, liNumPeersRetrieved, liNumPeersToRetrieve, &lBufferSize, &lEnumerationHandle ) == ERROR_SUCCESS",
                 CGS_ARTIST_FILE, 387 /* ARTIST 0x825911AC */);
 

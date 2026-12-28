@@ -168,7 +168,7 @@ namespace Logic
                 "mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize ) == CgsResource::ResourceIO::EVENT_LOADBUNDLE", BRN_RESOURCEREGISTRAR_CPP_FILE, 797);
             const CgsResource::Events::LoadBundleResponse* lpLoad =
                 reinterpret_cast<const CgsResource::Events::LoadBundleResponse*>(lpEvent);
-            CGS_ASSERT_AT(lpLoad != 0, "lpEvent", BRN_RESOURCEREGISTRAR_CPP_FILE, 799);
+            CGS_ASSERT_AT(lpEvent, "lpEvent", BRN_RESOURCEREGISTRAR_CPP_FILE, 799);
             CGS_ASSERT_AT(lpLoad->miEventId == 1,
                 "lpLoad->GetEventId() == E_USER_BUNDLE_LOAD_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 801);
             // fall through to the resource-acquire leg.
@@ -197,7 +197,7 @@ namespace Logic
                 "mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize ) == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE", BRN_RESOURCEREGISTRAR_CPP_FILE, 840);
             const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-            CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", BRN_RESOURCEREGISTRAR_CPP_FILE, 843);
+            CGS_ASSERT_AT(lpAcquire, "lpAcquire", BRN_RESOURCEREGISTRAR_CPP_FILE, 843);
             CGS_ASSERT_AT(lpAcquire->miEventId == 2,
                 "lpAcquire->GetEventId() == E_USER_RESOURCE_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 845);
 
@@ -304,7 +304,7 @@ namespace Logic
                     "mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize ) == CgsResource::ResourceIO::EVENT_UNLOADBUNDLE", BRN_RESOURCEREGISTRAR_CPP_FILE, 717);
                 const CgsResource::Events::UnloadBundleResponse* lpUnload =
                     reinterpret_cast<const CgsResource::Events::UnloadBundleResponse*>(lpEvent);
-                CGS_ASSERT_AT(lpUnload != 0, "lpEvent", BRN_RESOURCEREGISTRAR_CPP_FILE, 720);
+                CGS_ASSERT_AT(lpEvent, "lpEvent", BRN_RESOURCEREGISTRAR_CPP_FILE, 720);
                 CGS_ASSERT_AT(lpUnload->miEventId == 4,
                     "lpUnLoad->GetEventId() == E_USER_BUNDLE_UNLOAD_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 725);
             }
@@ -447,7 +447,7 @@ namespace Logic
         QueuedNode* lpIterator = mLoadingQueuedResourceList.GetHead();
         while (lpIterator)
         {
-            CGS_ASSERT_AT(&lpIterator->mData, "lpIterator->GetData()", BRN_RESOURCEREGISTRAR_CPP_FILE, 478);
+            CGS_ASSERT_AT(lpIterator->GetData(), "lpIterator->GetData()", BRN_RESOURCEREGISTRAR_CPP_FILE, 478);
 
             if ((!lbMatchType || luResourceType == lpIterator->mData.muResourceNameHash) &&
                 lpRequester == lpIterator->mData.mpResourceRequester)
@@ -530,7 +530,7 @@ namespace Logic
              lpQueuedIterator =
                  static_cast<QueuedNode*>(lpQueuedIterator->GetNextNode()))
         {
-            CGS_ASSERT_AT(&lpQueuedIterator->mData, "lpQueuedIterator->GetData()", BRN_RESOURCEREGISTRAR_CPP_FILE, 407);
+            CGS_ASSERT_AT(lpQueuedIterator->GetData(), "lpQueuedIterator->GetData()", BRN_RESOURCEREGISTRAR_CPP_FILE, 407);
             if (lu32NameHash == lpQueuedIterator->mData.muResourceNameHash &&
                 lpRequester == lpQueuedIterator->mData.mpResourceRequester)
             {
@@ -735,9 +735,9 @@ namespace Logic
         mResourceRequestInterface.Clear();
         mAttribSysRequestInterface.mRequestQueue.Clear();
 
-        CGS_ASSERT_AT(mAttribSysRequestInterface.mRequestQueue.GetLength() == 0,
+        CGS_ASSERT_AT(mAttribSysRequestInterface.GetRequestQueue()->GetLength() == 0,
                       "mAttribSysRequestInterface.GetRequestQueue()->GetLength() == 0", BRN_RESOURCEREGISTRAR_CPP_FILE, 513);
-        CGS_ASSERT_AT(mResourceRequestInterface.mRequestQueue.GetLength() == 0,
+        CGS_ASSERT_AT(mResourceRequestInterface.GetRequestQueue()->GetLength() == 0,
                       "mResourceRequestInterface.GetRequestQueue()->GetLength() == 0", BRN_RESOURCEREGISTRAR_CPP_FILE, 514);
 
         UpdateRequests();

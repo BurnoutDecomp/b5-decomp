@@ -75,7 +75,7 @@ StreamingState::~StreamingState()
 // hands the attachment on from the request it was given (`lwz r4, 0(r31)`), not from the copy it just stored.
 void StreamingState::Attach(void* lpvAttachment)
 {
-    CGS_ASSERT_AT(lpvAttachment != 0, "lpvAttachment", CGS_ARTIST_BRNSTREAMINGSTATE_FILE, 84);
+    CGS_ASSERT_AT(lpvAttachment, "lpvAttachment", CGS_ARTIST_BRNSTREAMINGSTATE_FILE, 84);
     const StreamRequest* lpRequest = static_cast<const StreamRequest*>(lpvAttachment);
     SetRequest(*lpRequest);
     CgsSound::Logic::State::Attach(lpRequest->mpAttachment);

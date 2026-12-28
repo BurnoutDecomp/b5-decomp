@@ -72,7 +72,7 @@ namespace BrnGui
         case XN_SYS_UI:
             if (luParam == 0)
             {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 98);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 98);
                 AnswerLoginQuestion(
                     XUserGetSigninState(static_cast<DWORD>(mpGuiCache->GetActiveControllerIndex()))
                     == eXUserSigninState_SignedInToLive, false);

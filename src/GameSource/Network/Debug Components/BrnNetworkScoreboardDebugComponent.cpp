@@ -47,7 +47,7 @@ namespace BrnNetwork
     // selections to "none" and register the component with the debug menu.
     void ScoreboardDebugComponent::Construct(ScoreboardManager* lpScoreboardManager)
     {
-        CGS_ASSERT_AT(lpScoreboardManager != 0,
+        CGS_ASSERT_AT(lpScoreboardManager,
             "lpScoreboardManager", CGS_ARTIST_FILE, 45 /* ARTIST 0x82585884 */);
         mpScoreboardManager = lpScoreboardManager;
 

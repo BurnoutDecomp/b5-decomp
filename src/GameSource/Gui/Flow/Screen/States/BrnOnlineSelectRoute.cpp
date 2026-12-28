@@ -234,7 +234,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 HandleInGameFailedEvent(lpEvent);
                 break;
             case KI_EVENT_NETWORK_DISCONNECT:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 292);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 292);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("DISCONNECT");
                 break;
@@ -430,7 +430,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         BrnGameState::LandmarkIndex laLandmarks[16];
         GuiEventNetworkGameParams* lpGameOptions;
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 599);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 599);
 
         lpGameOptions = mpGuiCache->GetOnlineGameModeOptions();
         for (liRoundNumber = 0; liRoundNumber < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds; ++liRoundNumber)
@@ -780,7 +780,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         const MenuOptions* lpMenuOptions;
         const bool lbSnapHelp = meSubState != E_SUBSTATE_LOADING_COMPONENTS;
         meSubState = E_SUBSTATE_SELECTING_MAIN_OPTION;
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1733);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1733);
 
         // ARTIST lays the not-last-round arm first (0x82492F38) and tests the round count with the
         // `<` forms (0x82492F18 blt / 0x82492F34 bge to the last-round arm 0x82492F80); the mode
@@ -874,7 +874,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             mSelectRoutes.Show();
 
         meSubState = E_SUBSTATE_SELECTING_CHECKPOINT;
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1830 /* ARTIST 0x824931F8 */);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1830 /* ARTIST 0x824931F8 */);
         mMenuOptions.Clear();
         mCursor.SetActive();
         mbEditingNewCheckpoint = false;
@@ -911,7 +911,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
     void OnlineSelectRoute::ShowPresetEvents()
     {
         meSubState = E_SUBSTATE_SELECTING_PRESET_EVENT;
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1872 /* ARTIST 0x82493344 */);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1872 /* ARTIST 0x82493344 */);
 
         // The cache's manager (ARTIST 0x8249334C..0x82493368: mpGuiCache reloaded, +0x4060).
         mpGuiCache->GetMapIconManager()->SetUseEventIcons(
@@ -1052,7 +1052,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         s32 liIndex;
         s32 liHelpBarItemCount;
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1461);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1461);
         liHelpBarItemCount = 0;
         leMenuItemType = mSelectRoutes.GetCurrentMenuItemType();
 
@@ -1231,7 +1231,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEvent(liIndex);
                 const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:1955
                     mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
-                CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1995);
+                CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1995);
                 return lpEventStart->GetPosition();
             }
             else
@@ -1246,7 +1246,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEvent(liIndex);
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:1927
                 mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
-            CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2012);
+            CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 2012);
             return lpEventStart->GetPosition();
         }
 
@@ -1254,7 +1254,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         {
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(   // DWARF cpp:1944
                 mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-            CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2023);
+            CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 2023);
             return lpEventStart->GetPosition();
         }
         else
@@ -1316,7 +1316,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2089
                             mpGuiCache->GetEventStartInfoFromLightTriggerID(
                                 mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-                        CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2155);   // ARTIST 0x8248F6D4
+                        CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 2155);   // ARTIST 0x8248F6D4
                         const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2092
                             MapTransform::Flatten(lpEventStart->GetPosition()),
                             MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
@@ -1347,7 +1347,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2123
                     mpGuiCache->GetEventStartInfoFromLightTriggerID(
                         mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID)->GetTrafficLightTriggerId());
-                CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
+                CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 2189);
                 const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2126
                     MapTransform::Flatten(lpEventStart->GetPosition()),
                     MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
@@ -1385,7 +1385,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
         lSetTrackerEvent.miNumTrackedItems = liNumCheckpoints;
         lActiveLandmarks.muNumLandmarks = static_cast<u32>(liNumCheckpoints - 1);
-        CGS_ASSERT_AT(lSetTrackerEvent.miNumTrackedItems <= 64,
+        CGS_ASSERT_AT(lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE,
                    "lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE", CGS_ARTIST_FILE, 1305);
 
         if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)

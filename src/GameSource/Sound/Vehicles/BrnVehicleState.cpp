@@ -110,7 +110,7 @@ void VehicleState::UpdateParams(f32 lf32TimeStep)
             const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo =
                 lpInput->GetVehicleInterface().GetBoostOutputInfoN(
                     static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex));
-            CGS_ASSERT_AT(lpBoostInfo != 0, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
+            CGS_ASSERT_AT(lpBoostInfo, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
             mVehiclePhysicsData = *lActiveVehiclePhysicsData;
             mVehicleBoostInfo = *lpBoostInfo;
 
@@ -134,7 +134,7 @@ void VehicleState::UpdateParams(f32 lf32TimeStep)
                                         CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
                 GetBrnLogicModule()->PostMessage(lMessage);
 
-                CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey() != 0,
+                CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey(),
                               "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey()",
                               CGS_ARTIST_BRNVEHICLESTATE_FILE, 132);
                 Attrib::Gen::burnoutcarasset lBurnoutcarasset(

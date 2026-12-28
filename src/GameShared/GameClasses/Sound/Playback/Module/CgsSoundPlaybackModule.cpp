@@ -154,7 +154,7 @@ void Module::Construct(s32 li32PoolId)
 bool Module::Prepare(rw::IResourceAllocator* lpAllocator,
                      CgsMemory::LinearMalloc* lpStreamLinearMalloc)
 {
-    CGS_ASSERT_AT(lpAllocator != 0, "lpAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 132);
+    CGS_ASSERT_AT(lpAllocator, "lpAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 132);
 
     switch (mePrepareStage)
     {
@@ -327,7 +327,7 @@ bool Module::Release()
             maStreamBuffers[lIndex].mpBuffer = 0;
             if (mbStreamsUsingMainAllocator)
             {
-                CGS_ASSERT_AT(lpMainAllocator != 0, "lpMainAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 359);
+                CGS_ASSERT_AT(lpMainAllocator, "lpMainAllocator", CGS_ARTIST_PLAYBACK_MODULE_CPP, 359);
                 lpMainAllocator->FreeMemoryResource(lpvStreamBuffer);
             }
         }
@@ -417,8 +417,7 @@ void Module::AttachVoice(Handle<Voice> lhVoice, Handle<Content> lhContent, u32 l
     CGS_ASSERT_AT(lhContent, "lhContent", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1129);
 
     const Name lSlotName(static_cast<uintptr_t>(lu32SlotName));
-    const bool lbAttached = lhVoice->Attach(lSlotName, lhContent);
-    CGS_ASSERT_AT(lbAttached, "lhVoice->Attach(lSlotName, lhContent)", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1130);
+    CGS_ASSERT_AT(lhVoice->Attach(lSlotName, lhContent), "lhVoice->Attach(lSlotName, lhContent)", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1130);
     // The by-value handles release their references as they are destroyed
     // (ARTIST 0x826D7E58..0x826D7E74).
 }
@@ -443,8 +442,7 @@ void Module::ConnectVoice(Handle<Voice> lhVoice, u32 lu32SendName, u32 lu32Submi
 
     // The real Voice::Connect(Name, Handle<SubmixVoice>&) @0x826ACC90.
     Name lSendName(static_cast<uintptr_t>(lu32SendName));
-    const bool lbConnected = lhVoice->Connect(lSendName, lhSubmixVoice);
-    CGS_ASSERT_AT(lbConnected, "lhVoice->Connect(lSendName, lhSubmixVoice)",
+    CGS_ASSERT_AT(lhVoice->Connect(lSendName, lhSubmixVoice), "lhVoice->Connect(lSendName, lhSubmixVoice)",
                   CGS_ARTIST_PLAYBACK_MODULE_CPP, 1153);
 }
 
@@ -710,7 +708,7 @@ void Module::UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& lFreedBuff
 s32 Module::FindStreamBuffer(const CgsFileSystem::ReadStream* lpReadStream)
 {
     // ARTIST assertion at 0x82689D0C.
-    CGS_ASSERT_AT(lpReadStream != 0,
+    CGS_ASSERT_AT(0 != lpReadStream,
         "0 != lpReadStream",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.cpp", 1426);
 
@@ -737,7 +735,7 @@ bool Module::DoServiceContentLoadRequest(u32 lu32Ident, EContentLoadMethod leMet
 {
     if (leMethod == E_CONTENT_LOAD_RESOURCE_MODULE)
     {
-        CGS_ASSERT_AT(lpUserData != 0, "lpUserData", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1171);
+        CGS_ASSERT_AT(lpUserData, "lpUserData", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1171);
 
         CgsResource::Events::AcquireResourceRequest lRequest;
         lRequest.Construct(&mResourceReceiverQueue, reinterpret_cast<s32>(lpUserData), mi32PoolId, lpcName);
@@ -777,7 +775,7 @@ CgsFileSystem::ReadStream* Module::DoOpenStream(IStreamProvider::StreamSpec& lrS
     // Resolve the requesting plug-in's owning voice out of the environment.
     Handle<Voice> lHandle =
         GetEnvironment().GetRwacVoiceByPlugin(lrSpec.mpPlugin);
-    CGS_ASSERT_AT(lHandle.GetObject() != 0, "lHandle", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1227);
+    CGS_ASSERT_AT(lHandle, "lHandle", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1227);
 
     // Seed the record and hand the carve buffer back through the spec.
     maStreamBuffers[liBufferToUse].AquireBuffer(lHandle->GetIdent());
@@ -855,7 +853,7 @@ void Module::StreamBuffer::Construct()
 // DWARF CgsSoundPlaybackModule.cpp:1301 (its assert is ARTIST's line 1303, 0x826E9508); inlined into Module::Prepare.
 bool Module::StreamBuffer::Prepare(void* lpBuffer)
 {
-    CGS_ASSERT_AT(lpBuffer != 0, "lpBuffer", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1303);
+    CGS_ASSERT_AT(lpBuffer, "lpBuffer", CGS_ARTIST_PLAYBACK_MODULE_CPP, 1303);
     mpBuffer      = lpBuffer;
     mBufferStatus = E_FREE_BUFFER;
     return true;

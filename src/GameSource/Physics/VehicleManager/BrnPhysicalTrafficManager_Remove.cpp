@@ -167,7 +167,7 @@ namespace Vehicle
             u16 lu16TrafficCarIndex,
             Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 2434);            // :2434
+        CGS_ASSERT_AT(NULL != lpDeformationInterface, "NULL != lpDeformationInterface", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 2434);            // :2434
         CGS_ASSERT_AT(lu16TrafficCarIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
                    "lu16TrafficCarIndex < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 2435);                    // :2435
 
@@ -328,8 +328,7 @@ namespace Vehicle
                 liJointIndex, lpTrafficVehicle->GetArticulatedVehicleType());
             SendTrafficVehicleRecycledEvents(liOtherHalfIndex, lpManagerOutputInterface,
                                              lpOutputRequestInterface, lpDeformationInterface);
-            CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[
-                           (static_cast<u32>(maTrafficEntityIDs[liOtherHalfIndex]) >> 10) & 0x3FFFu] != KU8_INVALID_MAP,
+            CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[maTrafficEntityIDs[liOtherHalfIndex].GetEntityIndex()] != KU8_INVALID_MAP,
                 "mu8GlobalToPhysicalEntityIndexMap[maTrafficEntityIDs[liOtherHalfIndex].GetEntityIndex()] != KU8_INVALID_MAP",
                     KAC_ARTIST_ASSERT_CPP_FILE, 3455 /* ARTIST 0x8262DB1C */);
 
@@ -342,8 +341,7 @@ namespace Vehicle
 
         // Re-read AFTER RemoveTrafficVehicle, so this is 0xFFFFFFFF >> 10 & 0x3FFF == 16383 every
         // time (see banner). The original reads the map at that index.
-        CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[
-                       (static_cast<u32>(maTrafficEntityIDs[liIndexToRecycle]) >> 10) & 0x3FFFu] != KU8_INVALID_MAP,
+        CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[maTrafficEntityIDs[liIndexToRecycle].GetEntityIndex()] != KU8_INVALID_MAP,
             "mu8GlobalToPhysicalEntityIndexMap[maTrafficEntityIDs[liIndexToRecycle].GetEntityIndex()] != KU8_INVALID_MAP",
                 KAC_ARTIST_ASSERT_CPP_FILE, 3466 /* ARTIST 0x8262DBA4 */);
 
@@ -408,7 +406,7 @@ namespace Vehicle
                        "mUsedTrafficVehicles.IsBitSet( liOtherHalfIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 682);                 // :682
 
             PhysicalTrafficVehicle* lpOtherHalf = GetTrafficVehicle(liOtherHalfIndex);  // 0x8261CF04
-            CGS_ASSERT_AT(lpOtherHalf->miJointIndex == liJointIndex,
+            CGS_ASSERT_AT(lpOtherHalf->GetArticulatedJointIndex() == liJointIndex,
                        "lpOtherHalf->GetArticulatedJointIndex() == liJointIndex", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 689);           // :689
 
             const s32 liOtherHalfAttachedIndex = mArticulatedJointPool.GetIndexOfOtherHalf(

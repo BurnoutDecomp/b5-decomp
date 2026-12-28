@@ -39,7 +39,7 @@ namespace CgsNetwork
     {
         HostMigrationDebugComponent* lpHostMigrationDebugComponent =
             static_cast<HostMigrationDebugComponent*>(lpData);
-        CGS_ASSERT_AT(lpHostMigrationDebugComponent != 0,
+        CGS_ASSERT_AT(lpHostMigrationDebugComponent,
             "lpHostMigrationDebugComponent",
                 "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 107 /* ARTIST 0x8287F3BC */);
 
@@ -73,15 +73,15 @@ namespace CgsNetwork
     {
         HostMigrationDebugComponent* lpDebugComponent =
             static_cast<HostMigrationDebugComponent*>(lpData);
-        CGS_ASSERT_AT(lpDebugComponent != 0,
+        CGS_ASSERT_AT(lpDebugComponent,
             "lpDebugComponent",
             "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 129 /* ARTIST 0x8287F43C */);
 
         lpDebugComponent->mLocalPlayerID = -1;
-        CGS_ASSERT_AT(lpDebugComponent->mpHostMigrationManager != 0,
+        CGS_ASSERT_AT(lpDebugComponent->mpHostMigrationManager,
             "lpDebugComponent->mpHostMigrationManager",
             "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 134 /* ARTIST 0x8287F46C */);
-        CGS_ASSERT_AT(lpDebugComponent->mpHostMigrationManager->mpPlayerManager != 0,
+        CGS_ASSERT_AT(lpDebugComponent->mpHostMigrationManager->mpPlayerManager,
             "lpDebugComponent->mpHostMigrationManager->mpPlayerManager",
             "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 135 /* ARTIST 0x8287F498 */);
 

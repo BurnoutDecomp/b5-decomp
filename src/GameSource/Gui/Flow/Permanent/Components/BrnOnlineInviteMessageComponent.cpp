@@ -632,7 +632,7 @@ void OnlineInviteMessageComponent::TransitionCompleteCallback(void* lpUserData,
                                                               u16 luFrame)
 {
     (void)luFrame;
-    CGS_ASSERT_AT(lpUserData != 0,
+    CGS_ASSERT_AT(lpUserData,
         "lpUserData",
             CGS_ARTIST_FILE, 650 /* ARTIST 0x82416374 */);
 

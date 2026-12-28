@@ -283,9 +283,9 @@ void CrashPlayManager::Update( const Matrix44Affine& lCameraTransform,
                                ActiveRaceCar*         lpPlayerActiveRaceCar,
                                PlayerVehicleControls* lpPlayerControls )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 262);               // :262
-    CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 263);  // :263
-    CGS_ASSERT_AT(lpPlayerControls != 0, "lpPlayerControls", CGS_ARTIST_FILE, 264);       // :264
+    CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 262);               // :262
+    CGS_ASSERT_AT(lpPlayerActiveRaceCar, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 263);  // :263
+    CGS_ASSERT_AT(lpPlayerControls, "lpPlayerControls", CGS_ARTIST_FILE, 264);       // :264
 
     // IsCrashing() carries the console's inlined IsAttached() assert (BrnActiveRaceCar.h:1418),
     // which is the assert ARTIST fires between these two byte tests.
@@ -915,7 +915,7 @@ bool CrashPlayManager::IsPlayerInShowtimeOnGround() const
 f32 CrashPlayManager::GetShowtimeTrafficDensityScale() const
 {
     static const char KAC_ARTIST_SOURCE_FILE[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayManager.cpp";
-    CGS_ASSERT_AT( mfDifficultyLevel >= 0.0f && mfDifficultyLevel <= 1.0f,
+    CGS_ASSERT_AT( mfDifficultyLevel>=0 && mfDifficultyLevel<=1.0f,
                  "mfDifficultyLevel>=0 && mfDifficultyLevel<=1.0f", KAC_ARTIST_SOURCE_FILE, 973  );   // 0x822A80E0
 
     // `fsubs f12, 1.0, difficulty` ; `fsubs f13, MAX (0x82CDB558), MIN (0x82CDB554)` ;

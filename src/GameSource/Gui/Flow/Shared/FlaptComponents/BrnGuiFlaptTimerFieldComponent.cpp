@@ -77,7 +77,7 @@ namespace BrnGui
                                            const char* lacName,
                                            const BrnFlapt::FileRef& lFile)
     {
-        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_FILE, 91);
+        CGS_ASSERT_AT(lacName, "lacName", CGS_ARTIST_FILE, 91);
 
         BrnFlaptComponent::Prepare(lacName, lFile, NULL);
 

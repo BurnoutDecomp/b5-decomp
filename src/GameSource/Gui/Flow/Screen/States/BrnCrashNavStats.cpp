@@ -114,7 +114,7 @@ namespace BrnGui
     // ---- HandleStatData @ 0x824B5D18 ----------------------------------------------
     void CrashNavStats::HandleStatData(const GuiEventStatsResponse* lpStatsEvent)
     {
-        CGS_ASSERT_AT(lpStatsEvent != 0, "lpStatsEvent", CGS_ARTIST_FILE, 447);   // cpp:447
+        CGS_ASSERT_AT(lpStatsEvent, "lpStatsEvent", CGS_ARTIST_FILE, 447);   // cpp:447
 
         // READ BY NAME, NOT BY OFFSET. GuiEventStatsResponse (BrnGuiEventStatsResponse.h)
         // names every field of this 432-byte record, and its own banner calls out BOTH of its
@@ -259,7 +259,7 @@ namespace BrnGui
     // ---- UpdateLoading @ 0x824CAAA0 -----------------------------------------------
     bool CrashNavStats::UpdateLoading()
     {
-        CGS_ASSERT_AT(mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 304);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 304);
 
         bool lbReturnValue = false;
 
@@ -279,7 +279,7 @@ namespace BrnGui
     // ---- UpdateInitialising @ 0x824B5C60 ------------------------------------------
     bool CrashNavStats::UpdateInitialising()
     {
-        CGS_ASSERT_AT(mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 339 /* ARTIST 0x824B5C9C */);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 339 /* ARTIST 0x824B5C9C */);
 
         bool lbReturnValue = false;
 

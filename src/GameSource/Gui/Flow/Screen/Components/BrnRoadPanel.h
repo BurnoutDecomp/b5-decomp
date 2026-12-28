@@ -229,7 +229,7 @@ namespace BrnGui {
     // @ 0x82417FF8 -------------------------------------------------------------------
     inline const char* RoadPanel::GetSelectedFriendName() const
     {
-        CGS_ASSERT_AT(meCurrentScoreMode == KI_ROAD_PANEL_MODE_ONLINE,
+        CGS_ASSERT_AT(GetScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE,
             "GetScoringMode() == GuiEventSetRoadRuleScoreMode::E_ROAD_PANEL_MODE_ONLINE",
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnRoadPanel.h", 231 /* ARTIST 0x82418020 */); // @0x82418018
 

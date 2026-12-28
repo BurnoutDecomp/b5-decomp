@@ -39,7 +39,7 @@ namespace BrnTraffic
         CGS_ASSERT_AT(static_cast<u32>(leSide) < E_SIDE_COUNT, "(uint32_t)leSide < E_SIDE_COUNT",
                       KAC_ARTIST_SOURCE_FILE, 170);
         CGS_ASSERT_AT(luRung <= muNumRungs, "luRung <= muNumRungs", KAC_ARTIST_SOURCE_FILE, 172);
-        CGS_ASSERT_AT(lpHull != NULL, "lpHull", KAC_ARTIST_SOURCE_FILE, 173);
+        CGS_ASSERT_AT(lpHull, "lpHull", KAC_ARTIST_SOURCE_FILE, 173);
 
         u32 luNeighbourCount;
         if (leSide == E_RIGHT)

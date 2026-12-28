@@ -241,7 +241,7 @@ BehaviourInterpolate::Prepare(const BehaviourSharedPrepareReleaseInfo& lrInfo)
 bool
 BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters", CGS_ARTIST_FILE, 101);                                    // :101
+    CGS_ASSERT_AT(mpParameters, "mpParameters", CGS_ARTIST_FILE, 101);                                    // :101
     CGS_ASSERT_AT(mbSetup, "mbSetup", CGS_ARTIST_FILE, 102);                                                   // :102
     CGS_ASSERT_AT(lrInfo.mpBehaviourManager != 0, "lrSharedInfo.mpBehaviourManager", CGS_ARTIST_FILE, 103);    // :103
 
@@ -292,7 +292,7 @@ BehaviourInterpolate::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo
 bool
 BehaviourInterpolate::PostCollisionUpdate(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters", CGS_ARTIST_FILE, 137);                                    // :137
+    CGS_ASSERT_AT(mpParameters, "mpParameters", CGS_ARTIST_FILE, 137);                                    // :137
     CGS_ASSERT_AT(mbSetup, "mbSetup", CGS_ARTIST_FILE, 138);                                                   // :138
     CGS_ASSERT_AT(lrInfo.mpBehaviourManager != 0, "lrSharedInfo.mpBehaviourManager", CGS_ARTIST_FILE, 139);    // :139
 

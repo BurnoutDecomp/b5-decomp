@@ -179,7 +179,7 @@ void InGameMessageRenderer::Construct()
 // ---------------------------------------------------------------------------
 void InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
 {
-    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H, 440);
+    CGS_ASSERT_AT(lpLanguageManager, "lpLanguageManager", CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H, 440);
 
     mpLanguageManager = lpLanguageManager;
 
@@ -446,7 +446,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
 
     case 345:
     {
-        CGS_ASSERT_AT(mpLanguageManager != 0, "mpLanguageManager", CGS_ARTIST_FILE, 575);
+        CGS_ASSERT_AT(mpLanguageManager, "mpLanguageManager", CGS_ARTIST_FILE, 575);
         const GuiEventRoadRuleTickerScoreResponse* lpResponseEvent = reinterpret_cast<const GuiEventRoadRuleTickerScoreResponse*>(lpEvent);
         if (meTickerMode == E_TICKERMODE_ROADRULES)
         {
@@ -463,7 +463,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
                 f32 lfScore;
 
                 lpFormatString = mpLanguageManager->FindString("RRULES_TKR_123");
-                CGS_ASSERT_AT(lpFormatString != 0, "lpFormatString", CGS_ARTIST_FILE, 600);
+                CGS_ASSERT_AT(lpFormatString, "lpFormatString", CGS_ARTIST_FILE, 600);
 
                 CgsCore::SPrintf(lacRoadNameId, 15, "%llu", lpResponseEvent->mRoadID);
                 lacRoadNameId[15] = 0;
@@ -509,7 +509,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
                     lacRulerNameUtilString[31] = 0;
                     lpRulerName = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacRulerNameUtilString);
                 }
-                CGS_ASSERT_AT(lpRulerName != 0, "lpRulerName", CGS_ARTIST_FILE, 643);
+                CGS_ASSERT_AT(lpRulerName, "lpRulerName", CGS_ARTIST_FILE, 643);
 
                 lfScore = static_cast<f32>(lpResponseEvent->miOnlineScore);
                 switch (lpResponseEvent->meActiveRoadRule)
@@ -566,7 +566,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
     case 505:
     {
         const GuiGamePausedEvent* lpPausedEvent = reinterpret_cast<const GuiGamePausedEvent*>(lpEvent);
-        CGS_ASSERT_AT(lpPausedEvent != 0, "lpPausedEvent", CGS_ARTIST_FILE, 731);
+        CGS_ASSERT_AT(lpPausedEvent, "lpPausedEvent", CGS_ARTIST_FILE, 731);
         mbGamePaused = reinterpret_cast<const bool*>(lpPausedEvent)[4];   // the record is still raw bytes in BrnGuiDemangledEventTypes.h
         mbGamePausedForDisconnect = (-1 == mpGuiCache->GetActiveControllerIndex());   // the constant stands on the left (0x82468AA4, subf r11, r10, r11)
         break;
@@ -1180,7 +1180,7 @@ void InGameMessageRenderer::BufferMessagesForGameMode()
             else
             {
                 lpFormatString = mpLanguageManager->FindString(KAC_LATESTRULEBREAKERS_STRINGID);
-                CGS_ASSERT_AT(lpFormatString != 0, "lpFormatString", CGS_ARTIST_FILE, 1677);
+                CGS_ASSERT_AT(lpFormatString, "lpFormatString", CGS_ARTIST_FILE, 1677);
             }
             lDateAndTime.SetLocal(true);
             lDateAndTime.Update();
@@ -1289,7 +1289,7 @@ void InGameMessageRenderer::UpdateTickerMode()
     // :1848 the change test, :1851..:1857 the mode store, :1860..:1881 the two arms).
     ETickerMode leTickerMode;
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1800);   // ARTIST 0x8244B590
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1800);   // ARTIST 0x8244B590
 
     // ARTIST compares each flag with 1 (`cmplwi r11,1`): the original wrote `== true`.
     if (mbGamePausedForDisconnect == true)
@@ -1349,7 +1349,7 @@ void InGameMessageRenderer::UpdateTickerMode()
 // ---------------------------------------------------------------------------
 void InGameMessageRenderer::ResetYPos()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1898);   // :1898
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1898);   // :1898
 
     switch (meTickerMode)
     {
@@ -1402,7 +1402,7 @@ void InGameMessageRenderer::InGameMessage::SetupMessage(
     const CgsUnicode::CgsUtf8* lpParam3)
 {
     // ARTIST 0x8244B7DC..0x8244B7F4: the assert falls through to the switch (no early return).
-    CGS_ASSERT_AT(lpMessageText != 0, "lpMessageText", CGS_ARTIST_FILE, 1978);
+    CGS_ASSERT_AT(lpMessageText, "lpMessageText", CGS_ARTIST_FILE, 1978);
 
     switch (liNumParams)
     {
@@ -1411,23 +1411,23 @@ void InGameMessageRenderer::InGameMessage::SetupMessage(
             break;
 
         case 1:
-            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 1995);
+            CGS_ASSERT_AT(lpParam1, "lpParam1", CGS_ARTIST_FILE, 1995);
             // ARTIST 0x8244B870 / 0x8244B890: the one-argument Print<> wrapper, inlined (UnicodeBuffer::Convert
             // then _Print).
             CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1);
             break;
 
         case 2:
-            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 2007);
-            CGS_ASSERT_AT(lpParam2 != 0, "lpParam2", CGS_ARTIST_FILE, 2008);
+            CGS_ASSERT_AT(lpParam1, "lpParam1", CGS_ARTIST_FILE, 2007);
+            CGS_ASSERT_AT(lpParam2, "lpParam2", CGS_ARTIST_FILE, 2008);
             // ARTIST 0x8244B8FC calls Print<const CgsUtf8*, const CgsUtf8*> out of line.
             CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1, lpParam2);
             break;
 
         case 3:
-            CGS_ASSERT_AT(lpParam1 != 0, "lpParam1", CGS_ARTIST_FILE, 2021);
-            CGS_ASSERT_AT(lpParam2 != 0, "lpParam2", CGS_ARTIST_FILE, 2022);
-            CGS_ASSERT_AT(lpParam3 != 0, "lpParam3", CGS_ARTIST_FILE, 2023);
+            CGS_ASSERT_AT(lpParam1, "lpParam1", CGS_ARTIST_FILE, 2021);
+            CGS_ASSERT_AT(lpParam2, "lpParam2", CGS_ARTIST_FILE, 2022);
+            CGS_ASSERT_AT(lpParam3, "lpParam3", CGS_ARTIST_FILE, 2023);
             // ARTIST 0x8244B994 calls the three-argument Print<> out of line.
             CgsUnicode::Print(lpMessageText, macMessageText, 512, lpParam1, lpParam2, lpParam3);
             break;

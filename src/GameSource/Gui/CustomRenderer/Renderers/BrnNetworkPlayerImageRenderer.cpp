@@ -360,7 +360,7 @@ namespace BrnGui
             // DWARF lpGuiCacheEvent (cpp:480): the payload is a GuiEventCache. The payload
             // pointer is the event record itself (ARTIST reads word 0 directly).
             const GuiEventCache* lpGuiCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-            CGS_ASSERT_AT(lpGuiCacheEvent, "NULL != lpGuiCacheEvent", CGS_ARTIST_FILE, 483);
+            CGS_ASSERT_AT(NULL != lpGuiCacheEvent, "NULL != lpGuiCacheEvent", CGS_ARTIST_FILE, 483);
             mpGuiCache = lpGuiCacheEvent->mpCachePointer;
             break;
         }
@@ -468,7 +468,7 @@ namespace BrnGui
         }
         else
         {
-            CGS_ASSERT_AT(mpDefaultTexture != 0, "NULL != mpDefaultTexture", CGS_ARTIST_FILE, 582);
+            CGS_ASSERT_AT(NULL != mpDefaultTexture, "NULL != mpDefaultTexture", CGS_ARTIST_FILE, 582);
             *lpiShaderProgram = 0;
             return mpDefaultTexture;
         }
@@ -581,12 +581,12 @@ namespace BrnGui
     // Fetch the baked default texture from the GuiCache into mpDefaultTexture.
     void NetworkPlayerImageRenderer::PrepareDefaultTexture()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0,
+        CGS_ASSERT_AT(NULL != mpGuiCache,
             "NULL != mpGuiCache", CGS_ARTIST_FILE, 758 /* ARTIST 0x824461D4 */);
         mpDefaultTexture = const_cast<renderengine::Texture2D*>(
             static_cast<const renderengine::Texture2D*>(
                 mpGuiCache->GetLoadedResource(KU_DEFAULT_TEXTURE_RESOURCE_ID)));
-        CGS_ASSERT_AT(mpDefaultTexture != 0,
+        CGS_ASSERT_AT(NULL != mpDefaultTexture,
             "NULL != mpDefaultTexture", CGS_ARTIST_FILE, 763 /* ARTIST 0x82446208 */);
 
     }

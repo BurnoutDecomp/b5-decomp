@@ -50,7 +50,7 @@ namespace CgsGui
         // (0x827E2878..0x827E2898): the plain assert on the header's line 155 (0x9b), then the store at +0x18.
         void SetInEventQueue(InputBuffer::GuiEventQueue* lpInEventQueue)
         {
-            CGS_ASSERT_AT(lpInEventQueue != 0, "lpInEventQueue", CGS_ARTIST_CGSGUISTATE_H_FILE, 155);
+            CGS_ASSERT_AT(lpInEventQueue, "lpInEventQueue", CGS_ARTIST_CGSGUISTATE_H_FILE, 155);
             mpInGuiEventQueue = lpInEventQueue;
         }
         void SendStateEvent(const char* lpacEvent);

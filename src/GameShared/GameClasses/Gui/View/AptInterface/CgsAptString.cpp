@@ -93,7 +93,7 @@ namespace CgsGui
                                ETextEffects leEffect,
                                f32 leCharSpacingMultiplier)
     {
-        CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_FILE, 94);
+        CGS_ASSERT_AT(lpFonts, "lpFonts", CGS_ARTIST_FILE, 94);
         CGS_ASSERT_STREAM_AT(lpParameters != 0, "Invalid AptAllocateStringParameters in CgsAptString::Prepare()", CGS_ARTIST_FILE, 95);
 
         mTextObject.Construct(AsTextObjectColours(mpAlternateTextColours), miNumAlternateColours);
@@ -328,13 +328,13 @@ namespace CgsGui
                                CgsUnicode::CgsUtf8* lpcStringBuffer,
                                bool lbLocalised)
     {
-        CGS_ASSERT_AT(lpNewText != 0, "lpNewText", CGS_ARTIST_FILE, 434);
-        CGS_ASSERT_AT(lpcStringBuffer != 0, "lpcStringBuffer", CGS_ARTIST_FILE, 435);
+        CGS_ASSERT_AT(lpNewText, "lpNewText", CGS_ARTIST_FILE, 434);
+        CGS_ASSERT_AT(lpcStringBuffer, "lpcStringBuffer", CGS_ARTIST_FILE, 435);
 
-        CGS_ASSERT_AT(AptAuxPointer::mpAptAuxInst != 0, "AptAuxPointer::mpAptAuxInst", CGS_ARTIST_FILE, 437);
+        CGS_ASSERT_AT(AptAuxPointer::mpAptAuxInst, "AptAuxPointer::mpAptAuxInst", CGS_ARTIST_FILE, 437);
         AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();
-        CGS_ASSERT_AT(lpRenderHandler != 0, "lpRenderHandler", CGS_ARTIST_FILE, 439);
-        CGS_ASSERT_AT(lpRenderHandler->mpLanguageManager != 0, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE, 440);
+        CGS_ASSERT_AT(lpRenderHandler, "lpRenderHandler", CGS_ARTIST_FILE, 439);
+        CGS_ASSERT_AT(lpRenderHandler->mpLanguageManager, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE, 440);
 
         if (!lbLocalised && (lpNewText[0] == '$' || lpNewText[0] == '~'))
         {

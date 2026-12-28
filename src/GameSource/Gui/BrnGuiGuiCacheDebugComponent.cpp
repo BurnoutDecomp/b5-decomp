@@ -32,7 +32,7 @@ namespace BrnGui
     // Actual enclosing module Destruct82507720..A4 inlines this derived body.
     void GuiCacheDebugComponent::Destruct()
     {
-        CGS_ASSERT_AT(mpGuiModule,
+        CGS_ASSERT_AT(mpGuiModule != NULL,
             "mpGuiModule != NULL", CGS_ARTIST_FILE, 80);
         mpGuiModule = 0;
         mInputQueue.Destruct();

@@ -1064,7 +1064,7 @@ namespace BrnWorld
     // populated) or installs the pointer with ref count 1. Always returns true.
     bool PropGraphicsManager::Register(const PropGraphics* lpPropGraphics)
     {
-        CGS_ASSERT_AT(lpPropGraphics != 0, "lpPropGraphics", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 986);
+        CGS_ASSERT_AT(lpPropGraphics, "lpPropGraphics", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 986);
 
         // X360 `lwz r30,0(r29)` -- the record's FIRST word is its prop type id. Read BY
         // NAME now that BrnPropGraphicsList.h homes the layout (muTypeId @ +0), replacing

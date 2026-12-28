@@ -400,7 +400,7 @@ void ReliableMessageManager::CheckForReliableMessageTimeout()
             continue;
         }
 
-        CGS_ASSERT_AT(lpSendMessageData->mu16FrameLastSent != 0xFFFF,
+        CGS_ASSERT_AT(lpSendMessageData->mu16FrameLastSent != KU16_INVALID_FRAME,
                    "lpSendMessageData->mu16FrameLastSent != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 516);
         lu16FrameGap = GetFrameDiffWrapped16(lpSendMessageData->mu16FrameLastSent,
                                              lpSendMessageData->mu16FrameFirstSent);

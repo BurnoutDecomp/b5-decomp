@@ -703,7 +703,7 @@ namespace CgsLanguage
         char lacParamBuffer[4][512];
         for (s32 liCurrentParameter = 0; liCurrentParameter < liParameterCount; ++liCurrentParameter)
         {
-            CGS_ASSERT_AT(lpArgument != 0, "lpArgument", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1086);
+            CGS_ASSERT_AT(lpArgument, "lpArgument", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1086);
             const char* lpcParameterText = va_arg(lpArgument, const char*);
             const ParameterFormatType leParameterType = va_arg(lpArgument, ParameterFormatType);
             CGS_ASSERT_AT(lpcParameterText != 0, "Invalid Text Pointer in Parameterised SetLocalisedText",
@@ -880,11 +880,11 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2166);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2167);
-        CGS_ASSERT_AT(mpDistanceFormatLong != 0, "mpDistanceFormatLong",
+        CGS_ASSERT_AT(mpDistanceFormatLong, "mpDistanceFormatLong",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2168);
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, "mpGeneralThousandsSeparator",
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator, "mpGeneralThousandsSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2169);
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0, "mpGeneralDecimalSeparator",
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator, "mpGeneralDecimalSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2170);
 
         const f32 lfScaledDistance = mrLargeDistanceConversion * lfValue;
@@ -913,7 +913,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1702);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1704);
-        CGS_ASSERT_AT(mpTimeFormatMinsSecsHnds != 0, "mpTimeFormatMinsSecsHnds",
+        CGS_ASSERT_AT(mpTimeFormatMinsSecsHnds, "mpTimeFormatMinsSecsHnds",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1706);
 
         const s32 liTotalHundredths = rw::math::fpu::IntRound(lfTimeInSeconds * 100.0f);
@@ -954,7 +954,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1765);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1767);
-        CGS_ASSERT_AT(mpTimeFormatMinsSecs != 0, "mpTimeFormatMinsSecs",
+        CGS_ASSERT_AT(mpTimeFormatMinsSecs, "mpTimeFormatMinsSecs",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1769);
 
         const s32 liTotalSeconds = rw::math::fpu::IntRound(lfTimeInSeconds);
@@ -991,7 +991,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1827);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1829);
-        CGS_ASSERT_AT(mpTimeFormatSecsHnds != 0, "mpTimeFormatSecsHnds",
+        CGS_ASSERT_AT(mpTimeFormatSecsHnds, "mpTimeFormatSecsHnds",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1831);
 
         const s32 liTotalHundredths = rw::math::fpu::IntRound(lfTimeInSeconds * 100.0f);
@@ -1028,7 +1028,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1883);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1885);
-        CGS_ASSERT_AT(mpTimeFormatSecsHnds != 0, "mpTimeFormatSecsHnds",
+        CGS_ASSERT_AT(mpTimeFormatSecsHnds, "mpTimeFormatSecsHnds",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1887);
 
         const s32 liTotalHundredths = rw::math::fpu::IntRound(lfTimeInSeconds * 100.0f);
@@ -1062,7 +1062,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1936);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1938);
-        CGS_ASSERT_AT(mpTimeFormatSecs != 0, "mpTimeFormatSecs",
+        CGS_ASSERT_AT(mpTimeFormatSecs, "mpTimeFormatSecs",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1940);
 
         CgsUnicode::UnicodeBuffer lSeconds;
@@ -1085,7 +1085,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1975);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1977);
-        CGS_ASSERT_AT(mpTimeFormatSecsLong != 0, "mpTimeFormatSecsLong",
+        CGS_ASSERT_AT(mpTimeFormatSecsLong, "mpTimeFormatSecsLong",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1979);
 
         CgsUnicode::UnicodeBuffer lSeconds;
@@ -1108,9 +1108,9 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2014);
         CGS_ASSERT_AT(lfTimeInSeconds >= 0.0f, "lfTimeInSeconds >= 0.0f",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2016);
-        CGS_ASSERT_AT(mpTimeFormatMinsSecsMidText != 0, "mpTimeFormatMinsSecsMidText",
+        CGS_ASSERT_AT(mpTimeFormatMinsSecsMidText, "mpTimeFormatMinsSecsMidText",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2018);
-        CGS_ASSERT_AT(mpTimeFormatMinSecsMidText != 0, "mpTimeFormatMinSecsMidText",
+        CGS_ASSERT_AT(mpTimeFormatMinSecsMidText, "mpTimeFormatMinSecsMidText",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2019);
 
         const s32 liTotalSeconds = rw::math::fpu::IntRound(lfTimeInSeconds);
@@ -1173,7 +1173,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1490);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1491);
-        CGS_ASSERT_AT(mpGeneralXOverY != 0, "mpGeneralXOverY",
+        CGS_ASSERT_AT(mpGeneralXOverY, "mpGeneralXOverY",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1492);
 
         CgsUnicode::UnicodeBuffer lX;
@@ -1202,7 +1202,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1651);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1652);
-        CGS_ASSERT_AT(mpTimeFormatHrsMinsSecs != 0, "mpTimeFormatHrsMinsSecs",
+        CGS_ASSERT_AT(mpTimeFormatHrsMinsSecs, "mpTimeFormatHrsMinsSecs",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1654);
 
         CgsUnicode::UnicodeBuffer lHours;
@@ -1258,11 +1258,11 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2087);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2088);
-        CGS_ASSERT_AT(mpDistanceFormatShort != 0, "mpDistanceFormatShort",
+        CGS_ASSERT_AT(mpDistanceFormatShort, "mpDistanceFormatShort",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2089);
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, "mpGeneralThousandsSeparator",
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator, "mpGeneralThousandsSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2090);
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0, "mpGeneralDecimalSeparator",
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator, "mpGeneralDecimalSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2091);
 
         const s32 liDistance = static_cast<s32>(mrSmallDistanceConversion * lfMetres);
@@ -1293,11 +1293,11 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2127);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2128);
-        CGS_ASSERT_AT(mpDistanceFormatShortL != 0, "mpDistanceFormatShortL",
+        CGS_ASSERT_AT(mpDistanceFormatShortL, "mpDistanceFormatShortL",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2129);
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, "mpGeneralThousandsSeparator",
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator, "mpGeneralThousandsSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2130);
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0, "mpGeneralDecimalSeparator",
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator, "mpGeneralDecimalSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2131);
 
         const s32 liDistance = static_cast<s32>(mrSmallDistanceConversion * lfMetres);
@@ -1324,11 +1324,11 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2205);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2206);
-        CGS_ASSERT_AT(mpDistanceFormatLongL != 0, "mpDistanceFormatLongL",
+        CGS_ASSERT_AT(mpDistanceFormatLongL, "mpDistanceFormatLongL",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2207);
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, "mpGeneralThousandsSeparator",
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator, "mpGeneralThousandsSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2208);
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0, "mpGeneralDecimalSeparator",
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator, "mpGeneralDecimalSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2209);
 
         const f32 lfScaledDistance = mrLargeDistanceConversion * lfMetres;
@@ -1393,7 +1393,7 @@ namespace CgsLanguage
     {
         CGS_ASSERT_AT(lpUtf8Target != 0, "lpTargetString != NULL",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1566);
-        CGS_ASSERT_AT(mpTimeFormatDate != 0, "mpTimeFormatDate",
+        CGS_ASSERT_AT(mpTimeFormatDate, "mpTimeFormatDate",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1567);
 
         CgsUnicode::UnicodeBuffer lDay;
@@ -1425,9 +1425,9 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1418);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1419);
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, "mpGeneralThousandsSeparator",
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator, "mpGeneralThousandsSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1420);
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0, "mpGeneralDecimalSeparator",
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator, "mpGeneralDecimalSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1421);
 
         CgsUnicode::UnicodeBuffer lValue;
@@ -1450,9 +1450,9 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1453);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1454);
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, "mpGeneralThousandsSeparator",
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator, "mpGeneralThousandsSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1455);
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0, "mpGeneralDecimalSeparator",
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator, "mpGeneralDecimalSeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1456);
 
         CgsUnicode::UnicodeBuffer lValue;
@@ -1473,7 +1473,7 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1529);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1530);
-        CGS_ASSERT_AT(mpGeneralPercentage != 0, "mpGeneralPercentage",
+        CGS_ASSERT_AT(mpGeneralPercentage, "mpGeneralPercentage",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1532);
 
         CgsUnicode::UnicodeBuffer lValue;
@@ -1496,9 +1496,9 @@ namespace CgsLanguage
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1384);
         CGS_ASSERT_AT(liTargetSize > 0, "lnTargetStringSize > 0",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1385);
-        CGS_ASSERT_AT(mpGeneralCurrencySeparator != 0, "mpGeneralCurrencySeparator",
+        CGS_ASSERT_AT(mpGeneralCurrencySeparator, "mpGeneralCurrencySeparator",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1387);
-        CGS_ASSERT_AT(mpGeneralCurrency != 0, "mpGeneralCurrency",
+        CGS_ASSERT_AT(mpGeneralCurrency, "mpGeneralCurrency",
                       CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1388);
 
         CgsUnicode::UnicodeBuffer lValue;
@@ -1669,7 +1669,7 @@ namespace CgsLanguage
     bool LanguageManager::FormatAndAddText(const char* lpcStringId, const char* lpcSourceText)
     {
         const u8* lpUtf8 = FindString(lpcSourceText);
-        CGS_ASSERT_AT(lpUtf8 != 0, "lpUtf8", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 676 /* ARTIST 0x82864C18 */);
+        CGS_ASSERT_AT(lpUtf8, "lpUtf8", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 676 /* ARTIST 0x82864C18 */);
         return AddString(lpcStringId, lpUtf8);
     }
 }

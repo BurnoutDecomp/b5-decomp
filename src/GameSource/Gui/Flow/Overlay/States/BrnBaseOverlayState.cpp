@@ -273,7 +273,7 @@ void BaseOverlayState::GetCache()
     }
 
     // Non-gating tripwire: a cache must have arrived (cpp:374).
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 374);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 374);
 }
 
 // @ 0x824B25D0

@@ -38,7 +38,7 @@ namespace CgsGeometric
     // at 0x82223238..0x82223720, its only call, so it is __forceinline. The line is taken into the space where the ellipsoid is the unit sphere.
     __forceinline const rw::math::vpu::MaskScalar TestInfiniteLineEllipsoid(EllipsoidArg lEllipsoid, const Vector3 lLineStart, const Vector3 lLineDirection)
     {
-        CGS_ASSERT_AT(IsOrthogonal3x3(lEllipsoid.GetTransform(), rw::math::vpu::VecFloat(rw::math::fpu::EPSILON)), "IsOrthogonal3x3(lEllipsoid.GetTransform())", CGS_ARTIST_CGSLINETESTS_FILE, 51);
+        CGS_ASSERT_AT(IsOrthogonal3x3(lEllipsoid.GetTransform()), "IsOrthogonal3x3(lEllipsoid.GetTransform())", CGS_ARTIST_CGSLINETESTS_FILE, 51);
         CGS_ASSERT_AT(!IsZero(MagnitudeSquared(lEllipsoid.GetHalfExtents())), "!IsZero(MagnitudeSquared(lEllipsoid.GetHalfExtents()))", CGS_ARTIST_CGSLINETESTS_FILE, 52);
         const Matrix44Affine lInverseEllipsoidToWorldScaled = Mult(InverseOfMatrixWithOrthonormal3x3(lEllipsoid.GetTransform()),
                                                              Matrix44AffineFromScale(CgsNumeric::NewtonRaphsonReciprocal3(lEllipsoid.GetHalfExtents())));

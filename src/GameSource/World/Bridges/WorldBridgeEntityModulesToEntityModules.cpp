@@ -47,8 +47,8 @@ void WorldModule::BridgeTrafficToRaceCar_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics", CGS_ARTIST_FILE, 72);   // :72
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene", CGS_ARTIST_FILE, 73);   // :73
+    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics, "lpRaceCarInputBuffer_PrePhysics", CGS_ARTIST_FILE, 72);   // :72
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostScene, "lpTrafficOutputBuffer_PostScene", CGS_ARTIST_FILE, 73);   // :73
 
     lpRaceCarInputBuffer_PrePhysics->SetTrafficToRaceCarInterface_PostScene(
         reinterpret_cast<const BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics::TrafficToRaceCarInterface_PostScene*>(
@@ -66,8 +66,8 @@ void WorldModule::BridgeTrafficToTrigger_PreScene(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PreScene* lpTriggerInputBuffer_PreScene,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpTriggerInputBuffer_PreScene != 0, "lpTriggerInputBuffer_PreScene", CGS_ARTIST_FILE, 50);       // :50
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PreScene != 0, "lpTrafficOutputBuffer_PreScene", CGS_ARTIST_FILE, 51);     // :51
+    CGS_ASSERT_AT(lpTriggerInputBuffer_PreScene, "lpTriggerInputBuffer_PreScene", CGS_ARTIST_FILE, 50);       // :50
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PreScene, "lpTrafficOutputBuffer_PreScene", CGS_ARTIST_FILE, 51);     // :51
 
     // FLAG cross-home casts: both IO buffers expose their trigger-management member as opaque
     // storage; both ARE the trigger module's TriggerManagementInputInterface (whose Append
@@ -117,11 +117,11 @@ void WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostScene* lpTrafficInputBuffer_PostScene,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0,
+    CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene,
         "lpTrafficInputBuffer_PostScene",
             CGS_ARTIST_FILE, 61 /* ARTIST 0x827AD854 */);   // :61
 
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0,
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene,
         "lpRaceCarOutputBuffer_PostScene",
             CGS_ARTIST_FILE, 62 /* ARTIST 0x827AD878 */); // :62
 

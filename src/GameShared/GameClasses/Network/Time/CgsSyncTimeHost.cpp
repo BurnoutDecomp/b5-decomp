@@ -28,10 +28,10 @@ namespace CgsNetwork
     // message manager at +0x0 and the player manager at +0x4 (`*this = a3; this[1] = a2`).
     void SyncTimeHost::Construct(PlayerManager* lpPlayerManager, SyncTimeMessageManager* lpMessageManager)
     {
-        CGS_ASSERT_AT(lpPlayerManager != 0,
+        CGS_ASSERT_AT(lpPlayerManager,
             "lpPlayerManager",
             CGS_ARTIST_FILE, 49 /* ARTIST 0x8287D3BC */);
-        CGS_ASSERT_AT(lpMessageManager != 0,
+        CGS_ASSERT_AT(lpMessageManager,
             "lpMessageManager",
             CGS_ARTIST_FILE, 50 /* ARTIST 0x8287D3E0 */);
 
@@ -51,7 +51,7 @@ namespace CgsNetwork
     // slots are keyed by the client id.
     bool SyncTimeHost::Prepare()
     {
-        CGS_ASSERT_AT(mpSyncTimeMessageManager != 0,
+        CGS_ASSERT_AT(mpSyncTimeMessageManager,
             "mpSyncTimeMessageManager", CGS_ARTIST_FILE, 70 /* ARTIST 0x8288B0A0 */);
 
 
@@ -63,7 +63,7 @@ namespace CgsNetwork
     // Leave the session: park the shared message manager back in the idle mode.
     bool SyncTimeHost::Release()
     {
-        CGS_ASSERT_AT(mpSyncTimeMessageManager != 0,
+        CGS_ASSERT_AT(mpSyncTimeMessageManager,
             "mpSyncTimeMessageManager", CGS_ARTIST_FILE, 137 /* ARTIST 0x8288B108 */);
 
 
@@ -80,10 +80,10 @@ namespace CgsNetwork
     // reversed back into the named calls the DWARF source hints record.
     void SyncTimeHost::Update(u16 lu16FrameNumber, CgsSystem::Time& lTime)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 95 /* ARTIST 0x82892954 */);
-        CGS_ASSERT_AT(mpSyncTimeMessageManager != 0,
+        CGS_ASSERT_AT(mpSyncTimeMessageManager,
             "mpSyncTimeMessageManager",
             CGS_ARTIST_FILE, 96 /* ARTIST 0x8289297C */);
 
@@ -99,15 +99,14 @@ namespace CgsNetwork
             CgsSystem::Time lMessageClientTime;
             CgsSystem::Time lMessageHostTime;
 
-            CGS_ASSERT_AT(lpMessage != 0,
+            CGS_ASSERT_AT(lpMessage,
                 "lpMessage",
                 CGS_ARTIST_FILE, 108 /* ARTIST 0x82892A20 */);
 
-            const bool lbRetrieved = lpMessage->Retrieve(&lMessageClientPlayerID,
+            CGS_ASSERT_AT(lpMessage->Retrieve(&lMessageClientPlayerID,
                                                          &lMessageClientTime,
                                                          &lMessageHostPlayerID,
-                                                         &lMessageHostTime);
-            CGS_ASSERT_AT(lbRetrieved,
+                                                         &lMessageHostTime),
                 "lpMessage->Retrieve( &lMessageClientPlayerID, &lMessageClientTime, " "&lMessageHostPlayerID, &lMessageHostTime )",
                 CGS_ARTIST_FILE, 109 /* ARTIST 0x82892A5C */);
 

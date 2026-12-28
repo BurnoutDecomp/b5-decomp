@@ -256,7 +256,7 @@ void RichPresenceManagerBase::Update(const GameStateModuleIO::PreWorldInputBuffe
     CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 365);
     CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_FILE, 366);
     // GetGameTimerStatus is the interface's first sub-status (the same address).
-    CGS_ASSERT_AT(lpInput->GetTimerStatusInterface(), "lpInput->GetTimerStatusInterface()->GetGameTimerStatus()", CGS_ARTIST_FILE, 369);
+    CGS_ASSERT_AT(lpInput->GetTimerStatusInterface()->GetGameTimerStatus(), "lpInput->GetTimerStatusInterface()->GetGameTimerStatus()", CGS_ARTIST_FILE, 369);
     CGS_ASSERT_AT(lpInput->GetControllerToGameStateInterface(), "lpInput->GetControllerToGameStateInterface()", CGS_ARTIST_FILE, 370);
 
     miUserID = lpInput->GetControllerToGameStateInterface()->GetActiveControllerPort();

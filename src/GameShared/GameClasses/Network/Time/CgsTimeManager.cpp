@@ -165,7 +165,7 @@ namespace CgsNetwork
         ReleaseSyncTimeManagers();
         PrepareSyncTimeManagers(lbIAmHost, mpPlayerManager->GetHostPlayerID());
 
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 259 /* ARTIST 0x82892E70 */);
 
@@ -187,7 +187,7 @@ namespace CgsNetwork
     void
     TimeManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 287 /* ARTIST 0x82892F4C */);
         CGS_ASSERT_AT(miPlayersAdded > 0,

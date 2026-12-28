@@ -38,7 +38,7 @@ namespace CgsGui
         const ModelIO::OutputBuffer* lpModelOutput)
     {
         CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 94);
-        CGS_ASSERT_AT(lpModelOutput->GetGuiResourceRequestQueue() != 0,
+        CGS_ASSERT_AT(lpModelOutput->GetGuiResourceRequestQueue(),
             "lpModelOutput->GetGuiResourceRequestQueue()", CGS_ARTIST_FILE, 96);
         if (lpModelOutput->GetGuiResourceRequestQueue()->GetLength() > 0)
             lpOutput->SetGuiResourceRequestQueue(lpModelOutput->GetGuiResourceRequestQueue());

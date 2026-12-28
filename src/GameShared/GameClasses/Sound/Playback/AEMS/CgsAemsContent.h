@@ -99,7 +99,7 @@ protected:
     // :81
     virtual bool  DoOnPreUnload()
     {
-        CGS_ASSERT_AT(mpCsisData != 0, "mpCsisData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 83);
+        CGS_ASSERT_AT(mpCsisData, "mpCsisData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 83);
         const s32 lResult = Csis::System::Unsubscribe(mpCsisData);
         CGS_ASSERT_AT(Csis::RESULT_OK == lResult, "Csis::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 88);
         mpCsisData = 0;
@@ -188,7 +188,7 @@ protected:
         {
             if (Snd9::Aems::IsModuleBankRemoved(miAemsBankHandle))
             {
-                CGS_ASSERT_AT(mpAemsData != 0, "mpAemsData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 161);
+                CGS_ASSERT_AT(mpAemsData, "mpAemsData", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 161);
                 mpAemsData = 0;
                 return true;
             }
@@ -196,7 +196,7 @@ protected:
         else
         {
             const s32 lResult = Snd9::Aems::BeginRemoveModuleBank(miAemsBankHandle);
-            CGS_ASSERT_AT(0 == lResult, "Snd9::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 174);
+            CGS_ASSERT_AT(Snd9::RESULT_OK == lResult, "Snd9::RESULT_OK == lResult", CGS_ARTIST_CGSAEMSCONTENT_H_FILE, 174);
             mbRemoveBegun = true;
         }
         return false;

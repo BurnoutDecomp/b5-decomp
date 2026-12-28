@@ -78,16 +78,16 @@ namespace CgsNetwork
 
     bool ServerInterfaceRankings::Prepare(ServerInterface* lpServerInterface)
     {
-        CGS_ASSERT_AT(mpLobbyRank == 0, "!mpLobbyRank", CGS_ARTIST_FILE, 106 /* ARTIST 0x8287B9FC */);
+        CGS_ASSERT_AT(!mpLobbyRank, "!mpLobbyRank", CGS_ARTIST_FILE, 106 /* ARTIST 0x8287B9FC */);
 
         mpServerInterface = lpServerInterface;
         meCurrentAction   = E_ACTION_COUNT;
         miUserType        = 0;
 
-        CGS_ASSERT_AT(lpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 112 /* ARTIST 0x8287BA34 */);
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 112 /* ARTIST 0x8287BA34 */);
 
         mpLobbyRank = LobbyRankCreate(mpServerInterface->GetLobbyAPIRef(), 0);
-        CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 117 /* ARTIST 0x8287BA6C */);
+        CGS_ASSERT_AT(mpLobbyRank, "mpLobbyRank", CGS_ARTIST_FILE, 117 /* ARTIST 0x8287BA6C */);
         return true;
     }
 
@@ -132,7 +132,7 @@ namespace CgsNetwork
                 if (mpLobbyRank == 0)
                 {
                     mpLobbyRank = LobbyRankCreate(mpServerInterface->GetLobbyAPIRef(), 0);
-                    CGS_ASSERT_AT(mpLobbyRank != 0,
+                    CGS_ASSERT_AT(mpLobbyRank,
                         "mpLobbyRank",
                         CGS_ARTIST_FILE, 225 /* ARTIST 0x8287BB84 */);
                 }
@@ -154,7 +154,7 @@ namespace CgsNetwork
 
     s32 ServerInterfaceRankings::GetNumberOfColumns()
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 283);
+        CGS_ASSERT_AT(mpLobbyRank, "mpLobbyRank", CGS_ARTIST_FILE, 283);
 
         const s32 liNoOfColumns = LobbyRankColumnCount(mpLobbyRank);
         CGS_ASSERT_STREAM_AT(liNoOfColumns != KI_RANK_ERROR_LIST_NOT_DOWNLOADED, "List not downloaded", CGS_ARTIST_FILE, 287);
@@ -164,7 +164,7 @@ namespace CgsNetwork
 
     s32 ServerInterfaceRankings::GetNumberOfRows()
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank", CGS_ARTIST_FILE, 307 /* ARTIST 0x8287BCD4 */);
 
         const s32 liNoOfRows = LobbyRankRowCount(mpLobbyRank);
@@ -175,7 +175,7 @@ namespace CgsNetwork
 
     s32 ServerInterfaceRankings::GetNumberOfCategories()
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 326);
+        CGS_ASSERT_AT(mpLobbyRank, "mpLobbyRank", CGS_ARTIST_FILE, 326);
 
         const s32 liNumberOfCategories = LobbyRankCategoryCount(mpLobbyRank);
         if (liNumberOfCategories < 0)
@@ -189,7 +189,7 @@ namespace CgsNetwork
 
     s32 ServerInterfaceRankings::GetNumberOfIndexes(s32 liCategory)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 352);
+        CGS_ASSERT_AT(mpLobbyRank, "mpLobbyRank", CGS_ARTIST_FILE, 352);
 
         const s32 liNoOfIndexes = LobbyRankIndexCount(mpLobbyRank, liCategory);
         CGS_ASSERT_STREAM_AT(liCategory >= 0, "Error getting indexes", CGS_ARTIST_FILE, 354);
@@ -198,7 +198,7 @@ namespace CgsNetwork
 
     s32 ServerInterfaceRankings::GetNumberOfVariations(s32 liCategory, s32 liIndex)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 372);
+        CGS_ASSERT_AT(mpLobbyRank, "mpLobbyRank", CGS_ARTIST_FILE, 372);
 
         const s32 liNoOfVariations = LobbyRankVariationCount(mpLobbyRank, liCategory, liIndex);
         CGS_ASSERT_STREAM_AT(liCategory >= 0, "Error getting variation", CGS_ARTIST_FILE, 374);
@@ -207,21 +207,21 @@ namespace CgsNetwork
 
     const char* ServerInterfaceRankings::GetCategoryName(s32 liCategory)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank", CGS_ARTIST_FILE, 544 /* ARTIST 0x8287C038 */);
         return LobbyRankCategoryName(mpLobbyRank, liCategory, 0, 0);
     }
 
     const char* ServerInterfaceRankings::GetIndexName(s32 liCategory, s32 liIndex)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank", CGS_ARTIST_FILE, 560 /* ARTIST 0x8287C0AC */);
         return LobbyRankIndexName(mpLobbyRank, liCategory, liIndex, 0, 0);
     }
 
     const char* ServerInterfaceRankings::GetVariationName(s32 liCategory, s32 liIndex, s32 liVariation)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0, "mpLobbyRank", CGS_ARTIST_FILE, 577 /* ARTIST 0x8287C128 */);
+        CGS_ASSERT_AT(mpLobbyRank, "mpLobbyRank", CGS_ARTIST_FILE, 577 /* ARTIST 0x8287C128 */);
         return LobbyRankVariationName(mpLobbyRank, liCategory, liIndex, liVariation, 0, 0);
     }
 
@@ -233,14 +233,14 @@ namespace CgsNetwork
 
     const char* ServerInterfaceRankings::GetColumnTitle(s32 liColumn)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank", CGS_ARTIST_FILE, 615 /* ARTIST 0x8287C1D0 */);
         return LobbyRankColumnName(mpLobbyRank, liColumn, 0, 0);
     }
 
     void ServerInterfaceRankings::GetCell(s32 liColumn, s32 liRow, char* lpcBuffer, s32 liBufferSize)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank", CGS_ARTIST_FILE, 633 /* ARTIST 0x8287C24C */);
         LobbyRankData(mpLobbyRank, liColumn, liRow, lpcBuffer, liBufferSize);
     }
@@ -291,7 +291,7 @@ namespace CgsNetwork
 
     void ServerInterfaceRankings::DownloadHeadings(const char* lpcView)
     {
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank",
             CGS_ARTIST_FILE, 391 /* ARTIST 0x8289184C */);
         CGS_ASSERT_AT(!IsBusy(),
@@ -314,7 +314,7 @@ namespace CgsNetwork
         CGS_ASSERT_AT(!IsBusy(),
             "!IsBusy()",
             CGS_ARTIST_FILE, 482 /* ARTIST 0x82891948 */);
-        CGS_ASSERT_AT(mpLobbyRank != 0,
+        CGS_ASSERT_AT(mpLobbyRank,
             "mpLobbyRank",
             CGS_ARTIST_FILE, 483 /* ARTIST 0x82891970 */);
 

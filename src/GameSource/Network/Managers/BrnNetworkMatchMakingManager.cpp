@@ -270,7 +270,7 @@ namespace BrnNetwork
 
     void MatchMakingManager::StartProcess(EProcess leProcess, Callback lCallback, void* lpCallbackUserData)
     {
-        CGS_ASSERT_AT(lCallback != 0, "lCallback", CGS_ARTIST_FILE, 416);
+        CGS_ASSERT_AT(lCallback, "lCallback", CGS_ARTIST_FILE, 416);
         CGS_ASSERT_STREAM_AT(mCallback == 0,
             "meCurrentProcess=" << static_cast<s32>(meCurrentProcess) << " leProcess=" << static_cast<s32>(leProcess),
             CGS_ARTIST_FILE, 417);
@@ -286,7 +286,7 @@ namespace BrnNetwork
     // start a new process.
     void MatchMakingManager::ProcessComplete(bool lbSuccess)
     {
-        CGS_ASSERT_AT(mCallback != 0,
+        CGS_ASSERT_AT(mCallback,
             "mCallback", CGS_ARTIST_FILE, 442 /* ARTIST 0x825447B8 */);
 
         Callback lCallback          = mCallback;

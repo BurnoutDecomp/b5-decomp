@@ -164,9 +164,9 @@ void TrafficLaneTruck::PickSplitToTake(const BrnTraffic::Section& lrSection,
 {
     CGS_ASSERT_AT(lePreferredDirection < BrnTraffic::E_DIRECTIONS_COUNT,
                "lePreferredDirection < BrnTraffic::E_DIRECTIONS_COUNT", CGS_ARTIST_FILE, 161);
-    CGS_ASSERT_AT(lpOutSection != 0, "lpOutSection", CGS_ARTIST_FILE, 162);
-    CGS_ASSERT_AT(lpOutHull != 0, "lpOutHull", CGS_ARTIST_FILE, 163);
-    CGS_ASSERT_AT(lpOutDirection != 0, "lpOutDirection", CGS_ARTIST_FILE, 164);
+    CGS_ASSERT_AT(lpOutSection, "lpOutSection", CGS_ARTIST_FILE, 162);
+    CGS_ASSERT_AT(lpOutHull, "lpOutHull", CGS_ARTIST_FILE, 163);
+    CGS_ASSERT_AT(lpOutDirection, "lpOutDirection", CGS_ARTIST_FILE, 164);
 
     if (lrSection.mauForwardSections[lePreferredDirection] == 0xFF)
     {
@@ -204,9 +204,9 @@ void TrafficLaneTruck::PickSplitToTakeBackwards(const BrnTraffic::Section& lrSec
 {
     CGS_ASSERT_AT(lePreferredDirection < BrnTraffic::E_DIRECTIONS_COUNT,
                "lePreferredDirection < BrnTraffic::E_DIRECTIONS_COUNT", CGS_ARTIST_FILE, 207);
-    CGS_ASSERT_AT(lpOutSection != 0, "lpOutSection", CGS_ARTIST_FILE, 208);
-    CGS_ASSERT_AT(lpOutHull != 0, "lpOutHull", CGS_ARTIST_FILE, 209);
-    CGS_ASSERT_AT(lpOutDirection != 0, "lpOutDirection", CGS_ARTIST_FILE, 210);
+    CGS_ASSERT_AT(lpOutSection, "lpOutSection", CGS_ARTIST_FILE, 208);
+    CGS_ASSERT_AT(lpOutHull, "lpOutHull", CGS_ARTIST_FILE, 209);
+    CGS_ASSERT_AT(lpOutDirection, "lpOutDirection", CGS_ARTIST_FILE, 210);
 
     if (lrSection.mauBackwardSections[lePreferredDirection] == 0xFF)
     {

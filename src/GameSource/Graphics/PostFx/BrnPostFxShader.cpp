@@ -883,7 +883,7 @@ void BrnPostFxShader::Shader::Construct(rw::IResourceAllocator* lpAllocator,
         renderengine::ProgramBuffer::GetResourceDescriptor(lVsParameters);
     rw::Resource lVsResource = lpAllocator->DoAllocate(lVsResDesc, 0);
     mpVertexProgram = renderengine::ProgramBuffer::Initialize(&lVsResource, &lVsParameters);
-    CGS_ASSERT_AT(mpVertexProgram != 0, "NULL != mpVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 196);
+    CGS_ASSERT_AT(NULL != mpVertexProgram, "NULL != mpVertexProgram", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 196);
 
     renderengine::ProgramBufferParameters lPsParameters;
     lPsParameters.mMicrocodeParts.cbCachedPartSize = 0;
@@ -897,7 +897,7 @@ void BrnPostFxShader::Shader::Construct(rw::IResourceAllocator* lpAllocator,
         renderengine::ProgramBuffer::GetResourceDescriptor(lPsParameters);
     rw::Resource lPsResource = lpAllocator->DoAllocate(lPsResDesc, 0);
     mpPixelProgram = renderengine::ProgramBuffer::Initialize(&lPsResource, &lPsParameters);
-    CGS_ASSERT_AT(mpPixelProgram != 0, "NULL != mpPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 208);
+    CGS_ASSERT_AT(NULL != mpPixelProgram, "NULL != mpPixelProgram", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 208);
 
     for (u32 luVsConstant = 0; luVsConstant < E_VS_VAR_COUNT; ++luVsConstant)
         renderengine::ProgramBuffer::GetVariableHandleByName(mpVertexProgram,
@@ -1015,7 +1015,7 @@ void BrnPostFxShader::Construct(rw::IResourceAllocator* lpAllocator)
         rw::ResourceDescriptor lSamplerResDesc_Point = renderengine::SamplerState::GetResourceDescriptor(lSamplerStateParams_Point);
         mSamplerStateResource_Point = lpAllocator->Allocate(lSamplerResDesc_Point, 0);
         mpSamplerState_Point = renderengine::SamplerState::Initialize(mSamplerStateResource_Point, lSamplerStateParams_Point);
-        CGS_ASSERT_AT(mpSamplerState_Point != 0, "NULL != mpSamplerState_Point", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 507);
+        CGS_ASSERT_AT(NULL != mpSamplerState_Point, "NULL != mpSamplerState_Point", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 507);
     }
 
     {
@@ -1032,7 +1032,7 @@ void BrnPostFxShader::Construct(rw::IResourceAllocator* lpAllocator)
         rw::ResourceDescriptor lSamplerResDesc_Linear = renderengine::SamplerState::GetResourceDescriptor(lSamplerStateParams_Linear);
         mSamplerStateResource_Linear = lpAllocator->Allocate(lSamplerResDesc_Linear, 0);
         mpSamplerState_Linear = renderengine::SamplerState::Initialize(mSamplerStateResource_Linear, lSamplerStateParams_Linear);
-        CGS_ASSERT_AT(mpSamplerState_Linear != 0, "NULL != mpSamplerState_Linear", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 526);
+        CGS_ASSERT_AT(NULL != mpSamplerState_Linear, "NULL != mpSamplerState_Linear", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 526);
     }
 
     for (u32 luCount = 0; luCount < MotionBlurState::E_QUALITY_COUNT; ++luCount)
@@ -1060,7 +1060,7 @@ void BrnPostFxShader::Construct(rw::IResourceAllocator* lpAllocator)
         maSamplerStateResource_MotionBlur[luCount] = lpAllocator->Allocate(lSamplerResDesc_MotionBlur, 0);
         mapSamplerState_MotionBlur[luCount] =
             renderengine::SamplerState::Initialize(maSamplerStateResource_MotionBlur[luCount], lSamplerStateParams_MotionBlur);
-        CGS_ASSERT_AT(mapSamplerState_MotionBlur[luCount] != 0,
+        CGS_ASSERT_AT(NULL != mapSamplerState_MotionBlur[luCount],
                    "NULL != mapSamplerState_MotionBlur[luCount]", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 565);
     }
 }

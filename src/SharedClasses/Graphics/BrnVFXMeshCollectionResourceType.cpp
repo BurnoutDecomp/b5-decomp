@@ -83,19 +83,17 @@ namespace BrnParticle
         lpBrnVFXMeshCollection->mpMeshHelper = rw::RwPtrAddOffset(lpBrnVFXMeshCollection->mpMeshHelper, luBaseOffset);
         renderengine::MeshHelper* lpMeshHelper = lpBrnVFXMeshCollection->mpMeshHelper;
 
-        // ARTIST 0x82678508–0x82678514 retains the vertex equality after validating the counts.
-        CGS_ASSERT_AT(lpMeshHelper->GetNumIndexBuffers() == 1u && lpMeshHelper->GetNumVertexBuffers() == 1u
-            && static_cast<const renderengine::MeshHelper*>(lpMeshHelper)->GetVertexBuffer(0)
-                == *reinterpret_cast<renderengine::VertexBuffer* const*>(reinterpret_cast<const u8*>(lpMeshHelper) + 0xC),
+        // ARTIST 0x826784F0..0x82678514: the index comparison folds, the vertex one is compared after both counts.
+        CGS_ASSERT_AT((lpMeshHelper->GetNumIndexBuffers() == 1) && (lpMeshHelper->GetIndexBuffer(0) == reinterpret_cast<const renderengine::IndexBuffer*>(lpMeshHelper->m_buffers[0]))
+            && (lpMeshHelper->GetNumVertexBuffers() == 1) && (lpMeshHelper->GetVertexBuffer(0) == reinterpret_cast<const renderengine::VertexBuffer*>(lpMeshHelper->m_buffers[1])),
             "( lpMeshHelper->GetNumIndexBuffers() == 1 ) && ( lpMeshHelper->GetIndexBuffer( 0 ) == "
             "reinterpret_cast<const renderengine::IndexBuffer*>( lpMeshHelper->m_buffers[0] ) ) && "
             "( lpMeshHelper->GetNumVertexBuffers() == 1 ) && ( lpMeshHelper->GetVertexBuffer( 0 ) == "
             "reinterpret_cast<const renderengine::VertexBuffer*>( lpMeshHelper->m_buffers[1] ) )", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 316);
 
         {
-            // DWARF :320 and ARTIST 0x82678534 use the typed vertex slot at +0xC in the SDK's protected buffer tail.
-            renderengine::VertexBuffer** const lppVertexBuffer = reinterpret_cast<renderengine::VertexBuffer**>(
-                reinterpret_cast<u8*>(lpMeshHelper) + 0xC);
+            // DWARF :320 and ARTIST 0x82678534 use the typed vertex slot at +0xC, m_buffers[1].
+            renderengine::VertexBuffer** const lppVertexBuffer = reinterpret_cast<renderengine::VertexBuffer**>(&lpMeshHelper->m_buffers[1]);
             rw::EndianSwap(*lppVertexBuffer);
             *lppVertexBuffer = rw::RwPtrAddOffset(*lppVertexBuffer, luBaseOffset);
             renderengine::VertexBuffer* const lpVertexBuffer = *lppVertexBuffer;
@@ -106,8 +104,7 @@ namespace BrnParticle
 
         {
             // DWARF :353 and ARTIST 0x8267855C use the typed index slot at +0x8 and reread the physical lane.
-            renderengine::IndexBuffer** const lppIndexBuffer = reinterpret_cast<renderengine::IndexBuffer**>(
-                reinterpret_cast<u8*>(lpMeshHelper) + 0x8);
+            renderengine::IndexBuffer** const lppIndexBuffer = reinterpret_cast<renderengine::IndexBuffer**>(&lpMeshHelper->m_buffers[0]);
             rw::EndianSwap(*lppIndexBuffer);
             *lppIndexBuffer = rw::RwPtrAddOffset(*lppIndexBuffer, luBaseOffset);
             renderengine::IndexBuffer* const lpIndexBuffer = *lppIndexBuffer;

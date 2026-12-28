@@ -382,23 +382,23 @@ namespace
 __declspec(noinline) SceneManagerModule::ESceneManagerPrepareStage
 operator++(SceneManagerModule::ESceneManagerPrepareStage& leEnumIndex, int)
 {
-    const SceneManagerModule::ESceneManagerPrepareStage leOld = leEnumIndex;
+    const SceneManagerModule::ESceneManagerPrepareStage leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<SceneManagerModule::ESceneManagerPrepareStage>(leEnumIndex + 1);
     CGS_ASSERT_AT(leEnumIndex <= SceneManagerModule::E_SCENEMANAGER_PREPARE_DONE,
                   "leEnumIndex <= SceneManagerModule::E_SCENEMANAGER_PREPARE_DONE",
                   KAC_SCENE_STAGE_ASSERT_FILE, 686);
-    return leOld;
+    return leOldEnumIndex;
 }
 
 __declspec(noinline) SceneManagerModule::ESceneManagerReleaseStage
 operator++(SceneManagerModule::ESceneManagerReleaseStage& leEnumIndex, int)
 {
-    const SceneManagerModule::ESceneManagerReleaseStage leOld = leEnumIndex;
+    const SceneManagerModule::ESceneManagerReleaseStage leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<SceneManagerModule::ESceneManagerReleaseStage>(leEnumIndex + 1);
     CGS_ASSERT_AT(leEnumIndex <= SceneManagerModule::E_SCENEMANAGER_RELEASE_DONE,
                   "leEnumIndex <= SceneManagerModule::E_SCENEMANAGER_RELEASE_DONE",
                   KAC_SCENE_STAGE_ASSERT_FILE, 687);
-    return leOld;
+    return leOldEnumIndex;
 }
 
 // ARTIST 828D13E0. The failed sub-manager keeps its stage for the next call.
@@ -2340,7 +2340,7 @@ namespace CgsSceneManager
                                  "Entity not found (LineTestNearest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
                                  CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1198);                // :1198
         }
-        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+        CGS_ASSERT_AT(lpInputQuery->mQueryId == lpCoarseResult->mQueryId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1201);
         CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1203);
@@ -2948,7 +2948,7 @@ namespace CgsSceneManager
                                  "Entity not found (LineTestFine): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
                                  CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1048);                // :1048
         }
-        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+        CGS_ASSERT_AT(lpInputQuery->mQueryId == lpCoarseResult->mQueryId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1052);
         CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1054);
@@ -3119,7 +3119,7 @@ namespace CgsSceneManager
                                  "Entity not found (LineTestFastDoubleSided): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
                                  CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1383);       // :1383
         }
-        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+        CGS_ASSERT_AT(lpInputQuery->mQueryId == lpCoarseResult->mQueryId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1386);
         CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1388);
@@ -3242,7 +3242,7 @@ namespace CgsSceneManager
                                  "Entity not found (VolumeTestDeepest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
                                  CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1626);                  // :1626
         }
-        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+        CGS_ASSERT_AT(lpInputQuery->mQueryId == lpCoarseResult->mQueryId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1629);                 // :1629
         CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1632);   // :1632
@@ -3324,7 +3324,7 @@ namespace CgsSceneManager
                                  "Entity not found (FineVolumeTest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
                                  CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1713);                  // :1713
         }
-        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+        CGS_ASSERT_AT(lpInputQuery->mQueryId == lpCoarseResult->mQueryId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1716);                 // :1716
         CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1719);   // :1719
@@ -3552,7 +3552,7 @@ namespace CgsSceneManager
                                  "Entity not found (SphereTestFast): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
                                  CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1506);                 // :1506
         }
-        CGS_ASSERT_AT(lRequest.mQueryId.mId == lpCoarseResult->mQueryId.mId,
+        CGS_ASSERT_AT(lRequest.mQueryId == lpCoarseResult->mQueryId,
                    "lRequest.mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1509);   // :1509
         CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1512);   // :1512

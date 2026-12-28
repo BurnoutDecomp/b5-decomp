@@ -35,8 +35,9 @@ namespace BrnGui
             E_AT_SLASHDOWN    = 0,
             E_AT_LOCKDOWN     = 1,
             E_AT_TAKEOVERDOWN = 2,
-            E_AT_EVIL_AXIS    = 3,
-            E_AT_COUNT        = 4,
+            // ARTIST has three: the assert that prints "leAwardType < E_AT_COUNT" (SetDisplayedIcon 0x824116C8) compares
+            // with 3. The PS3 build adds E_AT_EVIL_AXIS = 3.
+            E_AT_COUNT        = 3,
         };
 
         // DWARF BrnPaybackComponent.h:103.

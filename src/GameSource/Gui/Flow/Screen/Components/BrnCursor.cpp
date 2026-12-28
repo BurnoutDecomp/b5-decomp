@@ -48,7 +48,7 @@ void GuiCursor::Update()
 {
     // BrnCursor.h:380 (the header's own assert, ARTIST 0x824941E0) and DWARF's lMapCursorStatus (h:382): the
     // GuiEventMapCursorStatus payload, posted through StateInterface::OutputGuiEvent (inlined, wrapper {32, 560, 16}).
-    CGS_ASSERT_AT( mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_BRNCURSOR_H, 380 );
+    CGS_ASSERT_AT( mpStateInterface, "mpStateInterface", CGS_ARTIST_BRNCURSOR_H, 380 );
 
     GuiEventMapCursorStatus lMapCursorStatus;
     lMapCursorStatus.mv2Position      = mv2Position;

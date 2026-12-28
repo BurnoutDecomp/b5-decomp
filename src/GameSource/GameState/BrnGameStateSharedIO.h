@@ -1375,7 +1375,7 @@ inline void SpecificGameModeEventInterface::AddEvent(
         }
     }
 
-    CGS_ASSERT_AT(maEvents.GetLength() < maEvents.GetSize(),
+    CGS_ASSERT_AT(maEvents.GetLength() < maEvents.GetCapacity(),
                "maEvents.GetLength() < maEvents.GetCapacity()", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL, 1976);
 
     Event lNewEvent;
@@ -1482,7 +1482,7 @@ SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 luEventID, Brn
     }
 
     // Not found: assert room then build a fresh record from the caller's fields and append it.
-    CGS_ASSERT_AT(maEventStarts.GetLength() < maEventStarts.GetSize(),
+    CGS_ASSERT_AT(maEventStarts.GetLength() < maEventStarts.GetCapacity(),
                "maEventStarts.GetLength() < maEventStarts.GetCapacity()", CGS_ARTIST_BRNGAMESTATESHAREDIO_H_FILE_FULL, 1728);
 
     lNewEventStart.Construct(luJunctionID, luEventID, lTrafficLightTriggerId, lPosition, leCounty, lu16SectionIndex);

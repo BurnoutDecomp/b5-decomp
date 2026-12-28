@@ -649,7 +649,7 @@ namespace BrnGui
     // clear the cache's export-in-progress flag.
     void ImageGalleryState::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 996);
+        CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 996);
 
         const GuiOverlayCompleteEvent* lpPayload =
             reinterpret_cast<const GuiOverlayCompleteEvent*>(lpOverlayCompleteEvent);

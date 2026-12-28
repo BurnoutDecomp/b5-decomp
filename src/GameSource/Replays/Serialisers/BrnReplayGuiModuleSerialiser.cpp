@@ -25,7 +25,7 @@ namespace BrnReplays
         if (IsPlaying() && !IsStalled() && !IsPreparing() && !IsRestoring())
         {
             GuiModuleStaticLayout* lpStaticLayout = GetStaticLayout();
-            CGS_ASSERT_AT(lpStaticLayout != 0, "lpStaticLayout", CGS_ARTIST_FILE, 199);
+            CGS_ASSERT_AT(lpStaticLayout, "lpStaticLayout", CGS_ARTIST_FILE, 199);
             BaseSerialiser::Read(lpStaticLayout, 992);
         }
 
@@ -49,7 +49,7 @@ namespace BrnReplays
 
             // The X360 fetches the layout a second time after the reset branch.
             GuiModuleStaticLayout* lpStaticLayout = GetStaticLayout();
-            CGS_ASSERT_AT(lpStaticLayout != 0, "lpStaticLayout", CGS_ARTIST_FILE, 166);
+            CGS_ASSERT_AT(lpStaticLayout, "lpStaticLayout", CGS_ARTIST_FILE, 166);
             BaseSerialiser::Write(lpStaticLayout, 992);
         }
 

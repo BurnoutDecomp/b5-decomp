@@ -22,10 +22,10 @@ void WorldModule::BridgeRaceCarModuleToTrafficModule_PreScene(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpTrafficInputBuffer_PreScene != 0, "lpTrafficInputBuffer_PreScene", CGS_ARTIST_FILE, 33);       // :33
-    CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0, "lpTrafficInputBuffer_PostScene", CGS_ARTIST_FILE, 34);     // :34
-    CGS_ASSERT_AT(lpTrafficInputBuffer_PostPhysics != 0, "lpTrafficInputBuffer_PostPhysics", CGS_ARTIST_FILE, 35); // :35
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 36);     // :36
+    CGS_ASSERT_AT(lpTrafficInputBuffer_PreScene, "lpTrafficInputBuffer_PreScene", CGS_ARTIST_FILE, 33);       // :33
+    CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene, "lpTrafficInputBuffer_PostScene", CGS_ARTIST_FILE, 34);     // :34
+    CGS_ASSERT_AT(lpTrafficInputBuffer_PostPhysics, "lpTrafficInputBuffer_PostPhysics", CGS_ARTIST_FILE, 35); // :35
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 36);     // :36
 
     // 0x827A5194..0x827A51CC: the same const getter (@0x8279D500) feeds all three setters.
     lpTrafficInputBuffer_PreScene->SetActiveRaceCarOutputInterface(

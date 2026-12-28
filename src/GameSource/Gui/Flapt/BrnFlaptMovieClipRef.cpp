@@ -37,8 +37,8 @@ namespace BrnFlapt
 // Hash the name and ask the clip instance for the named child.
 MovieClipRef MovieClipRef::FindChildMovieClip(const char* lpcName) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp", 44);
-    CGS_ASSERT_AT(lpcName != 0, "lpcName", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp", 45);
+    CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp", 44);
+    CGS_ASSERT_AT(lpcName, "lpcName", "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp", 45);
     const u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcName), std::strlen(lpcName));
     MovieClipRef lClip;
     mpMovieClipInst->FindChildMovieClip(luHash, &lClip, lpcName);
@@ -50,8 +50,8 @@ MovieClipRef MovieClipRef::FindChildMovieClip(const char* lpcName) const
 // placed on its current frame.
 MovieClipRef MovieClipRef::FindChildMovieClipOnFrame(const char* lpcName) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 94);
-    CGS_ASSERT_AT(lpcName != 0, "lpcName", CGS_ARTIST_FLAPT_REF_FILE, 95);
+    CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 94);
+    CGS_ASSERT_AT(lpcName, "lpcName", CGS_ARTIST_FLAPT_REF_FILE, 95);
 
     u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcName),
                                                        std::strlen(lpcName));
@@ -65,8 +65,8 @@ MovieClipRef MovieClipRef::FindChildMovieClipOnFrame(const char* lpcName) const
 // Hash the name and resolve the child text-field handle through the clip instance.
 TextFieldRef MovieClipRef::FindChildTextField(const char* lpcName) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 74);
-    CGS_ASSERT_AT(lpcName != 0, "lpcName", CGS_ARTIST_FLAPT_REF_FILE, 75);
+    CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 74);
+    CGS_ASSERT_AT(lpcName, "lpcName", CGS_ARTIST_FLAPT_REF_FILE, 75);
 
     u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcName),
                                                        std::strlen(lpcName));
@@ -83,9 +83,9 @@ TextFieldRef MovieClipRef::FindChildTextField(const char* lpcName) const
 bool MovieClipRef::TryFindChildComponentRecursively(const char* lpcName,
                                                     MovieClipRef* lpOutMovieClipRef) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 115 /* ARTIST 0x8246C9A8 */);
-    CGS_ASSERT_AT(lpOutMovieClipRef != 0, "lpOutMovieClipRef", CGS_ARTIST_FLAPT_REF_FILE, 116 /* ARTIST 0x8246C9CC */);
-    CGS_ASSERT_AT(lpcName != 0, "lpcName", CGS_ARTIST_FLAPT_REF_FILE, 117 /* ARTIST 0x8246C9F0 */);
+    CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 115 /* ARTIST 0x8246C9A8 */);
+    CGS_ASSERT_AT(lpOutMovieClipRef, "lpOutMovieClipRef", CGS_ARTIST_FLAPT_REF_FILE, 116 /* ARTIST 0x8246C9CC */);
+    CGS_ASSERT_AT(lpcName, "lpcName", CGS_ARTIST_FLAPT_REF_FILE, 117 /* ARTIST 0x8246C9F0 */);
 
     u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcName),
                                                        std::strlen(lpcName));
@@ -109,7 +109,7 @@ MovieClipRef MovieClipRef::GetParent() const
 // instance.
 void MovieClipRef::GotoAndPlayLabel(u32 luLabelHash, const char* lpcDEBUGName) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0,
+    CGS_ASSERT_AT(mpMovieClipInst,
         "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 149 /* ARTIST 0x8246F3B4 */);
 
     mpMovieClipInst->GotoAndPlayLabel(luLabelHash, lpcDEBUGName);
@@ -121,8 +121,8 @@ void MovieClipRef::GotoAndPlayLabel(u32 luLabelHash, const char* lpcDEBUGName) c
 // string as the debug name).
 void MovieClipRef::GotoAndPlayLabel(const char* lpcLabel) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 165);
-    CGS_ASSERT_AT(lpcLabel != 0, "lpcLabel", CGS_ARTIST_FLAPT_REF_FILE, 166);
+    CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 165);
+    CGS_ASSERT_AT(lpcLabel, "lpcLabel", CGS_ARTIST_FLAPT_REF_FILE, 166);
 
     u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcLabel),
                                                        std::strlen(lpcLabel));
@@ -135,8 +135,8 @@ void MovieClipRef::GotoAndPlayLabel(const char* lpcLabel) const
 // (which receives both the hash and the original string).
 void MovieClipRef::GotoAndStopLabel(const char* lpcLabel) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 182 /* ARTIST 0x8246F4D4 */);
-    CGS_ASSERT_AT(lpcLabel != 0, "lpcLabel", CGS_ARTIST_FLAPT_REF_FILE, 183 /* ARTIST 0x8246F4F8 */);
+    CGS_ASSERT_AT(mpMovieClipInst, "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 182 /* ARTIST 0x8246F4D4 */);
+    CGS_ASSERT_AT(lpcLabel, "lpcLabel", CGS_ARTIST_FLAPT_REF_FILE, 183 /* ARTIST 0x8246F4F8 */);
 
     u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcLabel),
                                                        std::strlen(lpcLabel));
@@ -150,9 +150,9 @@ void MovieClipRef::GotoAndStopLabel(const char* lpcLabel) const
 // type out of the Ref's declaration home; bridge it to the typed signature here.
 void MovieClipRef::SetFrameTriggerCallback(void* lpCallback, void* lpUserData) const
 {
-    CGS_ASSERT_AT(mpMovieClipInst != 0,
+    CGS_ASSERT_AT(mpMovieClipInst,
         "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 229 /* ARTIST 0x8246CAEC */);
-    CGS_ASSERT_AT(lpCallback != 0,
+    CGS_ASSERT_AT(lpCallback,
         "lpCallback", CGS_ARTIST_FLAPT_REF_FILE, 230 /* ARTIST 0x8246CB10 */);
 
     mpMovieClipInst->SetFrameTriggerCallback(

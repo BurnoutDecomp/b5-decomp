@@ -88,7 +88,7 @@ namespace BrnGui
         // (h:187, also PS3's line) and OfflineTrophyCarUnlock::HandleIncomingEvents expands it (0x824C28D4..0x824C2900).
         void SetCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT_AT(lpGuiCache != 0,
+            CGS_ASSERT_AT(NULL != lpGuiCache,
                 "NULL != lpGuiCache",
                     "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLargeCarComponent.h", 187 /* ARTIST 0x824B376C */);
 
@@ -121,9 +121,9 @@ namespace BrnGui
 #define CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLargeCarComponent.h"
     inline bool LargeCarComponent::EnsureResourcesAreLoaded()
     {
-        CGS_ASSERT_AT(meCurrentState >= E_INTERNAL_STATE_DATA_SUPPLIED,
+        CGS_ASSERT_AT(E_INTERNAL_STATE_DATA_SUPPLIED <= meCurrentState,
                    "E_INTERNAL_STATE_DATA_SUPPLIED <= meCurrentState", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 204);
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 205);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 205);
 
         bool lbResourcesLoaded = false;   // DWARF local (_compile/BrnGuiScreenUnity.cpp, BrnLargeCarComponent.h:207)
         if (meCurrentState == E_INTERNAL_STATE_READY)
@@ -146,7 +146,7 @@ namespace BrnGui
 
     inline bool LargeCarComponent::EnsureResourcesAreUnloaded()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 244);
+        CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 244);
 
         bool lbUnloaded = false;   // DWARF local (BrnLargeCarComponent.h:246)
         if (meCurrentState < E_INTERNAL_STATE_RESOURCES_REQUESTED)

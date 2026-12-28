@@ -297,7 +297,7 @@ void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType
     case 394:
     {
         const GuiHitVehicleEvent* lpHitEvent = reinterpret_cast<const GuiHitVehicleEvent*>(lpEvent);
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 416);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 416);
         if (!maBankingScores.IsFull())
         {
             u32 luEndCount = mpGuiCache->GetScoringTrafficCount();

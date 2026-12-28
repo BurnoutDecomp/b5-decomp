@@ -1582,7 +1582,7 @@ inline void ScoringSystem::AddPlayerBurnoutSkillz(BrnNetwork::NetworkPlayerID lI
 // X360 0x823112A8. Forward to the current online-mode scorer's per-car finishing position.
 inline s32 ScoringSystem::GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarIndex)
 {
-    CGS_ASSERT_AT(mpCurrentOnlineModeScoring != NULL,
+    CGS_ASSERT_AT(mpCurrentOnlineModeScoring,
         "mpCurrentOnlineModeScoring", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 3526 /* ARTIST 0x823112D8 */);
 
     CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
@@ -1889,8 +1889,7 @@ inline void ScoringSystem::SetMedalModeTimer(f32 lfGold, f32 lfSilver, f32 lfBro
 // X360 0x823109E8. Extend an already-active time limit by lfSeconds.
 inline void ScoringSystem::IncreaseTimeLimit(f32 lfSeconds)
 {
-    bool lbTimeLimitActive = IsTimeLimitActive();
-    CGS_ASSERT_AT(lbTimeLimitActive, "IsTimeLimitActive()", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 1532);
+    CGS_ASSERT_AT(IsTimeLimitActive(), "IsTimeLimitActive()", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 1532);
 
     mEndTime += CgsSystem::Time(lfSeconds);
 }

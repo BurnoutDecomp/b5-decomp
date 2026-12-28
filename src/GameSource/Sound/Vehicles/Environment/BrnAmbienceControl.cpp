@@ -131,7 +131,7 @@ void AmbienceControl::DrawDebug(Vector3 lPosition) const
 {
     BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetBrnInputStructure();
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 323);
+    CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 323);
     const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lTraffic =
         lpInputBuffer->GetTrafficOutputInterface();
 
@@ -194,7 +194,7 @@ bool AmbienceControl::SelectSpecialAmbience(u8& aru8Ambience) const
 {
     // DWARF BrnAmbienceEffect.cpp:360; asserts on its unity path at :365 / :379. ARTIST re-reads
     // mpLogicModule for each use (0x826B98C4 / 0x826B98D4).
-    CGS_ASSERT_AT(mpEnclosureControl != 0, "mpEnclosureControl", BRN_AMBIENCEEFFECT_CPP_FILE, 365);
+    CGS_ASSERT_AT(mpEnclosureControl, "mpEnclosureControl", BRN_AMBIENCEEFFECT_CPP_FILE, 365);
     if (mpEnclosureControl->GetTriggerInfo(E_TRIGGER_POSITION_AT_ENTITY)
             .IsTypeActive(BrnTrigger::GenericRegion::E_TYPE_TUNNEL))
     {
@@ -211,7 +211,7 @@ bool AmbienceControl::SelectSpecialAmbience(u8& aru8Ambience) const
 
     const BrnSound::Module::Io::RootInputBuffer* lpInputBuffer =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetBrnInputStructure();
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 379);
+    CGS_ASSERT_AT(lpInputBuffer, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 379);
     const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lrTraffic =
         lpInputBuffer->GetTrafficOutputInterface();
     if (lrTraffic.GetTrafficEntityCount() > KI_HEAVY_TRAFFIC_THRESHOLD)

@@ -2455,7 +2455,7 @@ struct PrepareForModeAction : public GameAction<E_ACTION_PREPARE_FOR_MODE>
     // The setters are header-inline (PS3 lines of this header): ARTIST expands every one in ModeManager::PrepareForMode.
     void                  SetPlayerScoringIndex(s32 liIndex, EPlayerScoringIndex leScoringIndex)
     {
-        CGS_ASSERT_AT((liIndex >= 0) && (liIndex < KI_MAX_PLAYERS),
+        CGS_ASSERT_AT((liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT),
                       "(liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 1238);
         CGS_ASSERT_AT((leScoringIndex >= E_PLAYER_SCORING_INDEX_0) && (leScoringIndex < E_PLAYER_SCORING_INDEX_COUNT),
                       "(leScoringIndex>=E_PLAYER_SCORING_INDEX_0) && (leScoringIndex<E_PLAYER_SCORING_INDEX_COUNT)",
@@ -2465,7 +2465,7 @@ struct PrepareForModeAction : public GameAction<E_ACTION_PREPARE_FOR_MODE>
     // PS3 h:1157, header-inline: AddRaceCarToStartingGridOrFreeburnLobby expands it (0x82301458..0x8230149C).
     EPlayerScoringIndex   GetPlayerScoringIndex(s32 liIndex) const
     {
-        CGS_ASSERT_AT((liIndex >= 0) && (liIndex < KI_MAX_PLAYERS),
+        CGS_ASSERT_AT((liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT),
                       "(liIndex>=0) && (liIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", "..\\..\\..\\GameSource\\GameState/BrnGameActions.h", 1247);
         return maePlayerScoringIndex[liIndex];
     }

@@ -262,7 +262,7 @@ namespace BrnNetwork
     TrafficManager::TrafficSyncData* TrafficManager::GetTrafficSyncDataEntry(NetworkPlayerID lPlayerID)
     {
         const char* const lpcFile = "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkTrafficManager.cpp";
-        CGS_ASSERT_AT(lPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID,
+        CGS_ASSERT_AT(lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
             "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", lpcFile, 659 /* ARTIST 0x82545A70 */);
 
         for (s32 liIndex = 0; liIndex < ::KI_MAX_NETWORK_PLAYERS; ++liIndex)
@@ -295,7 +295,7 @@ namespace BrnNetwork
         TrafficSyncData*           lpDataEntry = 0;
         CgsNetwork::NetworkPlayer* lpNetworkPlayer;
 
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 362 /* ARTIST 0x82561B98 */);
 
@@ -310,7 +310,7 @@ namespace BrnNetwork
                     break;
                 }
             }
-            CGS_ASSERT_AT(lpDataEntry != 0,
+            CGS_ASSERT_AT(lpDataEntry,
                 "lpDataEntry",
                 CGS_ARTIST_FILE, 376 /* ARTIST 0x82561C10 */);
 
@@ -328,7 +328,7 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 403 /* ARTIST 0x82550E78 */);
 
@@ -394,7 +394,7 @@ namespace BrnNetwork
             if (maTrafficData[liIndex].mPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID)
             {
                 RemovePlayer(maTrafficData[liIndex].mPlayerID);
-                CGS_ASSERT_AT(maTrafficData[liIndex].mPlayerID == CgsNetwork::KI_INVALID_PLAYER_ID,
+                CGS_ASSERT_AT(maTrafficData[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID,
                     "maTrafficData[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
                     CGS_ARTIST_FILE, 447 /* ARTIST 0x825591F8 */);
             }
@@ -501,7 +501,7 @@ namespace BrnNetwork
     {
         const s32 liTrafficDataIndex = GetIndexOfPlayerInTrafficData(lPlayerID);
         CGS_ASSERT_AT(liTrafficDataIndex >= 0, "liTrafficDataIndex >= 0", CGS_ARTIST_FILE, 622);
-        CGS_ASSERT_AT(liTrafficDataIndex < ::KI_MAX_NETWORK_PLAYERS, "liTrafficDataIndex < KI_MAX_NETWORK_PLAYERS",
+        CGS_ASSERT_AT(liTrafficDataIndex < KI_MAX_NETWORK_PLAYERS, "liTrafficDataIndex < KI_MAX_NETWORK_PLAYERS",
                       CGS_ARTIST_FILE, 623);
 
         // BitArray::SetBit's inlined range check; the console streams the index and the
@@ -565,14 +565,14 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 1019);
-        CGS_ASSERT_AT(mpNetworkModule->GetTrafficOutputInterface() != 0,
+        CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1019);
+        CGS_ASSERT_AT(mpNetworkModule->GetTrafficOutputInterface(),
                    "mpNetworkModule->GetTrafficOutputInterface()", CGS_ARTIST_FILE, 1020);
         const BrnTraffic::BrnTrafficIO::TrafficNetworkOutputInterface* lpTrafficOutput =
             mpNetworkModule->GetTrafficOutputInterface();
-        CGS_ASSERT_AT(mpPlayerManager != 0, "mpPlayerManager", CGS_ARTIST_FILE, 1025);
-        CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 1026);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 1027);
+        CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1025);
+        CGS_ASSERT_AT(mpTimeManager, "mpTimeManager", CGS_ARTIST_FILE, 1026);
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 1027);
 
         const u16 lu16FramesSinceStart = mpTimeManager->GetU16FrameCountSinceStart();
         const s32 liLocalFrameRate =
@@ -695,13 +695,13 @@ namespace BrnNetwork
     // =========================================================================
     bool TrafficManager::IsTrafficRestartRequired(u16* lpauOutActiveHulls, u16* lpuOutRestartFrame)
     {
-        CGS_ASSERT_AT(mpTimeManager != 0,
+        CGS_ASSERT_AT(mpTimeManager,
             "mpTimeManager",
             CGS_ARTIST_FILE, 1192 /* ARTIST 0x82551700 */);
-        CGS_ASSERT_AT(lpauOutActiveHulls != 0,
+        CGS_ASSERT_AT(lpauOutActiveHulls,
             "lpauOutActiveHulls",
             CGS_ARTIST_FILE, 1193 /* ARTIST 0x82551724 */);
-        CGS_ASSERT_AT(lpuOutRestartFrame != 0,
+        CGS_ASSERT_AT(lpuOutRestartFrame,
             "lpuOutRestartFrame",
             CGS_ARTIST_FILE, 1194 /* ARTIST 0x82551748 */);
 
@@ -773,12 +773,11 @@ namespace BrnNetwork
         u32                           luMessage;
         lBufferedHullActivates.MarkUnconstructed();
 
-        CGS_ASSERT_AT(lpHullSyncMessage != 0, "lpHullSyncMessage", CGS_ARTIST_FILE, 853);
-        CGS_ASSERT_AT(lpNetworkModule != 0, "lpNetworkModule", CGS_ARTIST_FILE, 854);
+        CGS_ASSERT_AT(lpHullSyncMessage, "lpHullSyncMessage", CGS_ARTIST_FILE, 853);
+        CGS_ASSERT_AT(lpNetworkModule, "lpNetworkModule", CGS_ARTIST_FILE, 854);
 
         lBufferedHullActivates.Construct();
-        const bool lbRetrieved = lpHullSyncMessage->Retrieve(&lBufferedHullActivates);
-        CGS_ASSERT_AT(lbRetrieved, "lpHullSyncMessage->Retrieve(&lBufferedHullActivates)", CGS_ARTIST_FILE, 858);
+        CGS_ASSERT_AT(lpHullSyncMessage->Retrieve(&lBufferedHullActivates), "lpHullSyncMessage->Retrieve(&lBufferedHullActivates)", CGS_ARTIST_FILE, 858);
 
         if (lpTrafficSyncManager->mbSyncingTime
             || lpTrafficSyncManager->IsTrafficSystemResetPending()
@@ -848,11 +847,11 @@ namespace BrnNetwork
         RestartTrafficMessage*     lpRestartTrafficMessage = static_cast<RestartTrafficMessage*>(lpMessage);
         CgsNetwork::NetworkPlayer* lpNetworkPlayer;
 
-        CGS_ASSERT_AT(lpTrafficManager != 0, "lpTrafficManager", CGS_ARTIST_FILE, 1254);
-        CGS_ASSERT_AT(lpRestartTrafficMessage != 0, "lpRestartTrafficMessage", CGS_ARTIST_FILE, 1255);
-        CGS_ASSERT_AT(lpTrafficManager->mpPlayerManager != 0, "lpTrafficManager->mpPlayerManager", CGS_ARTIST_FILE, 1256);
-        CGS_ASSERT_AT(lpTrafficManager->mpNetworkModule != 0, "lpTrafficManager->mpNetworkModule", CGS_ARTIST_FILE, 1257);
-        CGS_ASSERT_AT(lpTrafficManager->mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(lpTrafficManager, "lpTrafficManager", CGS_ARTIST_FILE, 1254);
+        CGS_ASSERT_AT(lpRestartTrafficMessage, "lpRestartTrafficMessage", CGS_ARTIST_FILE, 1255);
+        CGS_ASSERT_AT(lpTrafficManager->mpPlayerManager, "lpTrafficManager->mpPlayerManager", CGS_ARTIST_FILE, 1256);
+        CGS_ASSERT_AT(lpTrafficManager->mpNetworkModule, "lpTrafficManager->mpNetworkModule", CGS_ARTIST_FILE, 1257);
+        CGS_ASSERT_AT(lpTrafficManager->mpNetworkModule->GetNetworkManager(),
                       "lpTrafficManager->mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 1258);
 
         lpRestartTrafficMessage->Retrieve(&lu16TimeToRestartTraffic, lau16ActiveHulls, laPlayerIDsForActiveHulls);
@@ -918,7 +917,7 @@ namespace BrnNetwork
     void TrafficManager::HandleHullSyncMessage(EActiveRaceCarIndex /*leActiveRaceCarIndex*/,
                                                u16 lu16TrafficUpdateToActivate, s32 liHull)
     {
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 804 /* ARTIST 0x825511D8 */);
 
@@ -930,7 +929,7 @@ namespace BrnNetwork
             if (lPlayerID != CgsNetwork::KI_INVALID_PLAYER_ID && mpPlayerManager->IsPlayerFinalised(lPlayerID))
             {
                 HullToActivateInfo* lpBufferedMessage = maTrafficData[liPlayerIndex].mBufferedHullActivates.Grow();
-                CGS_ASSERT_AT(lpBufferedMessage != 0,
+                CGS_ASSERT_AT(lpBufferedMessage,
                     "lpBufferedMessage",
                     CGS_ARTIST_FILE, 817 /* ARTIST 0x82551240 */);
                 lpBufferedMessage->muHull                 = static_cast<u16>(liHull);
@@ -953,7 +952,7 @@ namespace BrnNetwork
         const BrnWorld::CrashIO::NetworkOutputInterface::CrashingTrafficUpdateQueue* lpOwnedCrashingTrafficQueue;
         const BrnWorld::CrashIO::NetworkOutputInterface* lpCrashOutputInterface;
 
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 1456 /* ARTIST 0x82551AA4 */);
 
@@ -991,7 +990,7 @@ namespace BrnNetwork
         CrashingTrafficMessage* lpCrashingTrafficMessage;
         CrashingTrafficData    laCrashingTrafficData[KI_MAX_CRASHING_TRAFFIC_IN_MESSAGE];
 
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 1375 /* ARTIST 0x825596C4 */);
 
@@ -1011,9 +1010,7 @@ namespace BrnNetwork
             }
 
             NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
-            const bool lbHaveLocalPlayer =
-                mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-            CGS_ASSERT_AT(lbHaveLocalPlayer,
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID),
                 "mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )",
                 CGS_ARTIST_FILE, 1394 /* ARTIST 0x82559790 */);
             CGS_ASSERT_AT(lPlayerID != lLocalNetworkPlayerID,
@@ -1052,7 +1049,7 @@ namespace BrnNetwork
                                               CgsSystem::EFrameRate leLocalConsoleFrameRate,
                                               CgsSystem::EFrameRate leRemoteConsoleFrameRate)
     {
-        CGS_ASSERT_AT(lpMsg != 0,
+        CGS_ASSERT_AT(lpMsg,
             "lpMsg",
             CGS_ARTIST_FILE, 1639 /* ARTIST 0x82551BA4 */);
 
@@ -1081,9 +1078,7 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 1670 /* ARTIST 0x82551C88 */);
 
         NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::KI_INVALID_PLAYER_ID;
-        const bool lbHaveLocalPlayer =
-            mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID);
-        CGS_ASSERT_AT(lbHaveLocalPlayer,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID),
             "mpNetworkModule->GetNetworkManager()->GetPlayerManager()->GetNextLocalPlayerID( &lLocalNetworkPlayerID )",
             CGS_ARTIST_FILE, 1674 /* ARTIST 0x82551CE0 */);
         CGS_ASSERT_AT(lNetworkPlayerID != lLocalNetworkPlayerID,
@@ -1135,11 +1130,11 @@ namespace BrnNetwork
     {
         if (mu16LastTrafficResetFrame != CgsNetwork::KU16_INVALID_FRAME)
         {
-            CGS_ASSERT_AT(mpPlayerManager != 0,
+            CGS_ASSERT_AT(mpPlayerManager,
                 "mpPlayerManager",
                 CGS_ARTIST_FILE, 1852 /* ARTIST 0x825464AC */);
             CgsNetwork::NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-            CGS_ASSERT_AT(lpNetworkPlayer != 0,
+            CGS_ASSERT_AT(lpNetworkPlayer,
                 "lpNetworkPlayer",
                 CGS_ARTIST_FILE, 1856 /* ARTIST 0x825464E0 */);
 
@@ -1207,7 +1202,7 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::UpdateTrafficHashing(bool lbInGame)
     {
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 1999 /* ARTIST 0x8255F348 */);
 
@@ -1263,7 +1258,7 @@ namespace BrnNetwork
         NetworkPlayerID     lPlayerID;
         u16                 lu16CurrentFrame;
 
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 2072 /* ARTIST 0x8254659C */);
 
@@ -1311,7 +1306,7 @@ namespace BrnNetwork
         u16  lu16OurHash;
         bool lbNewMessage;
 
-        CGS_ASSERT_AT(mpPlayerManager != 0,
+        CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",
             CGS_ARTIST_FILE, 2127 /* ARTIST 0x825599C4 */);
 
@@ -1365,7 +1360,7 @@ namespace BrnNetwork
     // =========================================================================
     bool TrafficManager::FindHashForFrame(u16 lu16Update10HzFrame, u16* lpu16OutHash) const
     {
-        CGS_ASSERT_AT(lpu16OutHash != 0,
+        CGS_ASSERT_AT(lpu16OutHash,
             "lpu16OutHash",
             CGS_ARTIST_FILE, 2219 /* ARTIST 0x825524C8 */);
 

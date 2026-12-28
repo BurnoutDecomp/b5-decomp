@@ -300,11 +300,11 @@ namespace
 // by one, asserts it has not walked past E_RELEASESTAGE_DONE and returns the old value.
 AIModule::EReleaseStage operator++(AIModule::EReleaseStage& leEnumIndex, int)
 {
-    AIModule::EReleaseStage leOldValue = leEnumIndex;
+    AIModule::EReleaseStage leOldEnumIndex = leEnumIndex;
     leEnumIndex = static_cast<AIModule::EReleaseStage>(static_cast<int>(leEnumIndex) + 1);
     CGS_ASSERT_AT(leEnumIndex <= AIModule::E_RELEASESTAGE_DONE,
                "leEnumIndex <= AIModule::E_RELEASESTAGE_DONE", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIModule.h", 419);
-    return leOldValue;
+    return leOldEnumIndex;
 }
 
 void AIModule::AssertNativeLayout()
@@ -720,7 +720,7 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
                 // module one.
                 const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
-                CGS_ASSERT_AT( lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 445);   // ARTIST 0x82795540..54 (li r5,0x1bd; string 0x8200BFDC)
+                CGS_ASSERT_AT( lpAcquire, "lpAcquire", CGS_ARTIST_FILE, 445);   // ARTIST 0x82795540..54 (li r5,0x1bd; string 0x8200BFDC)
 
                 if ( lpAcquire->miEventId != 1 )   // ARTIST 0x82795560 beq -> the copy; the failure falls through first
                 {
@@ -1319,10 +1319,10 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
             // ids are carried through, unlike every AI-side builder, which stamps E_OWNER_AI.
             case E_ACTION_REQUEST_ROUTE_INFO:                                                // 50, 0x827923A4
             {
-                CGS_ASSERT_AT(lpRouteInputBuffer != NULL, "lpRouteInputBuffer", CGS_ARTIST_FILE, 1644);
+                CGS_ASSERT_AT(lpRouteInputBuffer, "lpRouteInputBuffer", CGS_ARTIST_FILE, 1644);
                 const RequestRouteInfoAction* lpRouteRequest = static_cast<const RequestRouteInfoAction*>(lpAction);
                 RouteMapModuleIO::RaceRouteRequest lRouteRequest;
-                CGS_ASSERT_AT(lpRouteRequest != NULL, "lpRouteRequest", CGS_ARTIST_FILE, 1649);
+                CGS_ASSERT_AT(lpRouteRequest, "lpRouteRequest", CGS_ARTIST_FILE, 1649);
 
                 lRouteRequest.Construct(static_cast<u16>(lpRouteRequest->meRequestOwner), lpRouteRequest->mu16EventID,   // :1654
                                         lpRouteRequest->maPositions[0], lpRouteRequest->maPositions[1],
@@ -1389,7 +1389,7 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
                 if (lpPlayerCarDriverAction->mbIsDriveThru)                                  // :1725
                 {
                     AICar* lpPlayerCar = GetPlayerCar();                                     // DWARF :1727
-                    CGS_ASSERT_AT(lpPlayerCar != NULL, "lpPlayerCar", CGS_ARTIST_FILE, 1731);
+                    CGS_ASSERT_AT(lpPlayerCar, "lpPlayerCar", CGS_ARTIST_FILE, 1731);
 
                     if (lpPlayerCarDriverAction->meCarControl == BrnWorld::E_CAR_CONTROL_AI_MODULE)   // :1732
                     {
@@ -1521,7 +1521,7 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
                                          CGS_ARTIST_FILE, 1862);
 
                     AIDriver* lpDriver = lpCar->GetDriver();                                 // DWARF :1862
-                    CGS_ASSERT_AT(lpDriver != NULL, "lpDriver", CGS_ARTIST_FILE, 1865);
+                    CGS_ASSERT_AT(lpDriver, "lpDriver", CGS_ARTIST_FILE, 1865);
                     CGS_ASSERT_AT(lpDriver->IsActive(), "lpDriver->IsActive()", CGS_ARTIST_FILE, 1866);
                     CGS_ASSERT_AT(lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex,
                                   "lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex", CGS_ARTIST_FILE, 1867);

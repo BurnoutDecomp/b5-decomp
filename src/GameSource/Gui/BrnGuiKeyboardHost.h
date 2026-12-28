@@ -70,7 +70,7 @@ namespace BrnGui {
 //   li r3,1; stw r31,4(r30) ; return 1
 inline bool KeyboardHost::Prepare(BrnGuiKeyboard* lpGuiKeyboard)
 {
-    CGS_ASSERT_AT(lpGuiKeyboard != 0,
+    CGS_ASSERT_AT(lpGuiKeyboard,
         "lpGuiKeyboard", CGS_ARTIST_BRNGUIMODULE_H_FILE, 739);
     mpGuiKeyboard = lpGuiKeyboard;
     return true;
@@ -81,7 +81,7 @@ inline bool KeyboardHost::Prepare(BrnGuiKeyboard* lpGuiKeyboard)
 //   li r11,0; li r3,1; stw r11,4(r31) ; return 1
 inline bool KeyboardHost::Release()
 {
-    CGS_ASSERT_AT(mpGuiKeyboard != 0,
+    CGS_ASSERT_AT(mpGuiKeyboard,
         "mpGuiKeyboard", CGS_ARTIST_BRNGUIMODULE_H_FILE, 754);
     mpGuiKeyboard = 0;
     return true;

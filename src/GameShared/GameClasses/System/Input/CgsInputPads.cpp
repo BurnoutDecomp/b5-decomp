@@ -251,7 +251,7 @@ namespace CgsInput
                 }
                 else
                 {
-                    CGS_ASSERT_AT(!maPorts[liPortIndex].IsUnbound(),
+                    CGS_ASSERT_AT(maPorts[liPortIndex].IsBound(),
                         "maPorts[liPortIndex].IsBound()", CGS_ARTIST_FILE, 288);
                     InputIO::BaseInputEvent lPadDisconnectedEvent;
                     lPadDisconnectedEvent.miPlayer = liPlayerIndex;
@@ -367,7 +367,7 @@ namespace CgsInput
     // (0x828E76F4 fmr f1, f30).
     f32 InputPads::UpdateJoltEnvelope(const InputIO::JoltEnvelope& lEnvelope, f32 lfTime)
     {
-        CGS_ASSERT_AT(!(lfTime < 0.0f), "lfTime >= 0.0f", CGS_ARTIST_FILE, 843);
+        CGS_ASSERT_AT(lfTime >= 0.0f, "lfTime >= 0.0f", CGS_ARTIST_FILE, 843);
 
         // DWARF cpp:844 declares lfTimeParam, and the two ramps are rw::math::fpu::Lerp<float>
         // (a + (b - a) * t, one fmadds each: 0x828E76A0, 0x828E76EC). ARTIST reads every envelope

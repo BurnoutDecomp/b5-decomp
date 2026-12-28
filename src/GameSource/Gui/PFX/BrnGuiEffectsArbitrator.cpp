@@ -549,7 +549,7 @@ namespace BrnGui
                 if (mpGuiCache == 0)
                 {
                     mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 280);                      // :280
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 280);                      // :280
                 }
                 break;
             case 495:

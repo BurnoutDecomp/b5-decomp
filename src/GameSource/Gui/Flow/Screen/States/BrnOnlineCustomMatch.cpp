@@ -390,7 +390,7 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             {
                 // Non-fatal (no early-out): the cache is dereferenced either way.
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 557);   // cpp:557
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 557);   // cpp:557
 
                 // The match KIND is not a form field -- it comes from how the player
                 // entered online play, so it is copied straight off the cache.
@@ -1098,7 +1098,7 @@ namespace BrnGui
 
         // ---- back out ------------------------------------------------------------------
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 772);                     // cpp:772
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 772);                     // cpp:772
 
             if (mpGuiCache->mbOnlineMatchUnranked)
             {
@@ -1209,7 +1209,7 @@ namespace BrnGui
 
         // ---- back out ------------------------------------------------------------------
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 858);                     // cpp:858
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 858);                     // cpp:858
 
             if (mpGuiCache->mbOnlineMatchUnranked)
             {
@@ -1338,7 +1338,7 @@ namespace BrnGui
 
         // ---- back out ------------------------------------------------------------------
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 659);                     // cpp:659
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 659);                     // cpp:659
 
             if (mpGuiCache->mbOnlineMatchUnranked)
             {
@@ -1566,7 +1566,7 @@ namespace BrnGui
     void OnlineCustomMatch::CheckForCompletedLoads()
     {
         // Non-fatal (BeginAssert / FireAssert / EndAssert, no early-out).
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 432);   // cpp:432
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 432);   // cpp:432
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -1728,7 +1728,7 @@ namespace BrnGui
             mpStateInterface->OutputGuiEvent(lTicker);   // X360 record size 0x824
         }
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1340);   // cpp:1340
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1340);   // cpp:1340
 
         // ---- either arm the page, or back straight out --------------------------------
         // ARTIST 0x82497DF0: the privilege test falls into the back-out arm, the registration arm follows it.
@@ -2221,7 +2221,7 @@ namespace BrnGui
 
             case KI_EVENT_ENTER_GAME:
             {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 316);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 316);
 
                 // Take down the "entering game" wait overlay, then advance the flow.
                 GuiOverlayWaitFinishRequest lOverlayFinishRequest;   // DWARF cpp:313
@@ -2245,7 +2245,7 @@ namespace BrnGui
             }
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 344);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 344);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("DISCONNECT");
                 break;

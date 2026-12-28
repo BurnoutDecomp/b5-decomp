@@ -42,7 +42,7 @@ namespace BrnGui
     //   *(item + 0x0C) |= 0x10       -- Selectable::E_FLAG_DIRTY
     void TextSelectionItem::SetText(const char* lpcText)
     {
-        CGS_ASSERT_AT(lpcText != 0, "lpcText", CGS_ARTIST_BRNTEXTSELECTIONITEM_FILE, 65);
+        CGS_ASSERT_AT(lpcText, "lpcText", CGS_ARTIST_BRNTEXTSELECTIONITEM_FILE, 65);
 
         mpcSelectionText = lpcText;
         SetDirty();

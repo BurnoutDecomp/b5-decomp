@@ -42,7 +42,7 @@ namespace Playback
 
 Environment::eAudioMode Environment::GetAudioMode() const
 {
-    CGS_ASSERT_AT(mpDacPlugin != 0,
+    CGS_ASSERT_AT(mpDacPlugin,
         "mpDacPlugin", KAC_ARTIST_ASSERT_FILE, 528 /* ARTIST 0x82689BFC */);
 
     XAUDIOSPEAKERCONFIG lXAudioSpeakerConfig;
@@ -276,7 +276,7 @@ void Environment::operator delete(void* lpMemory, rw::IResourceAllocator* lpAllo
 // header (CgsRegistry.h). The adds run in ARTIST's order: the counts at spec +0xC, +8, +4 and +0x10, then +0x18 and +0x14.
 void* Environment::operator new(size_t luSize, const EnvironmentSpec& lrSpec)
 {
-    CGS_ASSERT_AT(luSize == sizeof(Environment), "sizeof(Environment) == luSize", KAC_ARTIST_ENVIRONMENT_HEADER, 482);
+    CGS_ASSERT_AT(sizeof(Environment) == luSize, "sizeof(Environment) == luSize", KAC_ARTIST_ENVIRONMENT_HEADER, 482);
     CGS_ASSERT_AT(lrSpec.mpAllocator, "lEnvironmentSpec.mpAllocator", KAC_ARTIST_ENVIRONMENT_HEADER, 483);
 
     return lrSpec.mpAllocator->AllocateMemoryResource(
@@ -353,7 +353,7 @@ Environment::Environment(const EnvironmentSpec& lrSpec)
 Handle<Environment> Environment::Create(const EnvironmentSpec& lrSpec)
 {
     Environment* lpNewEnvironment = new (lrSpec) Environment(lrSpec);   // DWARF h:525
-    CGS_ASSERT_AT(lpNewEnvironment != 0, "lpNewEnvironment", CGS_ARTIST_CGSENVIRONMENT_H_FILE, 528);
+    CGS_ASSERT_AT(lpNewEnvironment, "lpNewEnvironment", CGS_ARTIST_CGSENVIRONMENT_H_FILE, 528);
 
     return Handle<Environment>(lpNewEnvironment);   // ARTIST 0x826C79AC: store, then acquire
 }

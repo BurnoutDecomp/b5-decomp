@@ -299,7 +299,7 @@ void SatNavRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
     {
         // ARTIST 0x82449A38: DWARF lpCacheEvent (cpp:429), word 0 is the cache pointer.
         const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 430);
+        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 430);
         mpGuiCache = lpCacheEvent->mpCachePointer;   // +0x90
         break;
     }
@@ -478,7 +478,7 @@ void SatNavRenderer::UpdateRendererTransform()
 // 0x8245A1D8
 void SatNavRenderer::InitResources()
 {
-    CGS_ASSERT_AT(muNumResourcesToLoad >= static_cast<u32>(E_SATNAVICON_NUM),
+    CGS_ASSERT_AT(muNumResourcesToLoad >= E_SATNAVICON_NUM,
                   "muNumResourcesToLoad >= E_SATNAVICON_NUM", CGS_ARTIST_FILE, 652);
 
     // DWARF declares the three locals at function scope after the assert (cpp:654-656); the
@@ -507,7 +507,7 @@ void SatNavRenderer::InitResources()
             renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
         mapIconTextureStates[liTextureIndex] =
             renderengine::TextureState::Initialize(maIconResources[liTextureIndex], lTextureStateParams);
-        CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex] != 0,
+        CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex],
                       "mapIconTextureStates[liTextureIndex]", CGS_ARTIST_FILE, 673);
     }
 
@@ -763,8 +763,8 @@ void SatNavRenderer::CalculateUVsForIndex(s32 liFrame,
 // world->device transform + viewport clamp is reconstructed at the semantic level via MapTransform.
 void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRenderBuffer)
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1013);
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer", CGS_ARTIST_FILE, 1014);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 1013);
+    CGS_ASSERT_AT(lpRenderBuffer, "lpRenderBuffer", CGS_ARTIST_FILE, 1014);
     CGS_ASSERT_AT(mfZoomLevel != 0.0f, "mfZoomLevel != 0.0f", CGS_ARTIST_FILE, 1015);
 
     f32     lfInvZoom = 1.0f / mfZoomLevel;
@@ -972,8 +972,8 @@ void SatNavRenderer::RefreshSatNavIconInfo(s32 liEventId)
     lpEventStart = mpGuiCache->GetEventStartInfoFromEventID(liEventId);
     lpRaceEventData = mpGuiCache->GetWorldDataController()->GetEventInfoFromEventId(liEventId);
 
-    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1306);
-    CGS_ASSERT_AT(lpRaceEventData != 0, "lpRaceEventData", CGS_ARTIST_FILE, 1307);
+    CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 1306);
+    CGS_ASSERT_AT(lpRaceEventData, "lpRaceEventData", CGS_ARTIST_FILE, 1307);
     CGS_ASSERT_AT(luIconIndex < KU_MAX_SATNAV_ICONS,
         "luIconIndex < KU_MAX_SATNAV_ICONS", CGS_ARTIST_FILE, 1308);
 
@@ -1009,7 +1009,7 @@ void SatNavRenderer::RenderSatNavIcon(f32 lfEventStartX, f32 lfThisIconHalfWidth
     CGS_ASSERT_AT(leIconType < E_SATNAVICON_NUM, "leIconType < E_SATNAVICON_NUM", CGS_ARTIST_FILE, 1350);
     CGS_ASSERT_AT(luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT,
         "luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT", CGS_ARTIST_FILE, 1351);
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer", CGS_ARTIST_FILE, 1352);
+    CGS_ASSERT_AT(lpRenderBuffer, "lpRenderBuffer", CGS_ARTIST_FILE, 1352);
 
     // Strip order top-left, bottom-left, top-right, bottom-right (ARTIST 0x8245A44C..0x8245A4C4).
     // The vertex colour is the map-quad colour through renderengine::RGBA8(const rw::RGBA &) (DWARF types.h:107),

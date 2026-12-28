@@ -262,7 +262,7 @@ void BaseOnlineModeScoring::CompareTimeAsRunner(CgsSystem::Time lTime1, CgsSyste
 void BaseOnlineModeScoring::UpdatePlayerTeams(const ScoringSystem* lpScoringSystem,
                                               s32 /*liNumActiveRaceCars*/)
 {
-    CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem", CGS_ARTIST_FILE, 212);
+    CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 212);
 
     for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
          leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
@@ -365,7 +365,7 @@ void BaseOnlineModeScoring::AwardNetworkRatings(const ScoringSystem* lpScoringSy
     memset(laNetworkAwardData, -1, sizeof(laNetworkAwardData));
     memset(maOnlineAwards, -1, sizeof(maOnlineAwards));
 
-    CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem", CGS_ARTIST_FILE, 263);
+    CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 263);
 
     liNumActiveRaceCars = lpScoringSystem->GetNumberOfActiveCars();
     CGS_ASSERT_AT(liNumActiveRaceCars > 0, "liNumActiveRaceCars > 0", CGS_ARTIST_FILE, 268);
@@ -428,7 +428,7 @@ void BaseOnlineModeScoring::AwardNetworkRatings(const ScoringSystem* lpScoringSy
 // longest drift truncated to an integer. The other awards carry no parameter.
 s32 BaseOnlineModeScoring::GetAwardParameter(const NetworkAwardData* lpAwardData, EOnlineAwardID leAwardID)
 {
-    CGS_ASSERT_AT(lpAwardData != NULL, "lpAwardData", CGS_ARTIST_FILE, 339);
+    CGS_ASSERT_AT(lpAwardData, "lpAwardData", CGS_ARTIST_FILE, 339);
 
     switch (leAwardID)
     {
@@ -454,9 +454,9 @@ s32 BaseOnlineModeScoring::GetAwardParameter(const NetworkAwardData* lpAwardData
 // Ascending finishing position. Two cars never share a position.
 int BaseOnlineModeScoring::_RaceWinnerCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 392 /* ARTIST 0x823138AC */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 393 /* ARTIST 0x823138D0 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -498,9 +498,9 @@ int BaseOnlineModeScoring::_RaceWinnerCompare(const void* lpData1, const void* l
 // Most takedowns first.
 int BaseOnlineModeScoring::_TakedownsForCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 433 /* ARTIST 0x82313A0C */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 434 /* ARTIST 0x82313A30 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -523,9 +523,9 @@ int BaseOnlineModeScoring::_TakedownsForCompare(const void* lpData1, const void*
 // Most takedowns suffered first.
 int BaseOnlineModeScoring::_TakedownsAgainstCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 468 /* ARTIST 0x82313AF4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 469 /* ARTIST 0x82313B18 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -548,9 +548,9 @@ int BaseOnlineModeScoring::_TakedownsAgainstCompare(const void* lpData1, const v
 // Most crashes first.
 int BaseOnlineModeScoring::_MostCrashesCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 503 /* ARTIST 0x82313BDC */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 504 /* ARTIST 0x82313C00 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -573,9 +573,9 @@ int BaseOnlineModeScoring::_MostCrashesCompare(const void* lpData1, const void* 
 // Shortest fastest-lap time first.
 int BaseOnlineModeScoring::_FastestLapCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 538 /* ARTIST 0x82313CC4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 539 /* ARTIST 0x82313CE8 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -591,9 +591,9 @@ int BaseOnlineModeScoring::_FastestLapCompare(const void* lpData1, const void* l
 // Cars whose distance is valid first, then the shortest distance driven.
 int BaseOnlineModeScoring::_ShortestDistanceLapCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 569 /* ARTIST 0x82313DF4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 570 /* ARTIST 0x82313E18 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -626,9 +626,9 @@ int BaseOnlineModeScoring::_ShortestDistanceLapCompare(const void* lpData1, cons
 // Cars whose distance is valid first, then the longest distance driven.
 int BaseOnlineModeScoring::_LongestDistanceLapCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 612 /* ARTIST 0x82313ED4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 613 /* ARTIST 0x82313EF8 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -661,9 +661,9 @@ int BaseOnlineModeScoring::_LongestDistanceLapCompare(const void* lpData1, const
 // Longest time in first place first.
 int BaseOnlineModeScoring::_TimeInFirstPlaceCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 655 /* ARTIST 0x82313FB4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 656 /* ARTIST 0x82313FD8 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -679,9 +679,9 @@ int BaseOnlineModeScoring::_TimeInFirstPlaceCompare(const void* lpData1, const v
 // Longest time in last place first.
 int BaseOnlineModeScoring::_TimeInLastPlaceCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 686 /* ARTIST 0x823140CC */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 687 /* ARTIST 0x823140F0 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -697,9 +697,9 @@ int BaseOnlineModeScoring::_TimeInLastPlaceCompare(const void* lpData1, const vo
 // Longest time boosting first.
 int BaseOnlineModeScoring::_MostTimeBoostingAwardCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 717 /* ARTIST 0x823141E4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 718 /* ARTIST 0x82314208 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);
@@ -716,9 +716,9 @@ int BaseOnlineModeScoring::_MostTimeBoostingAwardCompare(const void* lpData1, co
 // The matching give test and award parameter do use mfLongestDrift.
 int BaseOnlineModeScoring::_LongestDriftCompare(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 748 /* ARTIST 0x823142FC */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 749 /* ARTIST 0x82314320 */);
 
     const NetworkAwardData* lpPlayer1 = static_cast<const NetworkAwardData*>(lpData1);

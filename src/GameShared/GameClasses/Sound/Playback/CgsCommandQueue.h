@@ -78,7 +78,7 @@ struct CommandQueue
 template <unsigned int QUEUE_LENGTH, typename T>
 bool CommandQueue<QUEUE_LENGTH, T>::GetCommand(u32& lu32CommandCountInOut, T* lpuFirstCommmandOut)
 {
-    CGS_ASSERT_AT(lpuFirstCommmandOut != 0, "lpuFirstCommmandOut", CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE, 119);
+    CGS_ASSERT_AT(lpuFirstCommmandOut, "lpuFirstCommmandOut", CGS_ARTIST_CGSCOMMANDQUEUE_H_FILE, 119);
 
     u32  lu32OldRead = mu32Read;
     u32  lu32Max     = lu32CommandCountInOut;

@@ -2825,8 +2825,8 @@ namespace Vehicle
         f32 lfInitialDamageAmount,
         Deformation::DeformationResetType leBaseDeformationType)
     {
-        CGS_ASSERT_AT(lpDeformationInterface != 0, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1606);           // :1606
-        CGS_ASSERT_AT(liVehicleIndex >= 0 && liVehicleIndex < 8,
+        CGS_ASSERT_AT(NULL != lpDeformationInterface, "NULL != lpDeformationInterface", CGS_ARTIST_FILE, 1606);           // :1606
+        CGS_ASSERT_AT((liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars),
                    "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1607);         // :1607
         CGS_ASSERT_AT(maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != 0,
             "maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != NULL", CGS_ARTIST_FILE, 1611); // :1611
@@ -2930,14 +2930,11 @@ namespace Vehicle
         CGS_ASSERT_AT(lpaRaceCarDrivers        != 0, "lpaRaceCarDrivers != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3698);         // :3698
         CGS_ASSERT_AT(lpUsedRaceCars           != 0, "lpUsedRaceCars != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3699);            // :3699
 
-        CGS_ASSERT_AT(mAddedTrafficVehicles.GetFirstNonZeroBit()
-                       == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
+        CGS_ASSERT_AT(mAddedTrafficVehicles.GetFirstNonZeroBit() == -1,
                    "mAddedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3701);                 // :3701
-        CGS_ASSERT_AT(mRemovedTrafficVehicles.GetFirstNonZeroBit()
-                       == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
+        CGS_ASSERT_AT(mRemovedTrafficVehicles.GetFirstNonZeroBit() == -1,
                    "mRemovedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3702);               // :3702
-        CGS_ASSERT_AT(mMadeSimpleTrafficVehicles.GetFirstNonZeroBit()
-                       == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
+        CGS_ASSERT_AT(mMadeSimpleTrafficVehicles.GetFirstNonZeroBit() == -1,
                    "mMadeSimpleTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3703);            // :3703
 
         AllocateInternalBuffers(lpInputBufferStack, lpOutputBufferStack);
@@ -3252,8 +3249,7 @@ namespace Vehicle
         if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(
                 static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(meCurrentGameModeType)))
         {
-            CGS_ASSERT_AT(mePlayerActiveRaceCarIndex >= 0
-                              && mePlayerActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS,
+            CGS_ASSERT_AT(mePlayerActiveRaceCarIndex >= 0 && mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                           "mePlayerActiveRaceCarIndex >= 0 && mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
                           CGS_ARTIST_FILE, 4642 /* ARTIST 0x825EA5E8 */);
 
@@ -3284,7 +3280,7 @@ namespace Vehicle
         CGS_ASSERT_AT(lpContact != 0, "lpContact != NULL", CGS_ARTIST_FILE, 7727);
         CGS_ASSERT_AT(lpTriCacheInterface != 0,
                    "lpTriCacheInterface != NULL", CGS_ARTIST_FILE, 7728);
-        CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == 2u,
+        CGS_ASSERT_AT(lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lpContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
                        CGS_ARTIST_FILE, 7730);
 
@@ -3762,7 +3758,7 @@ namespace Vehicle
             // EntityId here is the physics-side `{ u32 muValue; }` word (BrnCommonTypes.h), so the
             // owner/index reads are spelled on the word exactly as HandleRaceCarRaceCarContact does:
             // owner == the top byte (`>> 24`), index == bits 10..23 (`(>> 10) & 0x3FFF`).
-            CGS_ASSERT_AT(static_cast<u8>(static_cast<u32>(lSpy.mEntityIdA) >> 24) == BrnWorld::E_ENTITYTYPE_RACECAR,
+            CGS_ASSERT_AT(lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                        "lSpy.mEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 4457);   // :4457
 
             const u8 luOwnerB = static_cast<u8>(static_cast<u32>(lSpy.mEntityIdB) >> 24);   // 0x82646D3C lbz 4(spy)
@@ -4004,11 +4000,11 @@ namespace Vehicle
             maRaceCarModelHandles[leActiveRaceCarIndex]         = lEvent.mModelHandle;
             maRaceCarGraphicsModelHandles[leActiveRaceCarIndex] = lEvent.mGraphicsHandle;
 
-            CGS_ASSERT_AT(lEvent.mVolumeInstanceID.GetEntityIDOwner() == 1u,
+            CGS_ASSERT_AT(lEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
                 "lEvent.mVolumeInstanceID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR", CGS_ARTIST_FILE, 1303);
-            CGS_ASSERT_AT(leActiveRaceCarIndex < 8, "leActiveRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_FILE, 1304);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < ku8MaxNumRaceCars, "leActiveRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_FILE, 1304);
             CGS_ASSERT_AT(!mUsedRaceCars.IsBitSet(leActiveRaceCarIndex), "Race Car Index Already Used", CGS_ARTIST_FILE, 1305);
-            CGS_ASSERT_AT(lEvent.mModelHandle.mpResourceMemory != 0, "lEvent.mModelHandle.GetResource() != NULL", CGS_ARTIST_FILE, 1307);
+            CGS_ASSERT_AT(lEvent.mModelHandle.GetResource() != NULL, "lEvent.mModelHandle.GetResource() != NULL", CGS_ARTIST_FILE, 1307);
 
             if (leActiveRaceCarIndex == mePlayerActiveRaceCarIndex)
             {
@@ -4573,7 +4569,7 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(liRaceCarIndex >= 0,
             "liRaceCarIndex >= 0", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 8272 /* ARTIST 0x825B56BC */);                    // :8272
-        CGS_ASSERT_AT(liRaceCarIndex < 8,
+        CGS_ASSERT_AT(liRaceCarIndex < ku8MaxNumRaceCars,
             "liRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 8273 /* ARTIST 0x825B56E0 */);      // :8273
 
         return maRaceCarVehicles[liRaceCarIndex].IsCrashing();                     // lbz 0xE50(rec)

@@ -154,7 +154,7 @@ void BrnWorld::NearMissManager::Update(f32 lfTimeStep, GameEventQueue* lpEventQu
             NearMissChainCompleteEvent loEvent;
             loEvent.miCount          = miNearMissCount;
             loEvent.mbChainSucceeded = !mbFailedNearMissChain;
-            CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue", CGS_ARTIST_FILE, 304);
+            CGS_ASSERT_AT(lpEventQueue, "lpEventQueue", CGS_ARTIST_FILE, 304);
             lpEventQueue->AddEvent(&loEvent, 66, 8);
         }
         miNearMissCount       = 0;

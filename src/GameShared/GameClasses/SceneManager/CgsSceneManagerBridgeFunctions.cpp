@@ -527,9 +527,9 @@ void SceneManagerModule::BridgeOverlapGenerationToOutputBuffer(
 
     // The console re-asserts both handles AFTER the accessor -- the second pair of
     // tripwires is on the local it just produced, not on the parameters again.
-    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer",
+    CGS_ASSERT_AT(lpSceneOutputBuffer, "lpSceneOutputBuffer",
                   KAC_ARTIST_BRIDGE_ASSERT_FILE, 2101);
-    CGS_ASSERT_AT(lpPairsQueue != NULL, "lpPairsQueue",
+    CGS_ASSERT_AT(lpPairsQueue, "lpPairsQueue",
                   KAC_ARTIST_BRIDGE_ASSERT_FILE, 2102);
 
     const s32 liNumPairs = lpPairsQueue->GetLength();                               // 0x828BA75C
@@ -625,9 +625,9 @@ void SceneManagerModule::BridgeOverlapCullerToOutputBuffer(
     const OverlapCullingIO::OutputBuffer::OutContactQueue* const lpContactQueue =
         lpOverlapCullingOutputBuffer->GetContactQueue();                            // 0x828B0890
 
-    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer",
+    CGS_ASSERT_AT(lpSceneOutputBuffer, "lpSceneOutputBuffer",
                   KAC_ARTIST_BRIDGE_ASSERT_FILE, 2150);
-    CGS_ASSERT_AT(lpContactQueue != NULL, "lpContactQueue",
+    CGS_ASSERT_AT(lpContactQueue, "lpContactQueue",
                   KAC_ARTIST_BRIDGE_ASSERT_FILE, 2151);
 
     const s32 liNumContacts = lpContactQueue->GetLength();                          // 0x828BA984

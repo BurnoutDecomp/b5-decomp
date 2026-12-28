@@ -53,7 +53,7 @@ namespace BrnReplays
     bool PropEntitySerialiser::Read(PropSerialiserStaticLayout* lpStaticLayout)
     {
         Lock();
-        CGS_ASSERT_AT(lpStaticLayout != 0, "lpStaticLayout", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 68);
+        CGS_ASSERT_AT(lpStaticLayout, "lpStaticLayout", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 68);
 
         if (IsPlaying() && !IsStalled() && !IsPreparing() && !IsRestoring())
         {
@@ -79,7 +79,7 @@ namespace BrnReplays
     bool PropEntitySerialiser::Write(PropSerialiserStaticLayout* lpStaticLayout)
     {
         Lock();
-        CGS_ASSERT_AT(lpStaticLayout != 0, "lpStaticLayout", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 100);
+        CGS_ASSERT_AT(lpStaticLayout, "lpStaticLayout", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 100);
 
         if (IsRecording())
         {

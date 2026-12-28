@@ -209,7 +209,7 @@ namespace BrnGui
     template <s32 TI_SIZE>
     void CrashNavOptionsData::SetUpComponent(MenuToggleGroupVarSize<TI_SIZE>* lpMenuToggleGroup)
     {
-        CGS_ASSERT_AT(lpMenuToggleGroup != 0, "lpMenuToggleGroup", CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP, 1063);
+        CGS_ASSERT_AT(lpMenuToggleGroup, "lpMenuToggleGroup", CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP, 1063);
 
         for (EOptions leOption = E_OPTION_CAMERAS; leOption < E_OPTION_COUNT; leOption++)   // DWARF cpp:1060
         {

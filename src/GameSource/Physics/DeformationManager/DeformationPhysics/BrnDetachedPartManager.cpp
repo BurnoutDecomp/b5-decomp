@@ -193,7 +193,7 @@ namespace Deformation
         CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
         BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
     {
-        CGS_ASSERT_AT(mPartPool.IsPartIndexUsed(liPoolIndex),
+        CGS_ASSERT_AT(IsPartIndexUsed(liPoolIndex),
             "IsPartIndexUsed( liPoolIndex )",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.cpp",
             207);

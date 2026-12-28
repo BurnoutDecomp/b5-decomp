@@ -294,8 +294,7 @@ bool State::Prepare(s32 liSfxFlags, StateManager* apStateManager)
 
 void State::Attach(void* apvAttachment)
 {
-    CGS_ASSERT_AT(meUpdateState.GetCurrent() == E_UPDATE_UNATTACHED ||
-               meUpdateState.GetCurrent() == E_UPDATE_DETATCHING,
+    CGS_ASSERT_AT(meUpdateState == E_UPDATE_UNATTACHED || meUpdateState == E_UPDATE_DETATCHING,
         "meUpdateState == E_UPDATE_UNATTACHED || meUpdateState == E_UPDATE_DETATCHING",
             KAC_ARTIST_ASSERT_FILE, 798 /* ARTIST 0x826C4BC0 */);
 
@@ -308,7 +307,7 @@ void State::Attach(void* apvAttachment)
 
 bool State::AttachEffect()
 {
-    CGS_ASSERT_AT(mePrepareState == E_PREPARE_STATE_DONE,
+    CGS_ASSERT_AT(E_PREPARE_STATE_DONE == mePrepareState,
         "E_PREPARE_STATE_DONE == mePrepareState",
             KAC_ARTIST_ASSERT_FILE, 833 /* ARTIST 0x8268D654 */);
     // No null test of mpCurrentEffect: ARTIST (0x8268D668) and the PS3 build read its

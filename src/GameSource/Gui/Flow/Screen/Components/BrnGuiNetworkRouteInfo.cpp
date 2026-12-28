@@ -314,10 +314,10 @@ namespace BrnGui
         if (mpGuiCache == 0)
         {
             mpGuiCache = lpCacheEvent->mpCachePointer;
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 419);
+            CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 419);
 
             mpIconManager = mpGuiCache->GetMapIconManager();
-            CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 422);
+            CGS_ASSERT_AT(mpIconManager, "mpIconManager", CGS_ARTIST_FILE, 422);
         }
     }
 
@@ -527,7 +527,7 @@ namespace BrnGui
     // ------------------------------------------------------------ SetupMap
     void GuiNetworkRouteInfo::SetupMap()
     {
-        CGS_ASSERT_AT(mpIconManager != 0,
+        CGS_ASSERT_AT(mpIconManager,
             "mpIconManager",
                 CGS_ARTIST_FILE, 679 /* ARTIST 0x824302F4 */);
 
@@ -580,7 +580,7 @@ namespace BrnGui
 
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mEvent.GetTrafficLightTriggerId());
-        CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 744);
+        CGS_ASSERT_AT(lpEventStart, "lpEventStart", CGS_ARTIST_FILE, 744);
 
         BrnGameState::LandmarkIndex lLandmarkIndex;
         GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
@@ -634,7 +634,7 @@ namespace BrnGui
     // Show each option row the mode's mapping table places, hide the rest.
     void GuiNetworkRouteInfo::ShowAppropiateOptions(const s32* lpiMappingTable)
     {
-        CGS_ASSERT_AT(lpiMappingTable != 0, "lpiMappingTable", CGS_ARTIST_FILE, 829 /* ARTIST 0x8241744C */);
+        CGS_ASSERT_AT(lpiMappingTable, "lpiMappingTable", CGS_ARTIST_FILE, 829 /* ARTIST 0x8241744C */);
 
         // DWARF cpp:808 liOptionIndex / cpp:809 liMappingIndex.
         s32 liOptionIndex;

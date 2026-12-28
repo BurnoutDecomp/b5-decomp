@@ -28,7 +28,7 @@ namespace Explosion
 
 void ExplosionState::Attach(void* lpvAttachment)
 {
-    CGS_ASSERT_AT(lpvAttachment != 0,
+    CGS_ASSERT_AT(lpvAttachment,
         "lpvAttachment",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../Sound/Explosions/BrnExplosionState.cpp", 69 /* ARTIST 0x826891D4 */);

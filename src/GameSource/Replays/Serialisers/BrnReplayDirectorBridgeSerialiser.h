@@ -143,7 +143,7 @@ namespace BrnReplays
         s32 GetActivePlayerIndex()
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 193);   // :193 (non-gating)
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 193);   // :193 (non-gating)
             return lpStatic->miActivePlayerCarIndex;
         }
 
@@ -151,7 +151,7 @@ namespace BrnReplays
         bool GetVehicleActive(s32 liVehicleIndex)
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 215);   // :215 (non-gating)
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 215);   // :215 (non-gating)
             return lpStatic->mabActive[liVehicleIndex];
         }
 
@@ -159,7 +159,7 @@ namespace BrnReplays
         const BrnDirector::Camera::VehicleInfo* GetVehicleInfo(s32 liVehicleIndex)
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 238);   // :238 (non-gating)
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 238);   // :238 (non-gating)
             return &lpStatic->mVehicleInfo[liVehicleIndex];
         }
 
@@ -167,7 +167,7 @@ namespace BrnReplays
         Matrix44Affine* GetCentreOfMassTransform(s32 liVehicleIndex)
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 287);   // :287 (non-gating)
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 287);   // :287 (non-gating)
             return &lpStatic->maCentreOfMassTransforms[liVehicleIndex];
         }
 
@@ -175,14 +175,14 @@ namespace BrnReplays
         const BrnDirector::Camera::PlayerCrashInfo* ReadCrashInfo()
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 261);   // ARTIST h:261
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 261);   // ARTIST h:261
             return &lpStatic->mPlayerCrashInfo;
         }
 
         f32 ReadPlayerBoostPercentage()
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 356);   // ARTIST h:356
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 356);   // ARTIST h:356
             return lpStatic->mfPlayerBoostPercentage;
         }
 
@@ -195,7 +195,7 @@ namespace BrnReplays
         const BrnGameState::GameStateModuleIO::CarScoreData& GetPlayerScoreData()
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 310);   // ARTIST h:310
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 310);   // ARTIST h:310
             return lpStatic->mPlayerScoreData;
         }
 
@@ -205,9 +205,9 @@ namespace BrnReplays
         void GetPlayerTakedownInfo(bool* lpbPlayerWasTakenDown, s32* lpePlayerKiller)
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
-            CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 383);                    // :383 (non-gating)
-            CGS_ASSERT_AT(lpbPlayerWasTakenDown != 0, "lpbPlayerWasTakenDown", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 384);   // :384
-            CGS_ASSERT_AT(lpePlayerKiller != 0, "lpePlayerKiller", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 385);      // :385
+            CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 383);                    // :383 (non-gating)
+            CGS_ASSERT_AT(lpbPlayerWasTakenDown, "lpbPlayerWasTakenDown", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 384);   // :384
+            CGS_ASSERT_AT(lpePlayerKiller, "lpePlayerKiller", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 385);      // :385
             *lpbPlayerWasTakenDown = lpStatic->mbPlayerTakenDown;
             *lpePlayerKiller       = lpStatic->miPlayerKiller;
         }

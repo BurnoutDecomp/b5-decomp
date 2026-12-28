@@ -56,10 +56,10 @@ namespace BrnNetwork
         mpNetworkModule   = lpNetworkModule;
         mpServerInterface = lpServerInterface;
 
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 61 /* ARTIST 0x8255E18C */);
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 62 /* ARTIST 0x8255E1B4 */);
 
@@ -111,17 +111,17 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(mpServerInterface->GetDownloadableConfigComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetDownloadableConfigComponent(),
             "mpServerInterface->GetDownloadableConfigComponent()",
             CGS_ARTIST_FILE, 345 /* ARTIST 0x82556D08 */);
 
         mTimer.SetFloatVal(mpServerInterface->GetDownloadableConfigComponent()->TimeBetweenRoadRulesDownloads());
         mProcessesComplete.UnSetAll();
 
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 353 /* ARTIST 0x82556D4C */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
             "mpNetworkModule->GetNetworkManager()",
             CGS_ARTIST_FILE, 354 /* ARTIST 0x82556D78 */);
 
@@ -165,20 +165,20 @@ namespace BrnNetwork
         // Count the frame time down off the wait timer.
         mTimer -= lfFrameDelta;
 
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 209 /* ARTIST 0x8257627C */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
             "mpNetworkModule->GetNetworkManager()",
             CGS_ARTIST_FILE, 210 /* ARTIST 0x825762A8 */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetStateManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetStateManager(),
             "mpNetworkModule->GetNetworkManager()->GetStateManager()",
             CGS_ARTIST_FILE, 211 /* ARTIST 0x825762DC */);
 
         if (!(mTimer.GetFloatVal() > 0.0f)
             && mpNetworkModule->GetNetworkManager()->GetStateManager()->IsIdle())
         {
-            CGS_ASSERT_AT(mpServerInterface->GetDownloadableConfigComponent() != 0,
+            CGS_ASSERT_AT(mpServerInterface->GetDownloadableConfigComponent(),
                 "mpServerInterface->GetDownloadableConfigComponent()",
                 CGS_ARTIST_FILE, 221 /* ARTIST 0x82576354 */);
 
@@ -206,19 +206,19 @@ namespace BrnNetwork
     void
     AutoLoginManager::UpdateConnecting()
     {
-        CGS_ASSERT_AT(mpNetworkModule != 0,
+        CGS_ASSERT_AT(mpNetworkModule,
             "mpNetworkModule",
             CGS_ARTIST_FILE, 258 /* ARTIST 0x8254B6C8 */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(),
             "mpNetworkModule->GetNetworkManager()",
             CGS_ARTIST_FILE, 259 /* ARTIST 0x8254B6F4 */);
-        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetLoginManager() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetLoginManager(),
             "mpNetworkModule->GetNetworkManager()->GetLoginManager()",
             CGS_ARTIST_FILE, 260 /* ARTIST 0x8254B720 */);
-        CGS_ASSERT_AT(mpServerInterface != 0,
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 261 /* ARTIST 0x8254B748 */);
-        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
             CGS_ARTIST_FILE, 262 /* ARTIST 0x8254B774 */);
 
@@ -267,10 +267,10 @@ namespace BrnNetwork
         // Every process is complete. If the local player is not in a game and the current game
         // mode is below the disconnect bound (and the caller has not forced the connection to
         // stay), drop the server connection.
-        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 311);
-        CGS_ASSERT_AT(mpServerInterface->GetGameComponent() != 0,
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 311);
+        CGS_ASSERT_AT(mpServerInterface->GetGameComponent(),
                    "mpServerInterface->GetGameComponent()", CGS_ARTIST_FILE, 312);
-        CGS_ASSERT_AT(mpNetworkModule->GetGameStateToNetworkInterface() != 0,
+        CGS_ASSERT_AT(mpNetworkModule->GetGameStateToNetworkInterface(),
                    "mpNetworkModule->GetGameStateToNetworkInterface()", CGS_ARTIST_FILE, 313);
 
         if (!mpServerInterface->GetGameComponent()->IsLocalPlayerInGame())
@@ -285,7 +285,7 @@ namespace BrnNetwork
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint
                         << "===============\nDisconnecting from server having completed autologin processes\n=============\n";
-                CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent() != 0,
+                CGS_ASSERT_AT(mpServerInterface->GetConnectionComponent(),
                            "mpServerInterface->GetConnectionComponent()", CGS_ARTIST_FILE, 319);
                 mpServerInterface->GetConnectionComponent()->DisconnectFromServer();
             }

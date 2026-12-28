@@ -210,7 +210,7 @@ namespace BrnGui
                 break;
 
             case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 182);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 182);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
                 SendStateEvent("DISCONNECT");
                 break;
@@ -256,7 +256,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 286 /* ARTIST 0x824A8938 */);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 286 /* ARTIST 0x824A8938 */);
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -307,7 +307,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::SetupHelpBar(bool lbSnap)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 714 /* ARTIST 0x82485F2C */);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 714 /* ARTIST 0x82485F2C */);
 
         const char*                     lapcHelpBarText[KI_MAX_HELP_BAR_ITEMS];
         ButtonIconComponent::EPadButton laButtons[KI_MAX_HELP_BAR_ITEMS];
@@ -567,7 +567,7 @@ namespace BrnGui
     {
         // The console's text names OnlineSelectRoute (the same pooled string).
         CGS_ASSERT_STREAM_AT(lpInGameEvent != 0, "Invalid event sent to OnlineSelectRoute::HandleInGameEvent", CGS_ARTIST_FILE, 1028);
-        CGS_ASSERT_AT(lpInGameEvent != 0, "lpInGameEvent", CGS_ARTIST_FILE, 1030);
+        CGS_ASSERT_AT(lpInGameEvent, "lpInGameEvent", CGS_ARTIST_FILE, 1030);
 
         GuiOverlayWaitFinishRequest lEnterGameOverlayFinished;   // DWARF cpp:1030
         lEnterGameOverlayFinished.Construct("CNOnlEntGame");
@@ -627,7 +627,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 1104 /* ARTIST 0x8249DBA4 */);
+        CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 1104 /* ARTIST 0x8249DBA4 */);
 
         const GuiOverlayCompleteEvent* lpOverlayComplete =
             static_cast<const GuiOverlayCompleteEvent*>(lpOverlayCompleteEvent);

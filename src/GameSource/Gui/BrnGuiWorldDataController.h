@@ -62,13 +62,12 @@ namespace BrnGui
             E_WORLDDATACONTROLLERSTATE_PREPARING_ACQUIRING_PROGRESSION         = 7,
             E_WORLDDATACONTROLLERSTATE_PREPARING_FOR_STREET_DATA               = 8,
             E_WORLDDATACONTROLLERSTATE_PREPARING_ACQUIRING_STREET_DATA         = 9,
-            E_WORLDDATACONTROLLERSTATE_PLAYERCARCOLOURS                        = 10,
-            E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS                      = 11,
-            E_WORLDDATACONTROLLERSTATE_PREPARING_FOR_FREEBURN_CHALLENGES       = 12,
-            E_WORLDDATACONTROLLERSTATE_PREPARING_ACQUIRING_FREEBURN_CHALLENGES = 13,
-            E_WORLDDATACONTROLLERSTATE_PREPARED                                = 14,
-            E_WORLDDATACONTROLLERSTATE_READY                                   = 15,
-            E_WORLDDATACONTROLLERSTATE_COUNT                                   = 16,
+            // ARTIST's machine ends here: Prepare's last case (0x82516770) and every accessor's assert "READY <= meState"
+            // compare with 11. The PS3 build puts the player car colours and the freeburn challenges in front (10..13), which
+            // moves PREPARED and READY to 14 and 15; those four states do not exist in ARTIST.
+            E_WORLDDATACONTROLLERSTATE_PREPARED                                = 10,
+            E_WORLDDATACONTROLLERSTATE_READY                                   = 11,
+            E_WORLDDATACONTROLLERSTATE_COUNT                                   = 12,
         };
 
         // ---- Bring-up (bodies in BrnGuiWorldDataController.cpp) ---------------------------------
@@ -80,7 +79,7 @@ namespace BrnGui
         void Construct();
 
         // X360 0x82516770 -- the resumable resource-acquisition state machine. Returns true once
-        // the controller reaches E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS (the state every
+        // the controller reaches E_WORLDDATACONTROLLERSTATE_READY (the state every
         // readiness accessor gates on); false while a reply is still outstanding, exactly as the
         // console's own "no event on the receiver queue yet" arm does. The console drives it from
         // BrnGui::GuiModule::Prepare stage 14 with the module scheduler's GameData INPUT buffer.
@@ -188,7 +187,7 @@ namespace BrnGui
         // score functions, 0x8242C8A8).
         const BrnProgression::ProgressionData* GetProgressionData() const
         {
-            CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+            CGS_ASSERT_AT(E_WORLDDATACONTROLLERSTATE_READY <= meState,
                 "E_WORLDDATACONTROLLERSTATE_READY <= meState", "..\\..\\..\\GameSource\\Gui/BrnGuiWorldDataController.h", 306);
             return mpProgressionData.GetMemoryResource();
         }
@@ -248,7 +247,7 @@ namespace BrnGui {
 // X360 0x8248E6D8. Total landmark count in the loaded trigger data (TriggerData::miLandmarkCount @+0x34).
 inline s32 WorldDataController::GetTotalNumberOfLandmarks() const
 {
-    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+    CGS_ASSERT_AT(E_WORLDDATACONTROLLERSTATE_READY <= meState,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 229 /* ARTIST 0x8248E710 */);
     return mpTriggerData->GetNumLandmarks();
 }
@@ -258,7 +257,7 @@ inline s32 WorldDataController::GetTotalNumberOfLandmarks() const
 // names READY -- reproduced as-is.
 inline s32 WorldDataController::GetTotalNumberOfOnlineLandmarks() const
 {
-    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+    CGS_ASSERT_AT(E_WORLDDATACONTROLLERSTATE_READY <= meState,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 246 /* ARTIST 0x82428718 */);
     return mpTriggerData->GetOnlineLandmarkCount();
 }
@@ -268,7 +267,7 @@ inline s32 WorldDataController::GetRequiredWinsInRank(s32 liRank) const
 {
     if (liRank == -1)
         return 0;
-    CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
+    CGS_ASSERT_AT(E_WORLDDATACONTROLLERSTATE_READY <= meState,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_H_FILE, 270);
     CGS_ASSERT_AT(liRank >= 0 && static_cast<s32>(mpProgressionData->GetProgressionRankCount()) >= liRank,
         "(0 <= liRank) && (static_cast<int32_t>( mpProgressionData->GetProgressionRankCount() ) >= liRank)",

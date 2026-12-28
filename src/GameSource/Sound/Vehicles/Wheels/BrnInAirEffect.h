@@ -115,7 +115,7 @@ protected:
     }
     f32 GetWheelSuspensionHeight(s32 liWheelIndex)
     {
-        CGS_ASSERT_AT(liWheelIndex < 4, "liWheelIndex < BrnPhysics::Vehicle::eNumDrivenWheels",
+        CGS_ASSERT_AT(liWheelIndex < BrnPhysics::Vehicle::eNumDrivenWheels, "liWheelIndex < BrnPhysics::Vehicle::eNumDrivenWheels",
                       CGS_ARTIST_BRNINAIREFFECT_H_FILE, 411);
         return mPhysicsData.mafSuspensionHeights[liWheelIndex];
     }

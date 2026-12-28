@@ -1617,7 +1617,7 @@ BoostBurnout2::GetIsChainNotifyPending(u32* lpOutNumChained)
 {
     // BrnBoostBurnout2.cpp:811 on the console (the assert's line immediate is
     // 0x32B); reported, then execution continues into the store below.
-    CGS_ASSERT_AT(lpOutNumChained != 0,
+    CGS_ASSERT_AT(lpOutNumChained,
         "lpOutNumChained",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
             "../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostBurnout2.cpp", 811 /* ARTIST 0x822A65CC */);

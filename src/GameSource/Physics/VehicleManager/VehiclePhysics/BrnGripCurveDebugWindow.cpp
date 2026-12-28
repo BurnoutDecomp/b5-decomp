@@ -87,7 +87,7 @@ namespace Vehicle
         mpLeftWheel = lpLeftWheel;
         mpRightWheel = lpRightWheel;
 
-        CGS_ASSERT_AT(lpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1742);
+        CGS_ASSERT_AT(mpLeftWheel->mpTireAttribs != NULL, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1742);
         CGS_ASSERT_AT(mpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1743);
 
         // DWARF lists one local, lRange (B5PhysicsHandlingDebugComponent.cpp:1749): each graph reads the tire

@@ -28,7 +28,7 @@ namespace BrnNetwork
     void HullSyncMessage::PrepareForSend(u16 lu16FrameCount,
                                          BufferedHullsToActivate* laBufferedHullActivates)
     {
-        CGS_ASSERT_AT((mx8Flags & CgsNetwork::KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!ReliableMessage::IsMessageValid(),
             "!ReliableMessage::IsMessageValid()", KAC_BRN_HULL_SYNC_MESSAGE_ASSERT_FILE, 71);
         CGS_ASSERT_AT(laBufferedHullActivates->GetLength() > 0,
             "laBufferedHullActivates->GetLength() > 0", KAC_BRN_HULL_SYNC_MESSAGE_ASSERT_FILE, 74);

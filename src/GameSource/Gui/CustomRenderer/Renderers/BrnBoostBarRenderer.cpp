@@ -657,7 +657,7 @@ void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType
 
 void BoostBarRenderer::InitResources()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 722);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 722);
 
     // DWARF BrnBoostBarRenderer.cpp:725..:921: thirteen blocks, each with its own `lpTexture` and `lTextureStateParams`
     // (the first takes the shared white texture, the other twelve the GuiCache's loaded textures); the sampler
@@ -893,12 +893,12 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
         CgsDev::PerfMonCpu::StartMonitor(miBoostBarPM);
     }
 
-    CGS_ASSERT_AT(lpImRenderers != 0, "lpImRenderers", CGS_ARTIST_FILE, 967);
+    CGS_ASSERT_AT(lpImRenderers, "lpImRenderers", CGS_ARTIST_FILE, 967);
     mpImRenderers = lpImRenderers;
 
     CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = mpImRenderers->mpIm2dRenderBuffer;   // cpp:970
-    CGS_ASSERT_AT(lpIm2dRenderBuffer != 0, "NULL != lpIm2dRenderBuffer", CGS_ARTIST_FILE, 972);
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 975);
+    CGS_ASSERT_AT(NULL != lpIm2dRenderBuffer, "NULL != lpIm2dRenderBuffer", CGS_ARTIST_FILE, 972);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 975);
 
     f32 lfTimeNow = mpGuiCache->GetTime();   // cpp:976
 
@@ -1069,7 +1069,7 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
                 maBillboards.Append(lBillboard);
 
                 ::Vector4 lv4BoostingFlameClipRect(lv4FireRect.GetX(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One());   // cpp:1218
-                CGS_ASSERT_AT(mpWhiteTextureState != 0, "mpWhiteTextureState", CGS_ARTIST_FILE, 1220);
+                CGS_ASSERT_AT(mpWhiteTextureState, "mpWhiteTextureState", CGS_ARTIST_FILE, 1220);
                 BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpWhiteTextureState, lv4BoostingFlameClipRect,
                                     ::Vector4(GetVecFloat_Zero(), GetVecFloat_Zero(), GetVecFloat_One(), GetVecFloat_One()));
                 mBillboardRenderer[4].Render(lpIm2dRenderBuffer, &maBillboards[0], maBillboards.GetLength());
@@ -1846,7 +1846,7 @@ void BoostBarRenderer::DetermineBoostBarMultiplier()
 // payload.
 void BoostBarRenderer::HandleFirstEvent(const GuiEventBoostInfo* lpBoostBarInfo)
 {
-    CGS_ASSERT_AT(lpBoostBarInfo != 0, "lpBoostBarInfo", CGS_ARTIST_FILE, 2316);
+    CGS_ASSERT_AT(lpBoostBarInfo, "lpBoostBarInfo", CGS_ARTIST_FILE, 2316);
 
     // ARTIST 0x82446924-0x82446930 keeps this a branch (`li 3 ; bne ; li 0`); the ternary form
     // compiles to the branchless subfic / subfe mask.

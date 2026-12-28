@@ -115,7 +115,7 @@ void ReplayOutro::OnLeave()
 // ------------------------------------------------ UpdateLoadResources @ 0x824D5038
 bool ReplayOutro::UpdateLoadResources()
 {
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 190);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 190);
 
     // Stream the outro's static resource list; keep waiting until it is fully loaded.
     // The loaded arm returns inside the if (ARTIST branches to a shared `return false` tail).

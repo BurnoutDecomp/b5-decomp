@@ -484,7 +484,7 @@ void NetworkPlayer::SendMessages()
     bool            lbIsOurTurnToSend;
 
     CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerSendMessagesTotalPM);
-    CGS_ASSERT_AT(mu16CurrentFrame != 0xFFFF, "mu16CurrentFrame != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 362);
+    CGS_ASSERT_AT(mu16CurrentFrame != KU16_INVALID_FRAME, "mu16CurrentFrame != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 362);
 
     lPlayerID = GetPlayerID();
 

@@ -544,7 +544,7 @@ namespace BrnNetwork { namespace BrnNetworkModuleIO {
     inline void PostSimulationInputBuffer::SetActiveRaceCarInterface(
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpInterface)
     {
-        CGS_ASSERT_AT(lpInterface != 0, "lpInterface", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 647);
+        CGS_ASSERT_AT(lpInterface, "lpInterface", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 647);
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNNETWORKMODULEIO_H_FILE, 648);
         CgsCore::MemCpy(&mActiveRaceCarInterface, lpInterface, sizeof(mActiveRaceCarInterface));
     }

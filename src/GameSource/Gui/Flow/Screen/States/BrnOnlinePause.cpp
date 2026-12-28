@@ -134,8 +134,8 @@ namespace BrnGui
             switch (liEventId)
             {
                 case KI_EVENT_ROUND_FINISHED:
-                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 128);
-                    CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 129);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 128);
+                    CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 129);
                     mpGuiCache->GetGuiTracker()->ClearTracker();
 
                     if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()))
@@ -155,7 +155,7 @@ namespace BrnGui
                 case KI_EVENT_GUI_CACHE:
                 {
                     const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:153
-                    CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 154);
+                    CGS_ASSERT_AT(lpCacheEvent->mpCachePointer, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 154);
                     if (mpGuiCache == 0)
                     {
                         mpGuiCache = lpCacheEvent->mpCachePointer;
@@ -301,7 +301,7 @@ namespace BrnGui
     // The leave-game question was answered OK: ask the game to leave.
     void OnlinePause::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 364);
+        CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 364);
 
         const GuiOverlayCompletePayload* lpPayload =
             reinterpret_cast<const GuiOverlayCompletePayload*>(lpOverlayCompleteEvent);

@@ -168,7 +168,7 @@ bool ServerInterfaceCustomCommands::Prepare(CgsNetwork::ServerInterfaceDirtySock
     if (!CgsNetwork::ServerInterfaceCustomCommands::Prepare())
         return false;
 
-    CGS_ASSERT_AT(lpServerInterface != 0,
+    CGS_ASSERT_AT(lpServerInterface,
         "lpServerInterface", CGS_ARTIST_FILE, 209 /* ARTIST 0x825837B4 */);
 
     mpServerInterface    = lpServerInterface;  // a1[4]
@@ -235,7 +235,7 @@ void ServerInterfaceCustomCommands::SendCustomCommand(EAction leNewAction,
     meCurrentAction = leNewAction;                       // a1[8] = leNewAction
     StartActionCore(KPC_ACTION_NAMES[leNewAction]);      // (*(vtable+12))(this, off_82F29F30[a2])
 
-    CGS_ASSERT_AT(lpcMessageData != 0,
+    CGS_ASSERT_AT(lpcMessageData,
         "lpcMessageData",
         CGS_ARTIST_FILE, 578 /* ARTIST 0x8258F0B0 */);
 
@@ -266,9 +266,9 @@ void ServerInterfaceCustomCommands::GetEloOfLocalPlayer(s32* lpiRaceElo, s32* lp
         "lpRoadRageElo", CGS_ARTIST_FILE, 602 /* ARTIST 0x8258F150 */);    // a4, cpp:602
     CGS_ASSERT_AT(lpiBurningHomeRunElo != 0,
         "lpBurningHomeRunElo", CGS_ARTIST_FILE, 603 /* ARTIST 0x8258F174 */); // a3, cpp:603
-    CGS_ASSERT_AT(lCallback != 0,
+    CGS_ASSERT_AT(lCallback,
         "lCallback", CGS_ARTIST_FILE, 604 /* ARTIST 0x8258F198 */);            // a5, cpp:604
-    CGS_ASSERT_AT(lpData != 0,
+    CGS_ASSERT_AT(lpData,
         "lpData", CGS_ARTIST_FILE, 605 /* ARTIST 0x8258F1BC */);                  // a6, cpp:605
 
     mpCallbackData       = lpData;                 // a1[10] -- stw r25, 0x28
@@ -338,7 +338,7 @@ void ServerInterfaceCustomCommands::GetLocalRoadRulesHighScores(s32 liNumScoresT
                                                                 const char* lpcRoadRulesServerKey,
                                                                 CustomCommandCallback lCallback, void* lpData)
 {
-    CGS_ASSERT_AT(liNumScoresToDownload != 0, "liNumScoresToDownload", CGS_ARTIST_FILE, 808);
+    CGS_ASSERT_AT(liNumScoresToDownload, "liNumScoresToDownload", CGS_ARTIST_FILE, 808);
 
     mpCallbackData = lpData;     // a1[10]
     mpCallback     = lCallback;  // a1[9]
@@ -369,8 +369,8 @@ void ServerInterfaceCustomCommands::UploadOfflineProgress(
     const NetworkInOfflineProgression::OfflineProgressionT* lpOfflineProgression,
     s32 liFreeburnChallengeSuccessCount)
 {
-    CGS_ASSERT_AT(lpOfflineProgression != 0, "lpOfflineProgression", CGS_ARTIST_FILE, 1317);
-    CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 1318);
+    CGS_ASSERT_AT(lpOfflineProgression, "lpOfflineProgression", CGS_ARTIST_FILE, 1317);
+    CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 1318);
 
     // DWARF: no locals, three GetMessageBuffer calls (ARTIST 0x825909AC / 0x825909BC: the clear
     // and the OFFPROG field each read the buffer through it).
@@ -444,7 +444,7 @@ void ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer(RoadRulesUploadDa
     mpCallbackData = lpData;     // a1[10]
     mpCallback     = lCallback;  // a1[9]
 
-    CGS_ASSERT_AT(lpRoadRulesData != 0, "lpRoadRulesData", CGS_ARTIST_FILE, 671);
+    CGS_ASSERT_AT(lpRoadRulesData, "lpRoadRulesData", CGS_ARTIST_FILE, 671);
     CGS_ASSERT_AT(lpRoadRulesData->GetNumScores() > 0, "lpRoadRulesData->GetNumScores() > 0", CGS_ARTIST_FILE, 672);
 
     mpServerInterface->GetMessageBuffer()[0] = 0;
@@ -680,7 +680,7 @@ void ServerInterfaceCustomCommands::UploadLiveRevengeData(const ServerGeneratedT
                                                           const s32* lpiRivalIDs,
                                                           s32 liNumberToUpload)
 {
-    CGS_ASSERT_AT(lpRivalData != 0, "lpRivalData", CGS_ARTIST_FILE, 1352);
+    CGS_ASSERT_AT(lpRivalData, "lpRivalData", CGS_ARTIST_FILE, 1352);
     CGS_ASSERT_AT(liNumberToUpload >= 0, "liNumberToUpload >= 0", CGS_ARTIST_FILE, 1353);
 
     if (liNumberToUpload > 0)
@@ -858,7 +858,7 @@ void ServerInterfaceCustomCommands::UploadEventScoreData(EventScoreUploadData* l
     mpCallbackData = lpData;     // a1[10] -- stw r6, 0x28
     mpCallback     = lCallback;  // a1[9]  -- stw r5, 0x24
 
-    CGS_ASSERT_AT(lpEventScoreUploadData != 0, "lpEventScoreUploadData",
+    CGS_ASSERT_AT(lpEventScoreUploadData, "lpEventScoreUploadData",
         CGS_ARTIST_FILE, 1071 /* ARTIST 0x82590604 */);
 
     lpEventScoreUploadData->SerialiseToString(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_LENGTH);
@@ -924,17 +924,17 @@ void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
     bool lbSuccess = false;
     void* lpParamData = 0;
 
-    CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 318);
-    CGS_ASSERT_AT(lpMsg != 0, "lpMsg", CGS_ARTIST_FILE, 319);
+    CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 318);
+    CGS_ASSERT_AT(lpMsg, "lpMsg", CGS_ARTIST_FILE, 319);
 
     switch (lpMsg->kind)
     {
     case 'gelo':  // E_ACTION_GET_ELO
         if (lpMsg->code == 0)
         {
-            CGS_ASSERT_AT(mpiRaceElo != 0, "mpiRaceElo", CGS_ARTIST_FILE, 329);
-            CGS_ASSERT_AT(mpiRoadRageElo != 0, "mpiRoadRageElo", CGS_ARTIST_FILE, 330);
-            CGS_ASSERT_AT(mpiBurningHomeRunElo != 0, "mpiBurningHomeRunElo", CGS_ARTIST_FILE, 331);
+            CGS_ASSERT_AT(mpiRaceElo, "mpiRaceElo", CGS_ARTIST_FILE, 329);
+            CGS_ASSERT_AT(mpiRoadRageElo, "mpiRoadRageElo", CGS_ARTIST_FILE, 330);
+            CGS_ASSERT_AT(mpiBurningHomeRunElo, "mpiBurningHomeRunElo", CGS_ARTIST_FILE, 331);
 
             *mpiRaceElo           = TagFieldGetNumber(TagFieldFind(lpMsg->pData, "RACE"), 0);
             *mpiRoadRageElo       = TagFieldGetNumber(TagFieldFind(lpMsg->pData, "ROADRAGE"), 0);
@@ -1037,7 +1037,7 @@ void ServerInterfaceCustomCommands::HandleIncomingMessage(::LobbyApiMsgT* lpMsg)
             {
                 const char* lpcFriends;
 
-                CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 495);
+                CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 495);
                 CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer(), "mpServerInterface->GetMessageBuffer()",
                               CGS_ARTIST_FILE, 496);
 

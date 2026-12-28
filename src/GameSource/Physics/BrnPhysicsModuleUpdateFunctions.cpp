@@ -887,7 +887,7 @@ namespace BrnPhysics
     // The assert is at :1358 (li r5,0x54E) with this TU's baked path (0x8208D048).
     void PhysicsModule::HandlePlayerStatsUpdate(const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpSendCarStatsAction)
     {
-        CGS_ASSERT_AT(lpSendCarStatsAction != NULL, "lpSendCarStatsAction", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 1358);
+        CGS_ASSERT_AT(lpSendCarStatsAction, "lpSendCarStatsAction", KAC_PHYSICS_UPDATE_FUNCTIONS_FILE, 1358);
         mVehicleManager.ApplyPlayerStats(lpSendCarStatsAction);
     }
 }

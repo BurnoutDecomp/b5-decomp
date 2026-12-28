@@ -192,7 +192,7 @@ namespace CgsResource
         liPoolIndex = GetPoolIndex(lpRequest->GetPoolId());
         CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1494);
         lpResource = maPools[liPoolIndex].FindResource(lpRequest->GetListId(), false, 3, &liResourceIndex);
-        CGS_ASSERT_AT(lpResource != 0, "lpResource", CGS_ARTIST_CGSPOOLMODULE_FILE, 1498);
+        CGS_ASSERT_AT(lpResource, "lpResource", CGS_ARTIST_CGSPOOLMODULE_FILE, 1498);
         maPools[liPoolIndex].SetEntryStatus(liResourceIndex, 2);
         lpEntryList = static_cast<EntryListResource*>(lpResource->GetResourceMemory().m_baseResources[0]);
         maPools[liPoolIndex].FixUpAndResolveResourceList(lpEntryList->mIds, lpEntryList->muNumEntries,
@@ -327,7 +327,7 @@ namespace CgsResource
         case AllocatePoolModuleState::E_RESULT_FAILED_SAFELY:
         {
             PoolIO::OutputBuffer* lpOutputBuffer = lpOutput;
-            CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_CGSPOOLMODULE_FILE, 534);   // asm li r5,0x216
+            CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_CGSPOOLMODULE_FILE, 534);   // asm li r5,0x216
 
             Events::AllocateResourceListResponse lResponse;
             mAllocateState.GenerateResponse(&lResponse);

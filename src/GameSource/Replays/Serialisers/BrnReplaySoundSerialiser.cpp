@@ -219,7 +219,7 @@ namespace BrnReplays
     bool SoundSerialiser::Read(SoundSerialiserStaticLayout* lpStatic)
     {
         Lock();
-        CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 71);
+        CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 71);
 
         lpStatic->mEventQueue.Construct();
 

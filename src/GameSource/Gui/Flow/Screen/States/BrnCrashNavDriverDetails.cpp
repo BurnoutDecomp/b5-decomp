@@ -403,7 +403,7 @@ bool CrashNavDriverDetails::UpdateInitSetup()
     s32 liEventId;
     bool lbReturnValue = false;
 
-    CGS_ASSERT_AT(mpGuiCache == 0, "NULL == mpGuiCache", CGS_ARTIST_FILE, 394);   // cpp:394
+    CGS_ASSERT_AT(NULL == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 394);   // cpp:394
 
     for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
@@ -413,7 +413,7 @@ bool CrashNavDriverDetails::UpdateInitSetup()
             continue;
 
         const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
-        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0,
+        CGS_ASSERT_AT(NULL != lpCacheEvent->mpCachePointer,
                    "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 404);      // cpp:404
 
         mpGuiCache = lpCacheEvent->mpCachePointer;
@@ -432,7 +432,7 @@ bool CrashNavDriverDetails::UpdateInitSetup()
         break;
     }
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 428);   // cpp:428
+    CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 428);   // cpp:428
     return lbReturnValue;
 }
 
@@ -448,7 +448,7 @@ bool CrashNavDriverDetails::UpdateSetupLicense()
     s32 liEventId;
     bool lbReturnValue = false;
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 451);   // cpp:451
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 451);   // cpp:451
 
     liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent != 0)
@@ -478,7 +478,7 @@ bool CrashNavDriverDetails::UpdateSetupLicense()
             }
 
             const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProgressionProfile();
-            CGS_ASSERT_AT(lpProgressionProfile != 0, "lpProgressionProfile", CGS_ARTIST_FILE, 477);   // cpp:477
+            CGS_ASSERT_AT(lpProgressionProfile, "lpProgressionProfile", CGS_ARTIST_FILE, 477);   // cpp:477
 
             // lbElite is the SENTINEL ITSELF (the X360 computes it as cntlzw(rank+1)>>5, i.e.
             // "the response carried -1"); lbFinishedGame is the profile's completion byte.
@@ -501,7 +501,7 @@ bool CrashNavDriverDetails::UpdateSetupLicense()
         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 499);   // cpp:499
+    CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 499);   // cpp:499
     return lbReturnValue;
 }
 
@@ -515,7 +515,7 @@ bool CrashNavDriverDetails::UpdateLoadResources()
     // the three resource gates chain into one if (0x824CF224..0x824CF274), the movie name is
     // the resource table entry (lwz gGuiResourceIdentifier[144], the inlined PlayAptMovie).
     bool lbReturnValue = false;
-    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 519);   // cpp:519
+    CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 519);   // cpp:519
 
     if (mpGuiCache != 0
         && mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad) == true
@@ -565,7 +565,7 @@ bool CrashNavDriverDetails::UpdateWFInit()
 {
     bool lbReturnValue = false;   // DWARF local cpp:578
 
-    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 581);   // cpp:581
+    CGS_ASSERT_AT(NULL != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 581);   // cpp:581
 
     if (mpGuiCache != 0 && mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN) == true)
     {
@@ -951,9 +951,9 @@ void CrashNavDriverDetails::UpdateStatsPanel()
 // where the field takes a float (the time played, the mileage, the best drift, the best oncoming).
 void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsEvent)
 {
-    CGS_ASSERT_AT(lpStatsEvent != 0,
+    CGS_ASSERT_AT(lpStatsEvent,
         "lpStatsEvent", CGS_ARTIST_FILE, 1050); // ARTIST 0x824B8644
-    CGS_ASSERT_AT(mpGuiCache != 0,
+    CGS_ASSERT_AT(mpGuiCache,
         "mpGuiCache", CGS_ARTIST_FILE, 1051);   // ARTIST 0x824B866C
 
     typedef CgsLanguage::LanguageManager LM;

@@ -268,7 +268,7 @@ namespace CgsGraphics
             ReleaseResources();
             const bool lbReleased = mePlayerState == E_RW_MOVIE_PLAYER_NULL;
             mpRwAllocator = 0;
-            CGS_ASSERT_AT(lbReleased, "mePlayerState == E_RW_MOVIE_PLAYER_NULL",
+            CGS_ASSERT_AT(mePlayerState == E_RW_MOVIE_PLAYER_NULL, "mePlayerState == E_RW_MOVIE_PLAYER_NULL",
                 CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 359);
             break;
         }

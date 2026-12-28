@@ -592,7 +592,7 @@ namespace CgsNetwork
     // ---- PrepareAck @ 0x8286F488 ----------------------------------------------
     void Message::PrepareAck(::EMessageType leType, u16 lu16Frame, u8 lu8GameID)
     {
-        CGS_ASSERT_AT((mx8Flags & KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!IsMessageValid(),
             "!IsMessageValid()", CGS_ARTIST_HEADER, 888 /* ARTIST 0x8286F4BC */);
         mu16Frame = lu16Frame;
         mx8Flags  = KX8_FLAGS_ACK;
@@ -604,7 +604,7 @@ namespace CgsNetwork
     // ---- PrepareNack @ 0x8286F508 ---------------------------------------------
     void Message::PrepareNack(::EMessageType leType, u16 lu16Frame, u8 lu8GameID)
     {
-        CGS_ASSERT_AT((mx8Flags & KX8_FLAGS_VALID) == 0,
+        CGS_ASSERT_AT(!IsMessageValid(),
             "!IsMessageValid()", CGS_ARTIST_HEADER, 915 /* ARTIST 0x8286F53C */);
         mu16Frame = lu16Frame;
         mx8Flags  = KX8_FLAGS_NACK;
@@ -706,9 +706,8 @@ namespace CgsNetwork
     {
         u8 lacTmpBuffer[KI_MAX_PACKED_MESSAGE_SIZE];
         s32 liMessageSizeInBits;
-        const bool lbPacked = Pack(lacTmpBuffer, 0, KI_MAX_PACKED_MESSAGE_SIZE * 8,
-                                   &liMessageSizeInBits);
-        CGS_ASSERT_AT(lbPacked,
+        CGS_ASSERT_AT(Pack(lacTmpBuffer, 0, KI_MAX_PACKED_MESSAGE_SIZE * 8,
+                                   &liMessageSizeInBits),
                       "Pack(lacTmpBuffer, 0, KI_MAX_PACKED_MESSAGE_SIZE*8, &liMessageSizeInBits)",
                       CGS_ARTIST_FILE, 416);
 
@@ -1249,7 +1248,7 @@ namespace CgsNetwork
             f32 lfTestPitch;
             f32 lfTestMagnitude;
             Message::GetAnglesFromVector(__lvx(lpVector, 0), &lfTestYaw, &lfTestPitch, &lfTestMagnitude);
-            CGS_ASSERT_AT(fabsf(lfTestMagnitude - lfMagnitude) < 0.1f,
+            CGS_ASSERT_AT(rw::math::vpu::Abs(lfTestMagnitude - lfMagnitude) < 0.1f,
                            "RwMath::Abs( lfTestMagnitude - lfMagnitude ) < 0.1f", CGS_ARTIST_FILE, 1126 /* ARTIST 0x8288E518 */);
 
             rw::math::vpu::Vector3 lTestVector;

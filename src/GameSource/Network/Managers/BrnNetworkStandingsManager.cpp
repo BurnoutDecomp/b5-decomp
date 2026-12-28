@@ -152,7 +152,7 @@ namespace BrnNetwork
         StandingsData* lpDataEntry = 0;
         CgsNetwork::NetworkPlayer* lpNetworkPlayer;
 
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 165 /* ARTIST 0x825509C0 */);
 
@@ -191,7 +191,7 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void StandingsManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(),
             "mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 211 /* ARTIST 0x82550AC4 */);
 
@@ -202,7 +202,7 @@ namespace BrnNetwork
         }
 
         StandingsData* lpDataEntry = GetStandingsDataEntry(lPlayerID);
-        CGS_ASSERT_AT(lpDataEntry != 0,
+        CGS_ASSERT_AT(lpDataEntry,
             "lpDataEntry",
             CGS_ARTIST_FILE, 222 /* ARTIST 0x82550B18 */);
 
@@ -241,7 +241,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpFinishedModeAction != 0, "lpModeResultsAction", CGS_ARTIST_FILE, 295);
 
         StandingsData* lpStandingsData = GetStandingsDataEntry(lPlayerID);
-        CGS_ASSERT_AT(lpStandingsData != 0, "lpStandingsData", CGS_ARTIST_FILE, 298);
+        CGS_ASSERT_AT(lpStandingsData, "lpStandingsData", CGS_ARTIST_FILE, 298);
         if (lpStandingsData == 0)
         {
             return;
@@ -292,7 +292,7 @@ namespace BrnNetwork
         StandingsData*                 lpLocalPlayerStandingsData;
 
         lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(lpPlayerManager != 0, "lpPlayerManager", CGS_ARTIST_FILE, 388);
+        CGS_ASSERT_AT(lpPlayerManager, "lpPlayerManager", CGS_ARTIST_FILE, 388);
 
         // Only relay once the round's start frame has been set (mu16StartFrame != 0xFFFF).
         if (mpTimeManager == 0 || !mpTimeManager->HasStartFrameBeenSetValid())
@@ -301,12 +301,11 @@ namespace BrnNetwork
         }
 
         lLocalPlayerID = K_INVALID_PLAYER_ID;
-        bool lbHaveLocalPlayer = lpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lbHaveLocalPlayer, "lpPlayerManager->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 405);
+        CGS_ASSERT_AT(lpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID), "lpPlayerManager->GetNextLocalPlayerID( &lLocalPlayerID )", CGS_ARTIST_FILE, 405);
         CGS_ASSERT_AT(lLocalPlayerID != K_INVALID_PLAYER_ID, "lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 406);
 
         lpLocalPlayerStandingsData = GetStandingsDataEntry(lLocalPlayerID);
-        CGS_ASSERT_AT(lpLocalPlayerStandingsData != 0, "lpLocalPlayerStandingsData", CGS_ARTIST_FILE, 408);
+        CGS_ASSERT_AT(lpLocalPlayerStandingsData, "lpLocalPlayerStandingsData", CGS_ARTIST_FILE, 408);
 
         CGS_ASSERT_STREAM_AT(lpLocalPlayerStandingsData->mfDistanceFromFinish >= KF_INVALID_DISTANCE_FROM_FINISH,
             "Bad distance reported #1, dist from finish=" << lpLocalPlayerStandingsData->mfDistanceFromFinish, CGS_ARTIST_FILE, 410);
@@ -346,23 +345,23 @@ namespace BrnNetwork
                                                                 void* lpUserData)
     {
         StandingsManager* lpStandingsManager = static_cast<StandingsManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStandingsManager != 0,
+        CGS_ASSERT_AT(lpStandingsManager,
             "lpStandingsManager",
             CGS_ARTIST_FILE, 463 /* ARTIST 0x8254556C */);
 
         PlayerFinishedRoundMessage* lpPlayerFinishedRoundMessage =
             static_cast<PlayerFinishedRoundMessage*>(lpMessage);
-        CGS_ASSERT_AT(lpPlayerFinishedRoundMessage != 0,
+        CGS_ASSERT_AT(lpPlayerFinishedRoundMessage,
             "lpPlayerFinishedRoundMessage",
             CGS_ARTIST_FILE, 464 /* ARTIST 0x82545590 */);
 
         CgsNetwork::PlayerManager* lpPlayerManager = lpStandingsManager->mpNetworkManager->GetPlayerManager();
-        CGS_ASSERT_AT(lpPlayerManager != 0,
+        CGS_ASSERT_AT(lpPlayerManager,
             "lpPlayerManager",
             CGS_ARTIST_FILE, 467 /* ARTIST 0x825455BC */);
 
         StandingsData* lpStandings = lpStandingsManager->GetStandingsDataEntry(lSendingPlayerID);
-        CGS_ASSERT_AT(lpStandings != 0,
+        CGS_ASSERT_AT(lpStandings,
             "lpStandings",
             CGS_ARTIST_FILE, 471 /* ARTIST 0x825455F0 */);
         if (lpStandings == 0)
@@ -438,12 +437,12 @@ namespace BrnNetwork
     void StandingsManager::FillOutResultsData(BrnNetworkModuleIO::PlayerResultsData* lpResultsData,
                                               NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(lpResultsData != 0,
+        CGS_ASSERT_AT(lpResultsData,
             "lpResultsData",
             CGS_ARTIST_FILE, 566 /* ARTIST 0x825457CC */);
 
         StandingsData* lpStandingsData = GetStandingsDataEntry(lPlayerID);
-        CGS_ASSERT_AT(lpStandingsData != 0,
+        CGS_ASSERT_AT(lpStandingsData,
             "lpStandingsData",
             CGS_ARTIST_FILE, 569 /* ARTIST 0x82545800 */);
 

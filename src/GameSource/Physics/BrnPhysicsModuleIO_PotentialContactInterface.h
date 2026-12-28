@@ -246,7 +246,7 @@ namespace PhysicsModuleIO
     inline void PotentialContactInterface::AddEvent(u32 luQueueID,
                                                     const CgsSceneManager::SceneManagerIO::PotentialContact& lrEvent)
     {
-        CGS_ASSERT_AT(luQueueID < static_cast<u32>(KI_CUSTOM_QUEUE_COUNT),
+        CGS_ASSERT_AT(luQueueID < (uint32_t)E_NUM_CUSTOM_QUEUE_TYPES,
                       "luQueueID < (uint32_t)E_NUM_CUSTOM_QUEUE_TYPES",
                       "..\\..\\..\\GameSource\\Physics/BrnPhysicsModuleIO.h", 596);
 

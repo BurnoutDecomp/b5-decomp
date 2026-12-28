@@ -217,7 +217,7 @@ void PresentationEffect::PlayStream(CgsSound::Logic::Command::QueueElement auCon
     Streaming::StreamingStateManager* lpStreamingStateMan =
         static_cast<Streaming::StreamingStateManager*>(
             GetLogicModule()->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 700);
+    CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 700);
 
     // ARTIST 0x8269E418 initializes only the live fields in CreateParams, in this
     // order. Its constructor's cleared post-init/content/reverb fields remain intact.
@@ -243,7 +243,7 @@ void PresentationEffect::PlayStream(CgsSound::Logic::Command::QueueElement auCon
 // @ 0x8269E368 (DWARF BrnPresentationEffect.cpp:354). A trigger without a label is looked up by its component's name.
 void PresentationEffect::Resolve(PresentationEntry& lEntryOut, const BrnGui::GuiAudioTriggerEvent* lpTriggerEvent)
 {
-    CGS_ASSERT_AT(lpTriggerEvent != 0, "lpTriggerEvent", BRN_PRESENTATIONEFFECT_CPP_FILE, 359);
+    CGS_ASSERT_AT(lpTriggerEvent, "lpTriggerEvent", BRN_PRESENTATIONEFFECT_CPP_FILE, 359);
 
     CgsResource::ID lScreenId;   // :361
     lScreenId.Construct(lpTriggerEvent->macMovie);
@@ -417,7 +417,7 @@ void PresentationEffect::HandleTick(const PresentationEntry& lPresentationEntry)
 // @ 0x826FF840 (DWARF BrnPresentationEffect.cpp:255).
 void PresentationEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", BRN_PRESENTATIONEFFECT_CPP_FILE, 257);
+    CGS_ASSERT_AT(lpMessageHeader, "lpMessageHeader", BRN_PRESENTATIONEFFECT_CPP_FILE, 257);
     CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 6, "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_GUI_AUDIO_TRIGGER",
                   BRN_PRESENTATIONEFFECT_CPP_FILE, 258);
 
@@ -461,10 +461,10 @@ void PresentationEffect::UpdateParams(f32 lf32TimeStep)
     // DWARF BrnPresentationEffect.cpp:90 / :93: lpLogicModule (asserted at :91, ARTIST 0x826D29D4) and
     // lpGameModeInterface (:94) through BrnEffectObject::GetBrnLogicModule.
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
-    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_PRESENTATIONEFFECT_CPP_FILE, 91);
+    CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_PRESENTATIONEFFECT_CPP_FILE, 91);
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PRESENTATIONEFFECT_CPP_FILE, 94);
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_PRESENTATIONEFFECT_CPP_FILE, 94);
 
     mMode.Update(GetMode(lpGameModeInterface));
     if (mMode.HasChangedTo(E_MODE_ONLINE_ENTRANCE))
@@ -682,7 +682,7 @@ bool PresentationEffect::Detach()
         static_cast<Streaming::StreamingStateManager*>(
             GetLogicModule()->GetEnvironment().GetStateManager(6));
     // 826F786C..826F7888 -- the console's own expression string; NO guard follows it.
-    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 234);
+    CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", BRN_PRESENTATIONEFFECT_CPP_FILE, 234);
 
     // 826F788C..826F78C4
     lpStreamingStateMan->PostStreamRequest(

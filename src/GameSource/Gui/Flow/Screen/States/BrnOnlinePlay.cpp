@@ -236,7 +236,7 @@ void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPres
                 static_cast<EMainMenuOptions>(mMainMenuComponent.GetHighlightedIndex());
             if (CheckPrivileges(leMainMenuOption))
             {
-                CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 561);
+                CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 561);
                 if ((leMainMenuOption == E_MAIN_MENU_OPTIONS_FREEBURN ||
                      leMainMenuOption == E_MAIN_MENU_OPTIONS_UNRANKED ||
                      leMainMenuOption == E_MAIN_MENU_OPTIONS_RANKED) &&
@@ -339,7 +339,7 @@ void OnlinePlay::SelectOnlineMenuOption(EMainMenuOptions leOption)
         leOption == E_MAIN_MENU_OPTIONS_UNRANKED ||
         leOption == E_MAIN_MENU_OPTIONS_RANKED)
     {
-        CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 898);
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 898);
 
         // The cache's ranked / freeburn join intent (DWARF BrnGuiCache.h:967 / :980; +0x4B51 / +0x4B52): ARTIST
         // 0x8249C100..0x8249C148 tests the options one by one and shares the freeburn reset of the last two.
@@ -493,7 +493,7 @@ void OnlinePlay::Update()
             case XN_SYS_UI:
                 if (luNotificationParam == 0)
                 {
-                    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 266);
+                    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 266);
                     if (XUserGetSigninState(mpGuiCache->GetActiveControllerIndex()) ==
                         eXUserSigninState_SignedInToLive)
                     {
@@ -512,7 +512,7 @@ void OnlinePlay::HandleOverlayCompleteEvent(const CgsModule::Event* lpOverlayCom
     const EMainMenuOptions leMainMenuOption =
         static_cast<EMainMenuOptions>(mMainMenuComponent.GetHighlightedIndex());
 
-    CGS_ASSERT_AT(lpOverlayCompleteEvent != NULL, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 770);
+    CGS_ASSERT_AT(lpOverlayCompleteEvent, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 770);
 
     const GuiOverlayCompletePayload* lpComplete =
         static_cast<const GuiOverlayCompletePayload*>(lpOverlayCompleteEvent);
@@ -525,13 +525,13 @@ void OnlinePlay::HandleOverlayCompleteEvent(const CgsModule::Event* lpOverlayCom
 
 void OnlinePlay::HandleCollisionWorldEvent(const CgsModule::Event* lpEvent)
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 794);
+    CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 794);
 }
 
 // ------------------------------------------------ CheckForCompletedLoads
 void OnlinePlay::CheckForCompletedLoads()
 {
-    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 362);
+    CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 362);
 
     if (meSubState == E_SUBSTATE_LOADING_SCREEN)
     {

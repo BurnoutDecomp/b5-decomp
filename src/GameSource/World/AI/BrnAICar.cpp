@@ -529,7 +529,7 @@ namespace BrnAI
                    "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 397); // :397 (ARTIST 0x8277BDB0..0x8277BDBC: cmpwi 0 / blt / cmpwi 8 / blt; 8 == KI_MAX_ACTIVE_RACE_CARS)
         // `fcmpu r,0.0 ; blt -> fire` 0x8277BDE8/0x8277BDF0 then `fcmpu r,1.0 ; ble -> skip`
         // 0x8277BDF4/0x8277BDF8: an unordered ratio skips the assert (FX-AINAN2).
-        CGS_ASSERT_AT(!(lfProgressionRankAsRatio < 0.0f) && !(lfProgressionRankAsRatio > 1.0f),
+        CGS_ASSERT_AT(lfProgressionRankAsRatio >= 0.0f && lfProgressionRankAsRatio <= 1.0f,
                    "lfProgressionRankAsRatio >= 0.0f && lfProgressionRankAsRatio <= 1.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 398);  // :398
 
         // Statement order: PS3 :400..:424.
@@ -1666,7 +1666,7 @@ namespace BrnAI
         if (lbRouteFound)                                                                   // 0x8277C488
         {
             // `fcmpu f31, 0.0 ; bge` 0x8277C490/0x8277C494 skips the assert on an unordered compare.
-            CGS_ASSERT_AT(!(lfDistance < 0.0f), "lfDistance >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1966);
+            CGS_ASSERT_AT(lfDistance >= 0.0f, "lfDistance >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1966);
             *lpfOutDistance = lfDistance;                                                   // :1967
         }
 

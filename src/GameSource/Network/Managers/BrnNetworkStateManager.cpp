@@ -29,7 +29,7 @@ namespace BrnNetwork
         CGS_ASSERT_STREAM_AT(lbSuccess, "Team selection has failed somehow\n", CGS_ARTIST_FILE, 5659);
 
         StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", CGS_ARTIST_FILE, 5663);
+        CGS_ASSERT_AT(lpStateManager, "lpStateManager", CGS_ARTIST_FILE, 5663);
 
         lpStateManager->meState = E_STATE_WAIT_CAR_SELECT;
     }
@@ -104,12 +104,12 @@ namespace BrnNetwork
     // ------------------------------------------------------------------------------------
     void StateManager::Construct(BrnNetworkModule* lpNetworkModule)
     {
-        CGS_ASSERT_AT(lpNetworkModule != 0,
+        CGS_ASSERT_AT(lpNetworkModule,
             "lpNetworkModule",
             CGS_ARTIST_FILE, 75 /* ARTIST 0x82548F80 */);
         mpNetworkModule  = lpNetworkModule;
         mpNetworkManager = lpNetworkModule->GetNetworkManager();
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 78 /* ARTIST 0x82548FB4 */);
 
@@ -191,10 +191,10 @@ namespace BrnNetwork
 
         mbSetNotPlaying          = false;
 
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 180 /* ARTIST 0x8256907C */);
-        CGS_ASSERT_AT(mpNetworkManager->GetHostMigrationManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetHostMigrationManager(),
             "mpNetworkManager->GetHostMigrationManager()",
             CGS_ARTIST_FILE, 181 /* ARTIST 0x825690A4 */);
         mpNetworkManager->GetHostMigrationManager()->RegisterHostMigrationCallback(&HostChangedCallback, this);
@@ -220,10 +220,10 @@ namespace BrnNetwork
     // ------------------------------------------------------------------------------------
     bool StateManager::Release()
     {
-        CGS_ASSERT_AT(mpNetworkManager != 0,
+        CGS_ASSERT_AT(mpNetworkManager,
             "mpNetworkManager",
             CGS_ARTIST_FILE, 212 /* ARTIST 0x82569150 */);
-        CGS_ASSERT_AT(mpNetworkManager->GetHostMigrationManager() != 0,
+        CGS_ASSERT_AT(mpNetworkManager->GetHostMigrationManager(),
             "mpNetworkManager->GetHostMigrationManager()",
             CGS_ARTIST_FILE, 213 /* ARTIST 0x82569178 */);
         mpNetworkManager->GetHostMigrationManager()->UnregisterHostMigrationCallback(&HostChangedCallback);
@@ -476,9 +476,9 @@ namespace BrnNetwork
 
             lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
 
-            CGS_ASSERT_AT(lpGamesComponent != 0, "lpGamesComponent", CGS_ARTIST_FILE, 425);
-            CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 427);
-            CGS_ASSERT_AT(lpInput->GetActiveRaceCarInterface() != 0, "lpInput->GetActiveRaceCarInterface()", CGS_ARTIST_FILE, 428);
+            CGS_ASSERT_AT(lpGamesComponent, "lpGamesComponent", CGS_ARTIST_FILE, 425);
+            CGS_ASSERT_AT(lpInput, "lpInput", CGS_ARTIST_FILE, 427);
+            CGS_ASSERT_AT(lpInput->GetActiveRaceCarInterface(), "lpInput->GetActiveRaceCarInterface()", CGS_ARTIST_FILE, 428);
 
             if (lpInput->GetActiveRaceCarInterface()->IsPlayerCarActive())
             {
@@ -575,7 +575,7 @@ namespace BrnNetwork
                 {
                     PlayerMenuData* lpMenuData = static_cast<PlayerMenuData*>(
                         mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
-                    CGS_ASSERT_AT(lpMenuData != 0, "lpMenuData", CGS_ARTIST_FILE, 539);
+                    CGS_ASSERT_AT(lpMenuData, "lpMenuData", CGS_ARTIST_FILE, 539);
                     lpMenuData->mbFinalCarSelection = false;
                 }
             }
@@ -1073,13 +1073,13 @@ namespace BrnNetwork
         (void)lpTimerStatus;
 
         lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0,
+        CGS_ASSERT_AT(lpStateManager,
             "lpStateManager",
             CGS_ARTIST_FILE, 5589 /* ARTIST 0x82563354 */);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager,
             "lpStateManager->mpNetworkManager",
             CGS_ARTIST_FILE, 5590 /* ARTIST 0x8256337C */);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetPlayerManager() != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetPlayerManager(),
             "lpStateManager->mpNetworkManager->GetPlayerManager()",
             CGS_ARTIST_FILE, 5591 /* ARTIST 0x825633A4 */);
 
@@ -1097,10 +1097,10 @@ namespace BrnNetwork
         }
         lNewHostEvent.mbIsFirstHost          = (lOldHostID == CgsNetwork::K_INVALID_PLAYER_ID);
 
-        CGS_ASSERT_AT(lpStateManager->mpNetworkModule != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkModule,
             "lpStateManager->mpNetworkModule",
             CGS_ARTIST_FILE, 5611 /* ARTIST 0x82563420 */);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetNetworkEventQueue() != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetNetworkEventQueue(),
             "lpStateManager->mpNetworkModule->GetNetworkEventQueue()",
             CGS_ARTIST_FILE, 5612 /* ARTIST 0x8256344C */);
         lpStateManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNewHostEvent);
@@ -1112,15 +1112,15 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------------
     void StateManager::GetCompressedCameraPicCallback(void* lpPixels, void* lpUserData)
     {
-        CGS_ASSERT_AT(lpPixels != 0,
+        CGS_ASSERT_AT(lpPixels,
             "lpPixels",
             CGS_ARTIST_FILE, 5632 /* ARTIST 0x825634B0 */);
-        CGS_ASSERT_AT(lpUserData != 0,
+        CGS_ASSERT_AT(lpUserData,
             "lpUserData",
             CGS_ARTIST_FILE, 5633 /* ARTIST 0x825634D4 */);
 
         StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0,
+        CGS_ASSERT_AT(lpStateManager,
             "lpStateManager",
             CGS_ARTIST_FILE, 5635 /* ARTIST 0x825634F0 */);
 
@@ -1254,7 +1254,7 @@ namespace BrnNetwork
         while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
         {
             lpMenuData = static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
-            CGS_ASSERT_AT(lpMenuData != 0,
+            CGS_ASSERT_AT(lpMenuData,
                 "lpMenuData",
                 CGS_ARTIST_FILE, 4242 /* ARTIST 0x82569E04 */);
 
@@ -1334,7 +1334,7 @@ namespace BrnNetwork
             return;
         }
 
-        CGS_ASSERT_AT(lpConnectEvent != 0,
+        CGS_ASSERT_AT(lpConnectEvent,
             "lpConnectEvent",
             CGS_ARTIST_FILE, 5785 /* ARTIST 0x82576034 */);
 
@@ -1354,12 +1354,12 @@ namespace BrnNetwork
         GameParams lGameParams;
 
         StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", CGS_ARTIST_FILE, 3172);
+        CGS_ASSERT_AT(lpStateManager, "lpStateManager", CGS_ARTIST_FILE, 3172);
 
         lpStateManager->meState = E_STATE_COUNT;
 
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3177);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface() != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3177);
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface(),
                    "lpStateManager->mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 3178);
 
         // DWARF locals lpGames / lbInGame (BrnNetworkStateManager.cpp:3014 / :3015), non-const as in
@@ -1415,13 +1415,13 @@ namespace BrnNetwork
             {
                 lpStateManager->mbDoInviteAfterCreate = false;
 
-                CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3252);
-                CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetBuddyManager() != 0,
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3252);
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetBuddyManager(),
                               "lpStateManager->mpNetworkManager->GetBuddyManager()", CGS_ARTIST_FILE, 3253);
                 lpStateManager->mpNetworkManager->GetBuddyManager()->CancelInvites();
 
-                CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3257);
-                CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetSuspensionManager() != 0,
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3257);
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetSuspensionManager(),
                               "lpStateManager->mpNetworkManager->GetSuspensionManager()", CGS_ARTIST_FILE, 3258);
                 if (lpStateManager->mpNetworkManager->GetSuspensionManager()->IsSuspending())
                 {
@@ -1458,16 +1458,16 @@ namespace BrnNetwork
     void StateManager::JoinGameFinishedCallback(bool lbSuccess, void* lpUserData)
     {
         StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0,
+        CGS_ASSERT_AT(lpStateManager,
             "lpStateManager",
             CGS_ARTIST_FILE, 3305 /* ARTIST 0x8256E5A0 */);
 
         lpStateManager->meState = E_STATE_COUNT;
 
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager,
             "lpStateManager->mpNetworkManager",
             CGS_ARTIST_FILE, 3310 /* ARTIST 0x8256E5D0 */);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface() != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface(),
             "lpStateManager->mpNetworkManager->GetServerInterface()",
             CGS_ARTIST_FILE, 3311 /* ARTIST 0x8256E5F8 */);
 
@@ -1528,10 +1528,10 @@ namespace BrnNetwork
     void StateManager::LeaveGameForOfflineGameFinishedCallback(bool lbSuccess, void* lpUserData)
     {
         StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0,
+        CGS_ASSERT_AT(lpStateManager,
             "lpStateManager",
             CGS_ARTIST_FILE, 3401 /* ARTIST 0x8256E7A0 */);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager,
             "lpStateManager->mpNetworkManager",
             CGS_ARTIST_FILE, 3402 /* ARTIST 0x8256E7C8 */);
 
@@ -1546,10 +1546,10 @@ namespace BrnNetwork
 
             lpStateManager->mpNetworkManager->GetCamera()->RequestFeed(CgsNetwork::K_INVALID_PLAYER_ID);
 
-            CGS_ASSERT_AT(lpStateManager->mpNetworkModule != 0,
+            CGS_ASSERT_AT(lpStateManager->mpNetworkModule,
                 "lpStateManager->mpNetworkModule",
                 CGS_ARTIST_FILE, 3418 /* ARTIST 0x8256E834 */);
-            CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface() != 0,
+            CGS_ASSERT_AT(lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface(),
                 "lpStateManager->mpNetworkModule->GetGameStateToNetworkInterface()",
                 CGS_ARTIST_FILE, 3419 /* ARTIST 0x8256E860 */);
 
@@ -1591,12 +1591,12 @@ namespace BrnNetwork
     void StateManager::QuickJoinFinishedCallback(bool lbSuccess, void* lpUserData)
     {
         StateManager* lpStateManager = static_cast<StateManager*>(lpUserData);
-        CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", CGS_ARTIST_FILE, 3475);
+        CGS_ASSERT_AT(lpStateManager, "lpStateManager", CGS_ARTIST_FILE, 3475);
 
         lpStateManager->meState = E_STATE_COUNT;
 
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3480);
-        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface() != 0,
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3480);
+        CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface(),
                    "lpStateManager->mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 3481);
 
         // DWARF locals lpGames / lbInGame (BrnNetworkStateManager.cpp:3318 / :3319): the games component is
@@ -1613,7 +1613,7 @@ namespace BrnNetwork
             lpStateManager->mpNetworkModule->AddOutputGuiEvent(lInGameEvent);
 
             BrnNetworkManager* lpNetworkManager = lpStateManager->mpNetworkManager;
-            CGS_ASSERT_AT(lpNetworkManager != 0, "lpNetworkManager", CGS_ARTIST_FILE, 3495);
+            CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 3495);
 
             lpStateManager->StartFreeBurnLobbyGameMode(false, false, lpStateManager->mbForceStartFreeburnLobby, false);
             lpStateManager->mbForceStartFreeburnLobby = false;
@@ -1677,7 +1677,7 @@ namespace BrnNetwork
             GsmIO::OnlineCarSelectEvent lCarSelectEvent;
             NetworkPlayerID         lPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
 
-            CGS_ASSERT_AT(mpNetworkManager != 0,
+            CGS_ASSERT_AT(mpNetworkManager,
                 "mpNetworkManager",
                 CGS_ARTIST_FILE, 4887 /* ARTIST 0x8256A83C */);
 
@@ -1693,7 +1693,7 @@ namespace BrnNetwork
                 mpNetworkManager->GetTimerStatus(),
                 mpNetworkManager->GetTimeManager()->GetU16FrameCount());
 
-            CGS_ASSERT_AT(mpNetworkManager->GetTeamSelectionManager() != 0,
+            CGS_ASSERT_AT(mpNetworkManager->GetTeamSelectionManager(),
                 "mpNetworkManager->GetTeamSelectionManager()",
                 CGS_ARTIST_FILE, 4903 /* ARTIST 0x8256A8F4 */);
             meState = E_STATE_WAIT_TEAM_SELECTION;
@@ -2054,8 +2054,8 @@ namespace BrnNetwork
             mpNetworkModule->GetGameEventQueue()->AddGameEvent(lRoundEvent);
         }
 
-        CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 4623);
-        CGS_ASSERT_AT(mpNetworkModule->GetGameStateToNetworkInterface() != 0,
+        CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 4623);
+        CGS_ASSERT_AT(mpNetworkModule->GetGameStateToNetworkInterface(),
                    "mpNetworkModule->GetGameStateToNetworkInterface()", CGS_ARTIST_FILE, 4624);
 
         if (lEvent.mbIsStartingGameAfterPlayerJoin
@@ -2122,10 +2122,10 @@ namespace BrnNetwork
             s32                               liDisplayedImageIndex;
             CgsNetwork::ServerInterfaceGames* lpGamesComponent;
 
-            CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 4011);
-            CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 4012);
+            CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 4011);
+            CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 4012);
             lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
-            CGS_ASSERT_AT(lpGamesComponent != 0, "lpGamesComponent", CGS_ARTIST_FILE, 4014);
+            CGS_ASSERT_AT(lpGamesComponent, "lpGamesComponent", CGS_ARTIST_FILE, 4014);
 
             liDisplayedImageIndex = 0;
             if (lpGamesComponent->IsLocalPlayerInGame())
@@ -2185,7 +2185,7 @@ namespace BrnNetwork
             lRaceCarsWithScalps.UnSetAll();
 
             lpGamesComponent = mpNetworkManager->GetServerInterface()->GetGameComponent();
-            CGS_ASSERT_AT(lpGamesComponent != 0, "lpGamesComponent", CGS_ARTIST_FILE, 4086);
+            CGS_ASSERT_AT(lpGamesComponent, "lpGamesComponent", CGS_ARTIST_FILE, 4086);
 
             if (lpGamesComponent->IsLocalPlayerInGame())
             {
@@ -2239,8 +2239,8 @@ namespace BrnNetwork
             }
             else
             {
-                CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 4163);
-                CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue() != 0, "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 4164);
+                CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 4163);
+                CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(), "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 4164);
                 BrnNetworkModuleIO::NetworkOutNoPhotoBoothGamerPic lNoPhotoBoothGamerPicEvent;
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNoPhotoBoothGamerPicEvent);
             }
@@ -2268,8 +2268,8 @@ namespace BrnNetwork
             }
             else
             {
-                CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 4206);
-                CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue() != 0, "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 4207);
+                CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 4206);
+                CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(), "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 4207);
                 BrnNetworkModuleIO::NetworkOutNoPhotoBoothGamerPic lNoPhotoBoothGamerPicEvent;
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lNoPhotoBoothGamerPicEvent);
             }
@@ -2518,7 +2518,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInChangeDistrictEvent* lpChangeDistrictEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInChangeDistrictEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpChangeDistrictEvent != 0, "lpChangeDistrictEvent", CGS_ARTIST_FILE, 2235);
+                CGS_ASSERT_AT(lpChangeDistrictEvent, "lpChangeDistrictEvent", CGS_ARTIST_FILE, 2235);
 
                 mpNetworkManager->SetCurrentDistrict(lpChangeDistrictEvent->mNewWorldRegion.GetDistrict());
 
@@ -2537,9 +2537,9 @@ namespace BrnNetwork
                 const BrnNetworkModuleIO::NetworkInSendInvite* lpBuddyEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInSendInvite*>(lpEvent);
 
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2252);
-                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 2253);
-                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent() != 0,
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2252);
+                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 2253);
+                CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent(),
                            "mpNetworkManager->GetServerInterface()->GetGameComponent()", CGS_ARTIST_FILE, 2254);
 
                 if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame())
@@ -2581,19 +2581,19 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInRevokeInvite* lpRevokeInviteEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInRevokeInvite*>(lpEvent);
-                CGS_ASSERT_AT(lpRevokeInviteEvent != 0, "lpRevokeInviteEvent", CGS_ARTIST_FILE, 2302);
+                CGS_ASSERT_AT(lpRevokeInviteEvent, "lpRevokeInviteEvent", CGS_ARTIST_FILE, 2302);
 
                 if (!lpRevokeInviteEvent->mbHasOnlineGameBeenStarted)
                 {
-                    CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2308);
-                    CGS_ASSERT_AT(mpNetworkManager->GetBuddyManager() != 0, "mpNetworkManager->GetBuddyManager()", CGS_ARTIST_FILE, 2309);
+                    CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2308);
+                    CGS_ASSERT_AT(mpNetworkManager->GetBuddyManager(), "mpNetworkManager->GetBuddyManager()", CGS_ARTIST_FILE, 2309);
 
                     // The last open invite went away before the game started: leave the
                     // unlocked game we created for it.
                     if (!mpNetworkManager->GetBuddyManager()->AreAnyInvitesOpen())
                     {
-                        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 2312);
-                        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent() != 0,
+                        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 2312);
+                        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface()->GetGameComponent(),
                                    "mpNetworkManager->GetServerInterface()->GetGameComponent()", CGS_ARTIST_FILE, 2313);
 
                         if (mpNetworkManager->GetServerInterface()->NativeServerInterface::GetStatus(
@@ -2613,8 +2613,8 @@ namespace BrnNetwork
             case BrnNetworkModuleIO::NetworkInInstantFreeburn::KI_EVENT_TYPE:
             {
                 // Instant freeburn from the menus: sign in, then go straight to a freeburn.
-                CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 2332);
-                CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue() != 0, "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 2333);
+                CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 2332);
+                CGS_ASSERT_AT(mpNetworkModule->GetNetworkEventQueue(), "mpNetworkModule->GetNetworkEventQueue()", CGS_ARTIST_FILE, 2333);
 
                 BrnNetworkModuleIO::NetworkOutShowSignInGui lShowSignInGui;
                 mpNetworkModule->GetNetworkEventQueue()->AddEvent(lShowSignInGui);
@@ -2640,9 +2640,9 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInPaybackIntialised* lpPaybackEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInPaybackIntialised*>(lpEvent);
-                CGS_ASSERT_AT(lpPaybackEvent != 0, "lpPaybackEvent", CGS_ARTIST_FILE, 2360);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2362);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2363);
+                CGS_ASSERT_AT(lpPaybackEvent, "lpPaybackEvent", CGS_ARTIST_FILE, 2360);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2362);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager(), "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2363);
                 mpNetworkManager->GetLiveRevengeManager()->HandlePaybackInitialisedEvent(lpPaybackEvent);
                 break;
             }
@@ -2651,9 +2651,9 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInPaybackSucceeded* lpPaybackEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInPaybackSucceeded*>(lpEvent);
-                CGS_ASSERT_AT(lpPaybackEvent != 0, "lpPaybackEvent", CGS_ARTIST_FILE, 2372);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2374);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2375);
+                CGS_ASSERT_AT(lpPaybackEvent, "lpPaybackEvent", CGS_ARTIST_FILE, 2372);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2374);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager(), "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2375);
                 mpNetworkManager->GetLiveRevengeManager()->HandlePaybackSucceededEvent(lpPaybackEvent);
                 break;
             }
@@ -2662,9 +2662,9 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInLiveRevengeProfileLoaded* lpLoadedEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInLiveRevengeProfileLoaded*>(lpEvent);
-                CGS_ASSERT_AT(lpLoadedEvent != 0, "lpLoadedEvent", CGS_ARTIST_FILE, 2384);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2386);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2387);
+                CGS_ASSERT_AT(lpLoadedEvent, "lpLoadedEvent", CGS_ARTIST_FILE, 2384);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2386);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager(), "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2387);
                 mpNetworkManager->GetLiveRevengeManager()->HandleLiveRevengeProfileLoadedEvent(lpLoadedEvent->mpLiveRevengeProfile);
                 break;
             }
@@ -2682,10 +2682,10 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInSwitchBurningHomeRunRunner* lpSwitchRunnerEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInSwitchBurningHomeRunRunner*>(lpEvent);
-                CGS_ASSERT_AT(lpSwitchRunnerEvent != 0, "lpSwitchRunnerEvent", CGS_ARTIST_FILE, 2407);
-                CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 2409);
-                CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 2410);
-                CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager() != 0,
+                CGS_ASSERT_AT(lpSwitchRunnerEvent, "lpSwitchRunnerEvent", CGS_ARTIST_FILE, 2407);
+                CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 2409);
+                CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 2410);
+                CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetPlayerManager(),
                            "mpNetworkModule->GetNetworkManager()->GetPlayerManager()", CGS_ARTIST_FILE, 2411);
 
                 // Only the host picks the runner: tell every player, then the local game.
@@ -2714,8 +2714,8 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInBurnoutSkillzEvent* lpBurnoutSkillzEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInBurnoutSkillzEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpBurnoutSkillzEvent != 0, "lpBurnoutSkillzEvent", CGS_ARTIST_FILE, 2442);
-                CGS_ASSERT_AT(lpBurnoutSkillzEvent->mPlayerID != -1,
+                CGS_ASSERT_AT(lpBurnoutSkillzEvent, "lpBurnoutSkillzEvent", CGS_ARTIST_FILE, 2442);
+                CGS_ASSERT_AT(lpBurnoutSkillzEvent->mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
                            "lpBurnoutSkillzEvent->mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2445);
 
                 switch (lpBurnoutSkillzEvent->meEventType)
@@ -2732,7 +2732,7 @@ namespace BrnNetwork
                         {
                             BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                                 mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID));
-                            CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2471);
+                            CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2471);
                             lpNetworkPlayer->SendNewBurnoutSkillzData(&lpBurnoutSkillzEvent->mNewSkillzData, false);
                         }
                     }
@@ -2765,7 +2765,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInShowtimeUpdateEvent* lpShowtimeUpdateEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInShowtimeUpdateEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpShowtimeUpdateEvent != 0, "lpShowtimeUpdateEvent", CGS_ARTIST_FILE, 2511);
+                CGS_ASSERT_AT(lpShowtimeUpdateEvent, "lpShowtimeUpdateEvent", CGS_ARTIST_FILE, 2511);
 
                 if (lpShowtimeUpdateEvent->mPlayerID != -1)
                 {
@@ -2782,7 +2782,7 @@ namespace BrnNetwork
                             {
                                 BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                                     mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID));
-                                CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2531);
+                                CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2531);
                                 lpNetworkPlayer->SendShowtimeUpdateData(lpShowtimeUpdateEvent->miShowtimeScore);
                             }
                         }
@@ -2795,7 +2795,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInShowtimeSwitchEvent* lpShowtimeModeSwitchEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInShowtimeSwitchEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpShowtimeModeSwitchEvent != 0, "lpShowtimeModeSwitchEvent", CGS_ARTIST_FILE, 2550);
+                CGS_ASSERT_AT(lpShowtimeModeSwitchEvent, "lpShowtimeModeSwitchEvent", CGS_ARTIST_FILE, 2550);
 
                 if (lpShowtimeModeSwitchEvent->mPlayerID != -1)
                 {
@@ -2808,7 +2808,7 @@ namespace BrnNetwork
                         {
                             BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                                 mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID));
-                            CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2570);
+                            CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2570);
                             lpNetworkPlayer->SendShowtimeModeSwitchMessage(lpShowtimeModeSwitchEvent->miFinalShowtimeScore,
                                                                            lpShowtimeModeSwitchEvent->mbEnteringShowtime);
                         }
@@ -2830,7 +2830,7 @@ namespace BrnNetwork
                 const BrnNetworkModuleIO::NetworkInFreeburnChallengeEvent* lpFreeburnChallengeEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInFreeburnChallengeEvent*>(lpEvent);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(lpFreeburnChallengeEvent != 0, "lpFreeburnChallengeEvent", CGS_ARTIST_FILE, 2596);
+                CGS_ASSERT_AT(lpFreeburnChallengeEvent, "lpFreeburnChallengeEvent", CGS_ARTIST_FILE, 2596);
 
                 // The host relays the challenge to every player.
                 if (mpNetworkModule->GetNetworkManager()->GetPlayerManager()->AmIHost())
@@ -2862,13 +2862,13 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInFburnChallengeStatusEvent* lpFreeburnChallengeStatusEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInFburnChallengeStatusEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpFreeburnChallengeStatusEvent != 0, "lpFreeburnChallengeStatusEvent", CGS_ARTIST_FILE, 2630);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2632);
-                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2633);
+                CGS_ASSERT_AT(lpFreeburnChallengeStatusEvent, "lpFreeburnChallengeStatusEvent", CGS_ARTIST_FILE, 2630);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2632);
+                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2633);
 
                 BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                     mpNetworkManager->GetPlayerManager()->GetPlayerByID(lpFreeburnChallengeStatusEvent->mPlayerID));
-                CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2637);
+                CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2637);
                 if (lpNetworkPlayer != 0)
                 {
                     lpNetworkPlayer->SendFburnChallengeStatusMessage(&lpFreeburnChallengeStatusEvent->mCompletedChallenges);
@@ -2880,13 +2880,13 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInActiveFburnChallengeEvent* lpActiveFreeburnChallengeEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInActiveFburnChallengeEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent != 0, "lpActiveFreeburnChallengeEvent", CGS_ARTIST_FILE, 2653);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2655);
-                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2656);
+                CGS_ASSERT_AT(lpActiveFreeburnChallengeEvent, "lpActiveFreeburnChallengeEvent", CGS_ARTIST_FILE, 2653);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2655);
+                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2656);
 
                 BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                     mpNetworkManager->GetPlayerManager()->GetPlayerByID(lpActiveFreeburnChallengeEvent->mPlayerToSendToID));
-                CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2660);
+                CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2660);
                 if (lpNetworkPlayer != 0)
                 {
                     // Translate the challengers' race-car slots into network player ids.
@@ -2907,8 +2907,8 @@ namespace BrnNetwork
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInReqCamPicEvent*>(lpEvent);
                 CGS_ASSERT_AT(renderengine::PIXELFORMAT_DXT1 == lpReqCompPicEvent->meCompressedFormat,
                            "rw::graphics::core::PIXELFORMAT_LIN_DXT1 == lpReqCompPicEvent->meCompressedFormat", CGS_ARTIST_FILE, 2688);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2691);
-                CGS_ASSERT_AT(mpNetworkManager->GetCamera() != 0, "mpNetworkManager->GetCamera()", CGS_ARTIST_FILE, 2692);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2691);
+                CGS_ASSERT_AT(mpNetworkManager->GetCamera(), "mpNetworkManager->GetCamera()", CGS_ARTIST_FILE, 2692);
                 mpNetworkManager->GetCamera()->GetCompressedLocalCameraPicture(
                     lpReqCompPicEvent->mpTextureToCompressedInto, lpReqCompPicEvent->miQualitySetting,
                     GetCompressedCameraPicCallback, this);
@@ -2916,7 +2916,7 @@ namespace BrnNetwork
             }
 
             case BrnNetworkModuleIO::NetworkInDxtDecodeImageEvent::KI_EVENT_TYPE:
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2704);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2704);
                 mpNetworkManager->ProcessNetworkTextureDecodeEvent(
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInDxtDecodeImageEvent*>(lpEvent));
                 break;
@@ -2925,7 +2925,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInSelectScoreboardEvent* lpScoreboardEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInSelectScoreboardEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpScoreboardEvent != 0, "lpScoreboardEvent", CGS_ARTIST_FILE, 2714);
+                CGS_ASSERT_AT(lpScoreboardEvent, "lpScoreboardEvent", CGS_ARTIST_FILE, 2714);
                 mpNetworkManager->GetScoreboardManager()->HandleScoreboardEvent(lpScoreboardEvent);
                 break;
             }
@@ -2933,7 +2933,7 @@ namespace BrnNetwork
             case BrnNetworkModuleIO::NetworkInScoreTargetEvent::KI_EVENT_TYPE:
             {
                 const EvScoreTargetEvent* lpScoreTargetEvent = reinterpret_cast<const EvScoreTargetEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpScoreTargetEvent != 0, "lpScoreTargetEvent", CGS_ARTIST_FILE, 2725);
+                CGS_ASSERT_AT(lpScoreTargetEvent, "lpScoreTargetEvent", CGS_ARTIST_FILE, 2725);
                 mpNetworkManager->GetScoreboardManager()->HandleEvScoreTargetEvent(lpScoreTargetEvent);
                 break;
             }
@@ -2952,7 +2952,7 @@ namespace BrnNetwork
                 }
                 else
                 {
-                    CGS_ASSERT_AT(lpAccountUpdateEvent != 0, "lpAccountUpdateEvent", CGS_ARTIST_FILE, 2744);
+                    CGS_ASSERT_AT(lpAccountUpdateEvent, "lpAccountUpdateEvent", CGS_ARTIST_FILE, 2744);
                     mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->EditAccount(
                         lpAccountUpdateEvent->mbAgreeToShareInfoEA,
                         lpAccountUpdateEvent->mbAgreeToShareInfoPartners,
@@ -2977,16 +2977,16 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInLocalPlayerReachesCheckpoint* lpLandmarkEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInLocalPlayerReachesCheckpoint*>(lpEvent);
-                CGS_ASSERT_AT(lpLandmarkEvent != 0, "lpEvent", CGS_ARTIST_FILE, 2776);
+                CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 2776);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2780);
-                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2781);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2780);
+                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2781);
 
                 while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
                 {
                     BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                         mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID));
-                    CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2788);
+                    CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2788);
                     lpNetworkPlayer->SendLandmarkTriggeredMessage(lpLandmarkEvent->miCheckpointIndex);
                 }
                 break;
@@ -2996,16 +2996,16 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInStuntScoreUpdatedEvent* lpStuntScoreUpdatedEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInStuntScoreUpdatedEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpStuntScoreUpdatedEvent != 0, "lpStuntScoreUpdatedEvent", CGS_ARTIST_FILE, 2801);
+                CGS_ASSERT_AT(lpStuntScoreUpdatedEvent, "lpStuntScoreUpdatedEvent", CGS_ARTIST_FILE, 2801);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2805);
-                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2806);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2805);
+                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2806);
 
                 while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
                 {
                     BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                         mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID));
-                    CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2813);
+                    CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2813);
                     lpNetworkPlayer->SendStuntScoreUpdatedMessage(lpStuntScoreUpdatedEvent->miStuntScore);
                 }
                 break;
@@ -3015,16 +3015,16 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInStuntMultiplierEvent* lpStuntMultiplierEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInStuntMultiplierEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpStuntMultiplierEvent != 0, "lpStuntMultiplierEvent", CGS_ARTIST_FILE, 2826);
+                CGS_ASSERT_AT(lpStuntMultiplierEvent, "lpStuntMultiplierEvent", CGS_ARTIST_FILE, 2826);
                 NetworkPlayerID lNetworkPlayerID = -1;
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2830);
-                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2831);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2830);
+                CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 2831);
 
                 while (mpNetworkManager->GetPlayerManager()->GetNextRemotePlayerID(&lNetworkPlayerID))
                 {
                     BrnNetworkPlayer* lpNetworkPlayer = static_cast<BrnNetworkPlayer*>(
                         mpNetworkManager->GetPlayerManager()->GetPlayerByID(lNetworkPlayerID));
-                    CGS_ASSERT_AT(lpNetworkPlayer != 0, "lpNetworkPlayer", CGS_ARTIST_FILE, 2838);
+                    CGS_ASSERT_AT(lpNetworkPlayer, "lpNetworkPlayer", CGS_ARTIST_FILE, 2838);
                     lpNetworkPlayer->SendStuntMultiplierMessage(*lpStuntMultiplierEvent);
                 }
                 break;
@@ -3034,7 +3034,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInLocalPlayerCrashesEvent* lpPlayerCrashesEvent =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInLocalPlayerCrashesEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpPlayerCrashesEvent != 0, "lpPlayerCrashesEvent", CGS_ARTIST_FILE, 2853);
+                CGS_ASSERT_AT(lpPlayerCrashesEvent, "lpPlayerCrashesEvent", CGS_ARTIST_FILE, 2853);
 
                 // Stamp who the local player crashed into on every player.
                 NetworkPlayerID lNetworkPlayerID = -1;
@@ -3049,7 +3049,7 @@ namespace BrnNetwork
                         if (lpPlayerCrashesEvent->meCrasherRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
                             lpPlayerCrashesEvent->meCrasherRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
                         {
-                            CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 2868);
+                            CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 2868);
                             lCrasherEntityNetworkID = mpNetworkModule->GetNetworkPlayerID(lpPlayerCrashesEvent->meCrasherRaceCarIndex);
                         }
                         else
@@ -3066,7 +3066,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInShowGamerCard* lpShowGamerCard =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInShowGamerCard*>(lpEvent);
-                CGS_ASSERT_AT(lpShowGamerCard != 0, "lpShowGamerCard", CGS_ARTIST_FILE, 2888);
+                CGS_ASSERT_AT(lpShowGamerCard, "lpShowGamerCard", CGS_ARTIST_FILE, 2888);
                 mpNetworkManager->GetGamerCardManager()->ShowGamerCard(mpNetworkManager->GetLocalUserControllerPort(),
                                                                        &lpShowGamerCard->mPlayerName);
                 break;
@@ -3076,7 +3076,7 @@ namespace BrnNetwork
             {
                 const BrnNetworkModuleIO::NetworkInShowGamerCardForXuidEvent* lpShowGamerCard =
                     reinterpret_cast<const BrnNetworkModuleIO::NetworkInShowGamerCardForXuidEvent*>(lpEvent);
-                CGS_ASSERT_AT(lpShowGamerCard != 0, "lpShowGamerCard", CGS_ARTIST_FILE, 2903);
+                CGS_ASSERT_AT(lpShowGamerCard, "lpShowGamerCard", CGS_ARTIST_FILE, 2903);
                 mpNetworkManager->GetGamerCardManager()->ShowGamerCardForXuid(mpNetworkManager->GetLocalUserControllerPort(),
                                                                               lpShowGamerCard->mu64Xuid);
                 break;
@@ -3190,7 +3190,7 @@ namespace BrnNetwork
                 CollectableMessage::ECollectableType leCollectableType;
                 const GsmIO::OnStuntElementCompleteAction* lpStuntElementAction =
                     reinterpret_cast<const GsmIO::OnStuntElementCompleteAction*>(lpAction);
-                CGS_ASSERT_AT(lpStuntElementAction != 0, "lpStuntElementAction", CGS_ARTIST_FILE, 1699);
+                CGS_ASSERT_AT(lpStuntElementAction, "lpStuntElementAction", CGS_ARTIST_FILE, 1699);
                 BrnNetworkPlayer* lpNetworkPlayer;
                 NetworkPlayerID lNetworkPlayerID = -1;
 
@@ -3230,7 +3230,7 @@ namespace BrnNetwork
                     reinterpret_cast<const GsmIO::PrepareForModeAction*>(lpAction);
                 BrnNetworkPlayer* lpNetPlayer;
                 NetworkPlayerID lPlayerID;
-                CGS_ASSERT_AT(lpPrepareForModeAction != 0, "lpPrepareForModeAction", CGS_ARTIST_FILE, 1754);
+                CGS_ASSERT_AT(lpPrepareForModeAction, "lpPrepareForModeAction", CGS_ARTIST_FILE, 1754);
 
                 // First prepare of an online mode: load the sync-time settings from the
                 // downloaded config, unless the players are just moving between the two
@@ -3344,7 +3344,7 @@ namespace BrnNetwork
             {
                 const GsmIO::ShowModeResultsAction* lpShowModeResultsAction =
                     reinterpret_cast<const GsmIO::ShowModeResultsAction*>(lpAction);
-                CGS_ASSERT_AT(lpShowModeResultsAction != 0, "lpShowModeResultsAction", CGS_ARTIST_FILE, 1856);
+                CGS_ASSERT_AT(lpShowModeResultsAction, "lpShowModeResultsAction", CGS_ARTIST_FILE, 1856);
 
                 if (lpShowModeResultsAction->mbIsOnlinePostEvent &&
                     !GsmIO::IsOnlineFreeBurnLobby(lpShowModeResultsAction->meGameModeType))
@@ -3357,8 +3357,8 @@ namespace BrnNetwork
                 // Stunt run over: everybody may talk to everybody again.
                 if (lpShowModeResultsAction->meGameModeType == GsmIO::E_MODE_ONLINE_FUGITIVE)
                 {
-                    CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 1872);
-                    CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager() != 0, "mpNetworkManager->GetVoIPManager()", CGS_ARTIST_FILE, 1873);
+                    CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 1872);
+                    CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager(), "mpNetworkManager->GetVoIPManager()", CGS_ARTIST_FILE, 1873);
                     mpNetworkManager->GetVoIPManager()->EnableAllComms();
                 }
                 break;
@@ -3367,7 +3367,7 @@ namespace BrnNetwork
             case GsmIO::E_ACTION_STOP_MODE:
             {
                 const GsmIO::StopModeAction* lpStopModeAction = reinterpret_cast<const GsmIO::StopModeAction*>(lpAction);
-                CGS_ASSERT_AT(lpStopModeAction != 0, "lpStopModeAction", CGS_ARTIST_FILE, 1883);
+                CGS_ASSERT_AT(lpStopModeAction, "lpStopModeAction", CGS_ARTIST_FILE, 1883);
 
                 if (lpStopModeAction->mu8Field10 &&
                     !GsmIO::IsOnlineFreeBurnLobby(lpStopModeAction->meGameModeType))
@@ -3403,7 +3403,7 @@ namespace BrnNetwork
             {
                 const GsmIO::PerformInviteAction* lpPerformInviteAction =
                     reinterpret_cast<const GsmIO::PerformInviteAction*>(lpAction);
-                CGS_ASSERT_AT(lpPerformInviteAction != 0, "lpPerformInviteAction", CGS_ARTIST_FILE, 1925);
+                CGS_ASSERT_AT(lpPerformInviteAction, "lpPerformInviteAction", CGS_ARTIST_FILE, 1925);
 
                 // A different local user is taking the invite: drop the current sign-in first.
                 if (lpPerformInviteAction->mInviteParams.mbIsLocalUserChangeNeeded &&
@@ -3421,22 +3421,22 @@ namespace BrnNetwork
             {
                 const GsmIO::StartModeIntroAction* lpStartModeIntro =
                     reinterpret_cast<const GsmIO::StartModeIntroAction*>(lpAction);
-                CGS_ASSERT_AT(lpStartModeIntro != 0, "lpStartModeIntro", CGS_ARTIST_FILE, 1946);
+                CGS_ASSERT_AT(lpStartModeIntro, "lpStartModeIntro", CGS_ARTIST_FILE, 1946);
 
                 // Online stunt run: players only talk to their own team.
                 if (lpStartModeIntro->meGameMode == GsmIO::E_MODE_ONLINE_FUGITIVE)
                 {
-                    CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 1954);
-                    CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager() != 0, "mpNetworkManager->GetVoIPManager()", CGS_ARTIST_FILE, 1955);
-                    CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 1956);
+                    CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 1954);
+                    CGS_ASSERT_AT(mpNetworkManager->GetVoIPManager(), "mpNetworkManager->GetVoIPManager()", CGS_ARTIST_FILE, 1955);
+                    CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager(), "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 1956);
 
                     const NetworkPlayerID lLocalPlayerID = mpNetworkManager->GetPlayerManager()->GetLocalPlayerID();
                     if (lLocalPlayerID != -1)
                     {
                         PlayerParams lPlayerParams;   // ARTIST 0x82574D08 stores its vtable, 0x82083550
-                        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 1969);
+                        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface(), "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 1969);
                         CgsNetwork::ServerInterfaceGames* lpGames = mpNetworkManager->GetServerInterface()->GetGameComponent();
-                        CGS_ASSERT_AT(lpGames != 0, "lpGames", CGS_ARTIST_FILE, 1971);
+                        CGS_ASSERT_AT(lpGames, "lpGames", CGS_ARTIST_FILE, 1971);
 
                         lPlayerParams.PreparePattern();
                         lpGames->GetPlayerParametersByPlayerID(lLocalPlayerID, &lPlayerParams);
@@ -3493,7 +3493,7 @@ namespace BrnNetwork
 
                 lpMenuData =
                     static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lLocalPlayerID));
-                CGS_ASSERT_AT(lpMenuData != 0, "lpMenuData", CGS_ARTIST_FILE, 2035);
+                CGS_ASSERT_AT(lpMenuData, "lpMenuData", CGS_ARTIST_FILE, 2035);
 
                 // Record the choice on the local menu data, then tell every player.
                 lpMenuData->mCarId               = lpSelectCarAction->mCarID;
@@ -3549,9 +3549,9 @@ namespace BrnNetwork
             case GsmIO::E_ACTION_ONLINE_GAME_RESULT:
             {
                 const GsmIO::OnlineGameResults* lpResults = reinterpret_cast<const GsmIO::OnlineGameResults*>(lpAction);
-                CGS_ASSERT_AT(lpResults != 0, "lpResults", CGS_ARTIST_FILE, 2099);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2100);
-                CGS_ASSERT_AT(mpNetworkManager->GetStatsManager() != 0, "mpNetworkManager->GetStatsManager()", CGS_ARTIST_FILE, 2101);
+                CGS_ASSERT_AT(lpResults, "lpResults", CGS_ARTIST_FILE, 2099);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2100);
+                CGS_ASSERT_AT(mpNetworkManager->GetStatsManager(), "mpNetworkManager->GetStatsManager()", CGS_ARTIST_FILE, 2101);
 
                 if (GsmIO::IsOnlineFreeBurnLobby(static_cast<GsmIO::EGameModeType>(lpResults->miEventType)))
                 {
@@ -3559,8 +3559,8 @@ namespace BrnNetwork
                 }
                 else
                 {
-                    CGS_ASSERT_AT(mpNetworkManager->GetPostRoundManager() != 0, "mpNetworkManager->GetPostRoundManager()", CGS_ARTIST_FILE, 2110);
-                    CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2111);
+                    CGS_ASSERT_AT(mpNetworkManager->GetPostRoundManager(), "mpNetworkManager->GetPostRoundManager()", CGS_ARTIST_FILE, 2110);
+                    CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager(), "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2111);
                     mpNetworkManager->GetPostRoundManager()->ProcessRaceResults(lpResults);
                     mpNetworkManager->GetStatsManager()->HandleGameResults(lpResults);
                 }
@@ -3570,16 +3570,16 @@ namespace BrnNetwork
             case GsmIO::E_ACTION_ONLINE_ROUND_RESULT:
             {
                 const GsmIO::OnlineRoundResults* lpRoundResults = reinterpret_cast<const GsmIO::OnlineRoundResults*>(lpAction);
-                CGS_ASSERT_AT(lpRoundResults != 0, "lpRoundResults", CGS_ARTIST_FILE, 2124);
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2126);
-                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager() != 0, "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2127);
+                CGS_ASSERT_AT(lpRoundResults, "lpRoundResults", CGS_ARTIST_FILE, 2124);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2126);
+                CGS_ASSERT_AT(mpNetworkManager->GetLiveRevengeManager(), "mpNetworkManager->GetLiveRevengeManager()", CGS_ARTIST_FILE, 2127);
                 mpNetworkManager->GetLiveRevengeManager()->HandleRoundResults(lpRoundResults);
                 mpNetworkManager->GetNetworkImageManager()->HandleRoundResults(lpRoundResults);
                 break;
             }
 
             case GsmIO::E_ACTION_NETWORK_CAUGHT_FEVER:
-                CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 2135);
+                CGS_ASSERT_AT(mpNetworkManager, "mpNetworkManager", CGS_ARTIST_FILE, 2135);
                 mpNetworkManager->SetHasFever(true);
                 mFeverData.mbValid    = true;
                 mFeverData.mbHasFever = true;
@@ -3589,7 +3589,7 @@ namespace BrnNetwork
             {
                 const GsmIO::AchievementsEarnedAction* lpAchievementAction =
                     reinterpret_cast<const GsmIO::AchievementsEarnedAction*>(lpAction);
-                CGS_ASSERT_AT(lpAchievementAction != 0, "lpAchievementAction", CGS_ARTIST_FILE, 2150);
+                CGS_ASSERT_AT(lpAchievementAction, "lpAchievementAction", CGS_ARTIST_FILE, 2150);
                 mpNetworkManager->GetStatsManager()->HandleNewNumberOfAchievements(lpAchievementAction->miAchivementCount);
                 break;
             }

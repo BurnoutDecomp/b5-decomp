@@ -151,7 +151,7 @@ bool VehicleStateManager::AddEntry(CgsID lAssetId,
                                    const BrnResource::VehicleListEntry* lpVehicleEntry,
                                    u64 luUserId, bool lbIsPlayer)
 {
-    CGS_ASSERT_AT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
+    CGS_ASSERT_AT(luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS),
                "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 127);
     // The statement order is the PS3 line table's (BrnVehicleStateManager.cpp:130..:152) and ARTIST's asserts' order:
     // the added-entry bit first (its index assert precedes the stores), the two table stores, then the one
@@ -174,7 +174,7 @@ bool VehicleStateManager::AddEntry(CgsID lAssetId,
 
 bool VehicleStateManager::RemoveEntry(CgsID lAssetId, u64 luUserId)
 {
-    CGS_ASSERT_AT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
+    CGS_ASSERT_AT(luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS),
                "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 173);
     CGS_ASSERT_STREAM_AT(mDesiredAssetIDs[luUserId] == lAssetId,
                "Removing a different asset from a racecar from the one that was added, racecar=" << luUserId,

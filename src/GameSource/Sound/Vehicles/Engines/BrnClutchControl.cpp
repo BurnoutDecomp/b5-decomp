@@ -492,7 +492,7 @@ void ClutchControl::UpdateDamagedEngine(f32 lfTimeStep)
 {
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =   // :633
         GetBrnLogicModule()->GetBrnInputStructure()->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_CLUTCHCONTROL_CPP_FILE, 634);
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_CLUTCHCONTROL_CPP_FILE, 634);
     if (lpGameModeInterface->GetCurrentState()->GetGameModeState() != lpGameModeInterface->GetPreviousState()->GetGameModeState())
         mfDamageEngineAmount = 0.0f;
     if (mfDamageEngineAmount > 0.0f)

@@ -118,7 +118,7 @@ namespace BrnGui
         // @ 0x8241EA28 -- assert a row is highlighted, return its id.
         u64 GetHighlightedId() const
         {
-            CGS_ASSERT_AT(GetHighlighted() != 0,
+            CGS_ASSERT_AT(GetHighlighted(),
                 "GetHighlighted()",
                                       "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h", 218);
             return GetHighlighted()->GetId();

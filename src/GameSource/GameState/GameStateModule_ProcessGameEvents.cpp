@@ -281,7 +281,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
                     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpRaceCarState =
                         mLastActiveRaceCarInterface.GetRaceCarState(leActiveRaceCarIndex);
-                    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_FILE, 2044);
+                    CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 2044);
 
                     // The car stays where the remote player's car is.
                     lSetupNetworkCarAction.Construct(
@@ -1106,7 +1106,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             lAction.miMaxAvailableCars = mProgressionManager.GetMaxCarCount();
             lpProfile = mProgressionManager.GetProfile();
 
-            CGS_ASSERT_AT(lpProfile != 0, "lpProfile", CGS_ARTIST_FILE, 3079);
+            CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 3079);
 
             liNumCarsInResponse = static_cast<s32>(lAction.maCars.GetLength());
             for (liCarIndex = 0; liCarIndex < liNumCarsInResponse; ++liCarIndex)
@@ -1129,7 +1129,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
                 // Driven: the livery chosen for the car's base car has distance on it; a colour livery is keyed on its parent.
                 lpVehicleListEntry = mpVehicleList->GetVehicleData(lAction.maCars[liCarIndex]);
-                CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 3107);
+                CGS_ASSERT_AT(lpVehicleListEntry, "lpVehicleListEntry", CGS_ARTIST_FILE, 3107);
                 if (lpVehicleListEntry->IsLiveryColour())
                 {
                     lBaseCarID = lpVehicleListEntry->GetParentId();
@@ -1363,7 +1363,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             const RemotePlayerDisconnectedEvent* lpPlayerDisconnectedEvent =
                 reinterpret_cast<const RemotePlayerDisconnectedEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpPlayerDisconnectedEvent, "lpEvent", CGS_ARTIST_FILE, 3409);
+            CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 3409);
             CGS_ASSERT_AT(lpPlayerDisconnectedEvent->GetNetworkPlayerID() != CgsNetwork::K_INVALID_PLAYER_ID,
                        "lpPlayerDisconnectedEvent->GetNetworkPlayerID() != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 3410);
 
@@ -1664,7 +1664,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 reinterpret_cast<const EventDataRequestEvent*>(lpEvent);
             CGS_ASSERT_AT(lpEventDataRequest, "lpEventDataRequest", CGS_ARTIST_FILE, 3775);
 
-            CGS_ASSERT_AT(mProgressionManager.GetProfile() != 0, "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 3778);
+            CGS_ASSERT_AT(mProgressionManager.GetProfile(), "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 3778);
 
             const TargetEventScore* lpTargetEventScore =
                 mProgressionManager.GetProfile()->GetTargetEvent(lpEventDataRequest->mEventId);
@@ -1692,7 +1692,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 reinterpret_cast<const RivalriesOneDataRequestEvent*>(lpEvent);
 
             CGS_ASSERT_AT(mProgressionManager.GetProgressionData(), "mProgressionManager.GetProgressionData()", CGS_ARTIST_FILE, 3811);
-            CGS_ASSERT_AT(mProgressionManager.GetProfile() != 0, "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 3812);
+            CGS_ASSERT_AT(mProgressionManager.GetProfile(), "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 3812);
 
             const BrnProgression::Rival* lpCurrentRival =
                 mProgressionManager.GetProgressionData()->FindRival(lpRivalRequest->mRivalID);
@@ -1837,7 +1837,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             {
                 break;
             }
-            CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID) != ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT,
                        "GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 3999);
 
             ShowtimeUpdateAction lShowtimeUpdateAction;
@@ -1858,7 +1858,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             {
                 break;
             }
-            CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+            CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT,
                        "GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4021);
 
             ShowtimeModeSwitchAction lShowtimeModeSwitchAction;   // +0x0D..+0x0F are never written

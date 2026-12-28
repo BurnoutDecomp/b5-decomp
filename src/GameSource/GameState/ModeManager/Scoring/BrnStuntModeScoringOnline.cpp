@@ -230,7 +230,7 @@ s32 StuntModeScoringOnline::CalculateMultiplier(const StuntInfo* lpStuntInfo,
 // ----------------------------------------------------------------------------
 void StuntModeScoringOnline::BankMultiplier(StuntInfo* lpRecentStunt)
 {
-    CGS_ASSERT_AT(lpRecentStunt != NULL, "lpRecentStunt", CGS_ARTIST_FILE, 628);
+    CGS_ASSERT_AT(lpRecentStunt, "lpRecentStunt", CGS_ARTIST_FILE, 628);
 
     // The recorded stunt's multiplier word (+0x0C) is cleared first (0x8232DE50).
     lpRecentStunt->miStuntMultiplier = 0;
@@ -271,9 +271,9 @@ bool StuntModeScoringOnline::WasStuntRecentlyPerformed(StuntInfo* lpStuntInfo)
 // ----------------------------------------------------------------------------
 int StuntModeScoringOnline::_ChainableMultipliersSort(const void* lpData1, const void* lpData2)
 {
-    CGS_ASSERT_AT(lpData1 != NULL,
+    CGS_ASSERT_AT(lpData1,
         "lpData1", CGS_ARTIST_FILE, 789 /* ARTIST 0x823136E4 */);
-    CGS_ASSERT_AT(lpData2 != NULL,
+    CGS_ASSERT_AT(lpData2,
         "lpData2", CGS_ARTIST_FILE, 790 /* ARTIST 0x82313708 */);
     CGS_ASSERT_AT(lpData1 != NULL,
         "lpChainableInfo1", CGS_ARTIST_FILE, 794 /* ARTIST 0x8231372C */);
@@ -376,7 +376,7 @@ u16 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luAwesomeStuntTypes,
 s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
                                                 f32 lfDelta)
 {
-    CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 371);
+    CGS_ASSERT_AT(lpActiveRaceCarInterface, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 371);
 
     const RaceCarState* lpLocalPlayersCarState = lpActiveRaceCarInterface->GetPlayerRaceCarState();
 
@@ -390,9 +390,9 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
     {
         if (lpActiveRaceCarInterface->IsRaceCarNetwork(leRaceCarIndex))
         {
-            CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 385);
+            CGS_ASSERT_AT(lpActiveRaceCarInterface, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 385);
             const RaceCarState* lpRaceCarState = lpActiveRaceCarInterface->GetRaceCarState(leRaceCarIndex);
-            CGS_ASSERT_AT(lpRaceCarState != NULL, "lpRaceCarState", CGS_ARTIST_FILE, 387);
+            CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 387);
 
             if (!lpRaceCarState->mbCrashing)
             {
@@ -497,7 +497,7 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
 void StuntModeScoringOnline::UpdateCarsAroundPlayerAtTakeoff(const ActiveRaceCarOutputInterface* lpRaceCar)
 {
     const RaceCarState* lpLocalPlayersCarState = lpRaceCar->GetPlayerRaceCarState();
-    CGS_ASSERT_AT(lpLocalPlayersCarState != NULL, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 722);
+    CGS_ASSERT_AT(lpLocalPlayersCarState, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 722);
 
     if (!mbCarsAroundPlayerCaptured && lpLocalPlayersCarState->mfTimeInAir > 0.0f)
     {
@@ -591,7 +591,7 @@ void StuntModeScoringOnline::Update(const ActiveRaceCarOutputInterface* lpRaceCa
     }
 
     const RaceCarState* lpLocalPlayersCarState = lpRaceCar->GetPlayerRaceCarState();
-    CGS_ASSERT_AT(lpLocalPlayersCarState != NULL, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 243);
+    CGS_ASSERT_AT(lpLocalPlayersCarState, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 243);
     if (lpLocalPlayersCarState->mfTimeInAir <= 0.0f)
     {
         if (maMultiplierData.GetLength() == 0)

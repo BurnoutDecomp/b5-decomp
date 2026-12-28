@@ -618,7 +618,7 @@ namespace BrnGui
                     reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
             }
 
-            CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1584);   // ARTIST 0x8247CA38, li r5,0x630
+            CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 1584);   // ARTIST 0x8247CA38, li r5,0x630
             mpCache->SetHudMessagingActive(true);   // X360 stb 1 @cache+0x407C (@0x8247CA58)
 
             if (mbFriendsList)
@@ -758,7 +758,7 @@ namespace BrnGui
                     // DWARF cpp:665; ARTIST 0x8247C088 tests the cursor, 0x8247C0A8 passes it in r4.
                     const GuiEventRoadRuleUpdateTargetScores* lpRRTargetUpdate =
                         reinterpret_cast<const GuiEventRoadRuleUpdateTargetScores*>(lpEvent);
-                    CGS_ASSERT_AT(lpRRTargetUpdate != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 669);   // cpp:669 (non-gating)
+                    CGS_ASSERT_AT(lpRRTargetUpdate, "lpRRTargetUpdate", CGS_ARTIST_FILE, 669);   // cpp:669 (non-gating)
                     mRoadRuleComponent.HandleRoadRuleTargetUpdate(lpRRTargetUpdate);
                 }
                 break;
@@ -933,7 +933,7 @@ namespace BrnGui
                     // DWARF cpp:906; ARTIST 0x8247BDE0 tests the cursor, 0x8247BE00 reads the show byte at 0(r23).
                     const GuiEventTogglePictureParadise* lpPPToggle =
                         reinterpret_cast<const GuiEventTogglePictureParadise*>(lpEvent);
-                    CGS_ASSERT_AT(lpPPToggle != 0, "lpPPToggle", CGS_ARTIST_FILE, 909);   // cpp:909 (non-gating)
+                    CGS_ASSERT_AT(lpPPToggle, "lpPPToggle", CGS_ARTIST_FILE, 909);   // cpp:909 (non-gating)
                     if (lpPPToggle->mbShow == true)
                     {
                         mIdentAnimator.Run("transIn");

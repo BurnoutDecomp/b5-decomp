@@ -85,7 +85,7 @@ void SoundWorldScene::Destruct()
 
 BrnSound::Logic::ResourceRegistrar& SoundWorldScene::GetResourceRegistrar()
 {
-    CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 447 /* ARTIST 0x826865B8 */);
+    CGS_ASSERT_AT(mpLogicModule, "mpLogicModule", CGS_ARTIST_FILE, 447 /* ARTIST 0x826865B8 */);
     return mpLogicModule->GetResourceRegistrar();
 }
 
@@ -148,7 +148,7 @@ void SoundWorldScene::HandleWorldZoneUnload(u16 lu16Zone)
 
 void SoundWorldScene::Update()
 {
-    CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 205);
+    CGS_ASSERT_AT(mpLogicModule, "mpLogicModule", CGS_ARTIST_FILE, 205);
     BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
         mpLogicModule->GetBrnInputStructure();
     const BrnSound::Module::Io::RootInputBuffer::SoundWorldLoadInterface& lWorldLoadInterface =
@@ -211,7 +211,7 @@ void SoundWorldScene::Update()
             if (lSoundMapZone.IsPrepared() && !lSoundMapZone.HasPackedMinAndMax())
             {
                 const BrnSound::World::StaticSoundMap* lpMap = GetZoneMap(liZoneIndex);
-                CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 273);   // l.273, then used as it stands
+                CGS_ASSERT_AT(lpMap, "lpMap", CGS_ARTIST_FILE, 273);   // l.273, then used as it stands
                 rw::math::fpu::Vector4Template<float> lPackedMinAndMax(
                     lpMap->GetMin().X(), lpMap->GetMin().Y(),
                     lpMap->GetMax().X(), lpMap->GetMax().Y());
@@ -275,7 +275,7 @@ s32 SoundWorldScene::Query(Vector3 lQueryPos, f32 lfRadius,
                "SoundWorldScene : You must supply a positive radius.", CGS_ARTIST_FILE, 473);
     QueryInfo lQueryInfo;
     lQueryInfo.Construct(lQueryPos, lfRadius, lpEntitiesOut, liMaxEntities, lbDrawDebug);
-    CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 478);   // l.478
+    CGS_ASSERT_AT(mpLogicModule, "mpLogicModule", CGS_ARTIST_FILE, 478);   // l.478
     BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer = mpLogicModule->GetBrnInputStructure();
     if (lpInputBuffer->GetUpdateInfo()->mData[0] == 0)
     {
@@ -316,7 +316,7 @@ s32 SoundWorldScene::Query(Vector3 lQueryPos, f32 lfRadius,
 void SoundWorldScene::QuerySoundMap(QueryInfo& lQueryInfo,
                                     const BrnSound::World::StaticSoundMap* lpMap) const
 {
-    CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 532);
+    CGS_ASSERT_AT(lpMap, "lpMap", CGS_ARTIST_FILE, 532);
     f32 lfSubRegionSize = lpMap->GetSubRegionSize();
     f32 lfExtraSubRegions =
         static_cast<f32>(std::ceil(lQueryInfo.mfRadius / lfSubRegionSize));

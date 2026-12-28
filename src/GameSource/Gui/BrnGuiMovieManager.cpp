@@ -226,7 +226,7 @@ namespace BrnGui
 
     void MovieManager::DestroyMemoryResourceAndDescriptor()
     {
-        CGS_ASSERT_AT(mResourceAllocatorResource.m_baseResources[0] != 0,
+        CGS_ASSERT_AT(mResourceAllocatorResource.GetMemoryResource(),
             "mResourceAllocatorResource.GetMemoryResource()",
                 CGS_ARTIST_FILE, 582 /* ARTIST 0x824F9648 */);
 
@@ -260,43 +260,43 @@ namespace BrnGui
         {
             case CgsLanguage::E_LANGUAGE_FRENCH:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH);
-                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 798);
+                CGS_ASSERT_AT(lpVideoFile, "lpVideoFile", CGS_ARTIST_FILE, 798);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_FRENCH))
                     mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_FRENCH;
                 break;
             case CgsLanguage::E_LANGUAGE_GERMAN:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN);
-                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 810);
+                CGS_ASSERT_AT(lpVideoFile, "lpVideoFile", CGS_ARTIST_FILE, 810);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_GERMAN))
                     mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_GERMAN;
                 break;
             case CgsLanguage::E_LANGUAGE_ITALIAN:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN);
-                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 822);
+                CGS_ASSERT_AT(lpVideoFile, "lpVideoFile", CGS_ARTIST_FILE, 822);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ITALIAN))
                     mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_ITALIAN;
                 break;
             case CgsLanguage::E_LANGUAGE_JAPANESE:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE);
-                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 834);
+                CGS_ASSERT_AT(lpVideoFile, "lpVideoFile", CGS_ARTIST_FILE, 834);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_JAPANESE))
                     mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_JAPANESE;
                 break;
             case CgsLanguage::E_LANGUAGE_SPANISH:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH);
-                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 846);
+                CGS_ASSERT_AT(lpVideoFile, "lpVideoFile", CGS_ARTIST_FILE, 846);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_SPANISH))
                     mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_SPANISH;
                 break;
             default:
                 lpVideoFile = mpVideoDataResource->GetVideoFile(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH);
-                CGS_ASSERT_AT(lpVideoFile != 0, "lpVideoFile", CGS_ARTIST_FILE, 786);
+                CGS_ASSERT_AT(lpVideoFile, "lpVideoFile", CGS_ARTIST_FILE, 786);
                 if (lpVideoFile->IsLocalisedSoundAvailable(CgsResource::VideoDataResource::E_VIDEOLANGUAGE_ENGLISH))
                     mpcLanguageCode = CgsGraphics::MoviePlayer::KPC_LANGUAGE_CODE_ENGLISH;
                 break;
         }
 
-        CGS_ASSERT_AT(mpcLanguageCode != 0,
+        CGS_ASSERT_AT(mpcLanguageCode,
             "mpcLanguageCode", CGS_ARTIST_FILE, 856);
 
         // ARTIST QueueNextMovie: StrCpy of "VIDEOS\\" then StrCat of the file name (the StrCat assert is
@@ -389,11 +389,11 @@ namespace BrnGui
             const CgsModule::Event* lpEvent = 0;
             s32 liSize;
             const s32 liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-            CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 393);
-            CGS_ASSERT_AT(liEventId == 4, "liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE", CGS_ARTIST_FILE, 394);
+            CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 393);
+            CGS_ASSERT_AT(liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE, "liEventId == CgsResource::ResourceIO::EVENT_ACQUIRERESOURCE", CGS_ARTIST_FILE, 394);
             const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-            CGS_ASSERT_AT(lpAcquire->miEventId == KI_VIDEO_DATA_RESOURCE_EVENT_ID,
+            CGS_ASSERT_AT(KI_VIDEO_DATA_RESOURCE_EVENT_ID == lpAcquire->GetEventId(),
                        "KI_VIDEO_DATA_RESOURCE_EVENT_ID == lpAcquire->GetEventId()", CGS_ARTIST_FILE, 400);
             // ARTIST 0x82507DCC hands the event's handle (+0x18) straight to CreateFromHandle.
             mpVideoDataResource = lpAcquire->GetHandle();

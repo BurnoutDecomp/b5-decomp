@@ -209,9 +209,9 @@ namespace CgsNetwork
         DataIDToMemoryAddr* lpaDataIDToMemAddrs,
         int32_t liSize)
     {
-        CGS_ASSERT_AT(lpaDataIDToMemAddrs != 0, "lpaDataIDToMemAddrs", CGS_ARTIST_FILE, 243 /* ARTIST 0x828916FC */);
+        CGS_ASSERT_AT(lpaDataIDToMemAddrs, "lpaDataIDToMemAddrs", CGS_ARTIST_FILE, 243 /* ARTIST 0x828916FC */);
         CGS_ASSERT_AT(mpaDataIDToMemAddrs == 0, "mpaDataIDToMemAddrs == NULL", CGS_ARTIST_FILE, 244 /* ARTIST 0x82891724 */);
-        CGS_ASSERT_AT(mpServerInterface != 0, "mpServerInterface", CGS_ARTIST_FILE, 245 /* ARTIST 0x8289174C */);
+        CGS_ASSERT_AT(mpServerInterface, "mpServerInterface", CGS_ARTIST_FILE, 245 /* ARTIST 0x8289174C */);
 
         miMemAddrTableSize   = liSize;                     // +0x1C  (a4)
         miRequestedNewsIndex = liRequestIndex;             // +0x20  (a2)
@@ -294,7 +294,7 @@ namespace CgsNetwork
         char        lacBoolValue[6] = "";   // PS3 :400 copies the first byte from the empty literal
         const char* lpacStringValue;
 
-        CGS_ASSERT_AT(lpacConfigData != 0,
+        CGS_ASSERT_AT(NULL != lpacConfigData,
             "NULL != lpacConfigData",
             CGS_ARTIST_FILE, 416 /* ARTIST 0x8287AED4 */);
         CGS_ASSERT_AT(mpaDataIDToMemAddrs != 0,
