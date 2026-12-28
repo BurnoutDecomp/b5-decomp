@@ -1,9 +1,9 @@
 // DirtySDK 5.5.3 dirtynet.c (DecFIGS core/source/dirtysock/dirtynet.c): the platform-independent address helpers and
 // the byte-order functions; ARTIST 0x82B2D2D8..0x82B2D718. The platform half (SocketHost, SocketGetLocalAddr) stays
 // in x360/dirtynet_addr_x360.cpp. DirtySDK is C, so the unit is a C source.
+#include <xtl.h>
 #include "dirtylib.h"
 #include "dirtynet.h"
-#include <xtl.h>
 #include <string.h>
 
 // dirtynet.c:74. ARTIST 0x82B2D2D8: match the platform address payload after its family.

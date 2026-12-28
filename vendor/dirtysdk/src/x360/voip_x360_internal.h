@@ -6,12 +6,12 @@
 // voip/voipconnection.c; ARTIST keeps them apart: Voip* at 0x82B28688.., VoipConnection* at
 // 0x82B39908..). The memory-group accessors live in voippriv_x360.c.
 
+#include <xtl.h>
 #include "voip.h"
 #include "dirtylib.h"
 #include "dirtymem.h"
 #include "netconn.h"
 #include "dirtylib_x360_internal.h"
-#include <xtl.h>
 #include <winsockx.h>
 #include <xbox.h>
 #include <xaudio.h>

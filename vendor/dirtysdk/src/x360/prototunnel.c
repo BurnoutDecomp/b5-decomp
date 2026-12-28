@@ -1,6 +1,7 @@
 // DirtySDK 5.5.3 core/source/proto/prototunnel.c, a C file as DWARF has it (ARTIST 0x82B2D7A8..0x82B2F5B0).
 // The static functions carry their DWARF names, locals and order.
 
+#include <xtl.h>
 #include "prototunnel.h"
 #include "cryptarc4.h"
 #include "dirtymem.h"

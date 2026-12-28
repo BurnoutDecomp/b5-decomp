@@ -1,5 +1,6 @@
 // DirtySDK native X360 CommSRP; ARTIST 82B3DD68 and direct lifecycle.
 
+#include <xtl.h>
 #include "commall_x360_internal.h"
 #include "dirtylib_x360_internal.h"
 #include "dirtymem.h"

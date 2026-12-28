@@ -250,7 +250,7 @@ s32 HLBApiConnect(HLBApiRefT* pApi, const char* strServer, s32 iPort,
                              const char* strKey, const char* strRsrc);
 
 static void HLBApiFriendsChanged(XnFriendsRef* pFriendRef, s32 iChangeCount,
-                          s32 iInitialised, const void* pChanges,
+                          s32 iInitialised, const XnFriendsChange* pChanges,
                           void* pUserData);
 static s32 HLBRosterSort(void* pSortRef, s32 iSortContext,
                   void* pRecord1, void* pRecord2);
@@ -450,20 +450,12 @@ static s32 HLBRosterSort(void* pSortRef, s32 iSortContext,
     return (iState1 > iState2) ? -1 : 1;
 }
 
-static s32 HLBChangeAction(const u8* pChange)
-{
-    s32 iAction;
-    memcpy(&iAction, pChange + 0x10, sizeof(iAction));
-    return iAction;
-}
-
 static void HLBApiFriendsChanged(XnFriendsRef* pFriendRef, s32 iChangeCount,
-                          s32 iInitialised, const void* pChanges,
+                          s32 iInitialised, const XnFriendsChange* pChanges,
                           void* pUserData)
 {
     HLBApiRefT* pApi = (HLBApiRefT*)pUserData;
     s32 i;
-    const u8* pChange = (const u8*)pChanges;
     void* pFriend;
     s32 iBuddy;
     HLBBudT* pOldBuddy;
@@ -474,14 +466,12 @@ static void HLBApiFriendsChanged(XnFriendsRef* pFriendRef, s32 iChangeCount,
     {
         return;
     }
-    for (i = 0; i < iChangeCount; ++i, pChange += 0x18)
+    for (i = 0; i < iChangeCount; ++i)
     {
-        if (HLBChangeAction(pChange) == 0x43)
+        if (pChanges[i].iAction == 'C')
         {
-            pFriend = XnFriendsGetFriendByName(pApi->pXnFriends,
-                                               (const char*)pChange);
-            iBuddy = _HLBListGetIndexByName(pApi,
-                                           (const char*)pChange);
+            pFriend = XnFriendsGetFriendByName(pApi->pXnFriends, pChanges[i].strName);
+            iBuddy = _HLBListGetIndexByName(pApi, pChanges[i].strName);
             pOldBuddy = HLBListGetBuddyByIndex(pApi, iBuddy);
             if (pFriend == 0)
             {
@@ -506,7 +496,7 @@ static void HLBApiFriendsChanged(XnFriendsRef* pFriendRef, s32 iChangeCount,
     {
         HLBApiDebugPrintf(pApi,
                           "HLBApi::**Friend Changed CB, count = %d, name =%s, act=%c\n",
-                          iChangeCount, (const u8*)pChanges + i * 0x18, HLBChangeAction((const u8*)pChanges + i * 0x18));
+                          iChangeCount, pChanges[i].strName, pChanges[i].iAction);
     }
     if (iChangeCount > 0)
     {

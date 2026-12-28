@@ -1,6 +1,7 @@
 // DirtySDK 5.5.3 core/source/proto/protossl.c, a C file as DWARF has it (ARTIST 0x82B356A0..0x82B38200).
 // The static functions carry their DWARF names, locals and order.
 
+#include <xtl.h>
 #include "protossl.h"
 #include "protoname.h"
 #include "cryptarc4.h"
@@ -11,7 +12,6 @@
 #include "dirtylib.h"
 #include "dirtylib_x360_internal.h"
 #include "dirtynet.h"
-#include <xtl.h>
 #include <stddef.h>
 #include <string.h>
 #include <stdlib.h>

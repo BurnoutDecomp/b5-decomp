@@ -7,8 +7,15 @@
 // Private X360 XnFriends contract shared by the provider and HLB adapter.
 typedef struct XnFriendsRef XnFriendsRef;   // DirtySDK is C
 struct XnFriendsRef;
+// One entry of the change list a callback gets (24 bytes, ARTIST 0x82B28434 and 0x82B28478).
+typedef struct XnFriendsChange
+{
+    char strName[16];
+    s32 iAction;    // 'A' added, 'C' changed, 'D' deleted
+    u32 uFlags;
+} XnFriendsChange;
 typedef void (*XnFriendsChangeCallback)(XnFriendsRef* pFriendRef, s32 iChangeCount,
-                                        s32 iInitialised, const void* pChanges,
+                                        s32 iInitialised, const XnFriendsChange* pChanges,
                                         void* pUserData);
 
 #ifdef __cplusplus

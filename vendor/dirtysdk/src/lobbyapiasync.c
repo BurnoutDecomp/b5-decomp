@@ -69,61 +69,17 @@ static LobbyApiAsyncEntryT _LobbyApi_AsyncTable[21] =
     { 0, NULL }
 };
 
-static void _LobbyApiAsyncProcess_ses(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+static void _LobbyApiAsyncProcessRoomChange(LobbyApiRefT* pLobbyApi, int32_t iRoom,
+                                            const char* pName, int32_t iPop, int32_t iInGame,
+                                            int32_t iFlags, int32_t iGameCount)
 {
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'play', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_mgm(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'game', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_bud(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'budd', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_mlg(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'mlog', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_koh(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'koth', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_kik(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'kick', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_ctl(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'ctrl', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_ils(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'ilsg', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_msg(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    int32_t iKind;
-
-    iKind = 'chat';
-    iCode = TagFieldGetFlags(TagFieldFind(pData, "F"), 0);
-    if ((iCode & 0x4) != 0)
-    {
-        iKind = 'cast';
-    }
-    if ((iCode & 0x10000) != 0)
-    {
-        iKind = 'priv';
-    }
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_CHAT, iKind, iCode, pData);
+    pLobbyApi->roomidx = iRoom;
+    LobbyApiPopul(pLobbyApi, iRoom, iPop, iInGame, iGameCount);
+    ds_strnzcpy(pLobbyApi->roomname, pName, sizeof(pLobbyApi->roomname));
+    pLobbyApi->roomflags = iFlags;
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'move', 0, pLobbyApi->roomname);
+    LobbyApiListFlush(pLobbyApi, 1);
+    LobbyApiListFlush(pLobbyApi, 4);
 }
 
 static void _LobbyApiAsyncProcess_agm(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
@@ -178,6 +134,16 @@ static void _LobbyApiAsyncProcess_agm(LobbyApiRefT* pLobbyApi, char* pData, int3
     }
 }
 
+static void _LobbyApiAsyncProcess_bud(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'budd', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_ctl(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'ctrl', iCode, pData);
+}
+
 static void _LobbyApiAsyncProcess_gam(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
 {
     DispListRef* pDispList;
@@ -226,6 +192,123 @@ static void _LobbyApiAsyncProcess_gam(LobbyApiRefT* pLobbyApi, char* pData, int3
             LobbyApiListObjectUpdate(pLobbyApi, 3, pPlay, -1);
             DirtyMemFree(pPlay, 'lasc', pLobbyApi->iMemGroup);
         }
+    }
+}
+
+static void _LobbyApiAsyncProcess_ils(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'ilsg', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_koh(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'koth', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_kik(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'kick', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_mgm(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'game', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_mlg(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'mlog', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_msg(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    int32_t iKind;
+
+    iKind = 'chat';
+    iCode = TagFieldGetFlags(TagFieldFind(pData, "F"), 0);
+    if ((iCode & 0x4) != 0)
+    {
+        iKind = 'cast';
+    }
+    if ((iCode & 0x10000) != 0)
+    {
+        iKind = 'priv';
+    }
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_CHAT, iKind, iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_pop(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    char strList[768];
+    char* pStr;
+    char strList2[384];
+    char* pStr2;
+    char strList3[384];
+    char* pStr3;
+    int32_t iIdx;
+    int32_t iPopul;
+    int32_t iInGame;
+    int32_t iGameCount;
+
+    if (LobbyApiListGetHash(pLobbyApi, 0) == NULL)
+    {
+        return;
+    }
+    TagFieldGetString(TagFieldFind(pData, "Z"), strList, sizeof(strList), "");
+    TagFieldGetString(TagFieldFind(pData, "G"), strList2, sizeof(strList2), "");
+    TagFieldGetString(TagFieldFind(pData, "GC"), strList3, sizeof(strList3), "");
+
+    for (pStr = strList, pStr2 = strList2, pStr3 = strList3; *pStr != '\0'; )
+    {
+        for (iIdx = 0; (*pStr >= '0') && (*pStr <= '9'); pStr++)
+        {
+            iIdx = (*pStr & 0xf) + (10 * iIdx);
+        }
+        if (iIdx == 0)
+        {
+            break;
+        }
+        if (*pStr != '\0')
+        {
+            pStr++;
+        }
+
+        for (iPopul = 0; (*pStr >= '0') && (*pStr <= '9'); pStr++)
+        {
+            iPopul = (*pStr & 0xf) + (10 * iPopul);
+        }
+        if (*pStr != '\0')
+        {
+            pStr++;
+        }
+
+        for (iInGame = 0; *pStr2 != '\0'; pStr2++)
+        {
+            if ((*pStr2 < '0') || (*pStr2 > '9'))
+            {
+                break;
+            }
+            iInGame = (*pStr2 & 0xf) + (10 * iInGame);
+        }
+        if (*pStr2 != '\0')
+        {
+            pStr2++;
+        }
+
+        for (iGameCount = 0; *pStr3 != '\0'; pStr3++)
+        {
+            if ((*pStr3 < '0') || (*pStr3 > '9'))
+            {
+                break;
+            }
+            iGameCount = (*pStr3 & 0xf) + (10 * iGameCount);
+        }
+        if (*pStr3 != '\0')
+        {
+            pStr3++;
+        }
+
+        LobbyApiPopul(pLobbyApi, iIdx, iPopul, iInGame, iGameCount);
     }
 }
 
@@ -302,6 +385,50 @@ static void _LobbyApiAsyncProcess_rom(LobbyApiRefT* pLobbyApi, char* pData, int3
         }
     }
 }
+
+static void _LobbyApiAsyncProcess_ses(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'play', iCode, pData);
+}
+
+static void _LobbyApiAsyncProcess_snp(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+{
+    DispListRef* pDispList;
+    DispListT* pDispElem;
+    LobbyApiRankRecordT* pRank;
+    HasherRef* pHash;
+    int32_t iListOp;
+
+    if ((pLobbyApi->snapchan < 5) || (pLobbyApi->snapchan > 8))
+    {
+        return;
+    }
+    if ((pHash = LobbyApiListGetHash(pLobbyApi, pLobbyApi->snapchan)) == NULL)
+    {
+        return;
+    }
+    pRank = (LobbyApiRankRecordT*)DirtyMemAlloc(sizeof(*pRank), 'lasc', pLobbyApi->iMemGroup);
+    LobbyApiExtractRankRecord(pRank, pData, pLobbyApi->user.name);
+    pDispList = LobbyApiListGetDisp(pLobbyApi, pLobbyApi->snapchan);
+    if ((pDispElem = HashStrFind(pHash, pRank->strName)) == NULL)
+    {
+        pDispElem = DispListAdd(pDispList, pRank);
+        HashStrAdd(pHash, pRank->strName, pDispElem);
+        iListOp = 1;
+    }
+    else
+    {
+        LobbyApiRankRecordT* pExist = (LobbyApiRankRecordT*)DispListGet(pDispList, pDispElem);
+
+        memcpy(pExist, pRank, sizeof(*pRank));
+        DispListSet(pDispList, pDispElem, pExist);
+        DirtyMemFree(pRank, 'lasc', pLobbyApi->iMemGroup);
+        pRank = pExist;
+        iListOp = 0;
+    }
+    LobbyApiListObjectUpdate(pLobbyApi, pLobbyApi->snapchan, pRank, iListOp);
+}
+
 static void _LobbyApiAsyncProcess_sst(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
 {
     LobbyApiServerStatT* pStats = &pLobbyApi->serverStats;
@@ -320,59 +447,6 @@ static void _LobbyApiAsyncProcess_sst(LobbyApiRefT* pLobbyApi, char* pData, int3
     pStats->uGamesCompleted = (u32)TagFieldGetNumber(TagFieldFind(pData, "GCM"),
                                                      (s32)pStats->uGamesCompleted);
     LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'stat', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_ust(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    int32_t iIdx;
-
-    iIdx = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
-    if (TagFieldFind(pData, "N") != NULL)
-    {
-        if ((pLobbyApi->UserSet.iIdent == 0) || (pLobbyApi->UserSet.iIdent == iIdx))
-        {
-            LobbyApiExtractUserSet(&pLobbyApi->UserSet, pData);
-        }
-    }
-    else if (pLobbyApi->UserSet.iIdent == iIdx)
-    {
-        memset(&pLobbyApi->UserSet, 0, sizeof(pLobbyApi->UserSet));
-    }
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'uset', iCode, pData);
-}
-
-static void _LobbyApiAsyncProcess_uss(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    DispListRef* pDispList;
-    DispListT* pDispElem;
-    HasherRef* pHash;
-    LobbyApiUserSetT* pSet;
-    int32_t iListOp;
-
-    if ((pHash = LobbyApiListGetHash(pLobbyApi, 9)) == NULL)
-    {
-        return;
-    }
-    pSet = (LobbyApiUserSetT*)DirtyMemAlloc(sizeof(*pSet), 'lasc', pLobbyApi->iMemGroup);
-    LobbyApiExtractUserSet(pSet, pData);
-    pDispList = LobbyApiListGetDisp(pLobbyApi, 9);
-    if ((pDispElem = HashStrFind(pHash, pSet->strName)) == NULL)
-    {
-        pDispElem = DispListAdd(pDispList, pSet);
-        HashStrAdd(pHash, pSet->strName, pDispElem);
-        iListOp = 1;
-    }
-    else
-    {
-        LobbyApiUserSetT* pExist = (LobbyApiUserSetT*)DispListGet(pDispList, pDispElem);
-
-        memcpy(pExist, pSet, sizeof(*pSet));
-        DispListSet(pDispList, pDispElem, pExist);
-        DirtyMemFree(pSet, 'lasc', pLobbyApi->iMemGroup);
-        pSet = pExist;
-        iListOp = 0;
-    }
-    LobbyApiListObjectUpdate(pLobbyApi, 9, pSet, iListOp);
 }
 
 static void _LobbyApiAsyncProcess_usm(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
@@ -484,54 +558,57 @@ static void _LobbyApiAsyncProcess_usr(LobbyApiRefT* pLobbyApi, char* pData, int3
                   TagFieldGetNumber(TagFieldFind(pData, "RGC"), -1));
 }
 
-static void _LobbyApiAsyncProcess_snp(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
+static void _LobbyApiAsyncProcess_uss(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
 {
     DispListRef* pDispList;
     DispListT* pDispElem;
-    LobbyApiRankRecordT* pRank;
     HasherRef* pHash;
+    LobbyApiUserSetT* pSet;
     int32_t iListOp;
 
-    if ((pLobbyApi->snapchan < 5) || (pLobbyApi->snapchan > 8))
+    if ((pHash = LobbyApiListGetHash(pLobbyApi, 9)) == NULL)
     {
         return;
     }
-    if ((pHash = LobbyApiListGetHash(pLobbyApi, pLobbyApi->snapchan)) == NULL)
+    pSet = (LobbyApiUserSetT*)DirtyMemAlloc(sizeof(*pSet), 'lasc', pLobbyApi->iMemGroup);
+    LobbyApiExtractUserSet(pSet, pData);
+    pDispList = LobbyApiListGetDisp(pLobbyApi, 9);
+    if ((pDispElem = HashStrFind(pHash, pSet->strName)) == NULL)
     {
-        return;
-    }
-    pRank = (LobbyApiRankRecordT*)DirtyMemAlloc(sizeof(*pRank), 'lasc', pLobbyApi->iMemGroup);
-    LobbyApiExtractRankRecord(pRank, pData, pLobbyApi->user.name);
-    pDispList = LobbyApiListGetDisp(pLobbyApi, pLobbyApi->snapchan);
-    if ((pDispElem = HashStrFind(pHash, pRank->strName)) == NULL)
-    {
-        pDispElem = DispListAdd(pDispList, pRank);
-        HashStrAdd(pHash, pRank->strName, pDispElem);
+        pDispElem = DispListAdd(pDispList, pSet);
+        HashStrAdd(pHash, pSet->strName, pDispElem);
         iListOp = 1;
     }
     else
     {
-        LobbyApiRankRecordT* pExist = (LobbyApiRankRecordT*)DispListGet(pDispList, pDispElem);
+        LobbyApiUserSetT* pExist = (LobbyApiUserSetT*)DispListGet(pDispList, pDispElem);
 
-        memcpy(pExist, pRank, sizeof(*pRank));
+        memcpy(pExist, pSet, sizeof(*pSet));
         DispListSet(pDispList, pDispElem, pExist);
-        DirtyMemFree(pRank, 'lasc', pLobbyApi->iMemGroup);
-        pRank = pExist;
+        DirtyMemFree(pSet, 'lasc', pLobbyApi->iMemGroup);
+        pSet = pExist;
         iListOp = 0;
     }
-    LobbyApiListObjectUpdate(pLobbyApi, pLobbyApi->snapchan, pRank, iListOp);
+    LobbyApiListObjectUpdate(pLobbyApi, 9, pSet, iListOp);
 }
-static void _LobbyApiAsyncProcessRoomChange(LobbyApiRefT* pLobbyApi, int32_t iRoom,
-                                            const char* pName, int32_t iPop, int32_t iInGame,
-                                            int32_t iFlags, int32_t iGameCount)
+
+static void _LobbyApiAsyncProcess_ust(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
 {
-    pLobbyApi->roomidx = iRoom;
-    LobbyApiPopul(pLobbyApi, iRoom, iPop, iInGame, iGameCount);
-    ds_strnzcpy(pLobbyApi->roomname, pName, sizeof(pLobbyApi->roomname));
-    pLobbyApi->roomflags = iFlags;
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'move', 0, pLobbyApi->roomname);
-    LobbyApiListFlush(pLobbyApi, 1);
-    LobbyApiListFlush(pLobbyApi, 4);
+    int32_t iIdx;
+
+    iIdx = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
+    if (TagFieldFind(pData, "N") != NULL)
+    {
+        if ((pLobbyApi->UserSet.iIdent == 0) || (pLobbyApi->UserSet.iIdent == iIdx))
+        {
+            LobbyApiExtractUserSet(&pLobbyApi->UserSet, pData);
+        }
+    }
+    else if (pLobbyApi->UserSet.iIdent == iIdx)
+    {
+        memset(&pLobbyApi->UserSet, 0, sizeof(pLobbyApi->UserSet));
+    }
+    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT, 'uset', iCode, pData);
 }
 
 static void _LobbyApiAsyncProcess_who(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
@@ -561,81 +638,6 @@ static void _LobbyApiAsyncProcess_who(LobbyApiRefT* pLobbyApi, char* pData, int3
         iRoomFlags = TagFieldGetFlags(TagFieldFind(pData, "RF"), 0);
         _LobbyApiAsyncProcessRoomChange(pLobbyApi, iRoom, strRoomName, iPopul, iInGame,
                                         iRoomFlags, iGameCount);
-    }
-}
-
-static void _LobbyApiAsyncProcess_pop(LobbyApiRefT* pLobbyApi, char* pData, int32_t iCode)
-{
-    char strList[768];
-    char* pStr;
-    char strList2[384];
-    char* pStr2;
-    char strList3[384];
-    char* pStr3;
-    int32_t iIdx;
-    int32_t iPopul;
-    int32_t iInGame;
-    int32_t iGameCount;
-
-    if (LobbyApiListGetHash(pLobbyApi, 0) == NULL)
-    {
-        return;
-    }
-    TagFieldGetString(TagFieldFind(pData, "Z"), strList, sizeof(strList), "");
-    TagFieldGetString(TagFieldFind(pData, "G"), strList2, sizeof(strList2), "");
-    TagFieldGetString(TagFieldFind(pData, "GC"), strList3, sizeof(strList3), "");
-
-    for (pStr = strList, pStr2 = strList2, pStr3 = strList3; *pStr != '\0'; )
-    {
-        for (iIdx = 0; (*pStr >= '0') && (*pStr <= '9'); pStr++)
-        {
-            iIdx = (*pStr & 0xf) + (10 * iIdx);
-        }
-        if (iIdx == 0)
-        {
-            break;
-        }
-        if (*pStr != '\0')
-        {
-            pStr++;
-        }
-
-        for (iPopul = 0; (*pStr >= '0') && (*pStr <= '9'); pStr++)
-        {
-            iPopul = (*pStr & 0xf) + (10 * iPopul);
-        }
-        if (*pStr != '\0')
-        {
-            pStr++;
-        }
-
-        for (iInGame = 0; *pStr2 != '\0'; pStr2++)
-        {
-            if ((*pStr2 < '0') || (*pStr2 > '9'))
-            {
-                break;
-            }
-            iInGame = (*pStr2 & 0xf) + (10 * iInGame);
-        }
-        if (*pStr2 != '\0')
-        {
-            pStr2++;
-        }
-
-        for (iGameCount = 0; *pStr3 != '\0'; pStr3++)
-        {
-            if ((*pStr3 < '0') || (*pStr3 > '9'))
-            {
-                break;
-            }
-            iGameCount = (*pStr3 & 0xf) + (10 * iGameCount);
-        }
-        if (*pStr3 != '\0')
-        {
-            pStr3++;
-        }
-
-        LobbyApiPopul(pLobbyApi, iIdx, iPopul, iInGame, iGameCount);
     }
 }
 

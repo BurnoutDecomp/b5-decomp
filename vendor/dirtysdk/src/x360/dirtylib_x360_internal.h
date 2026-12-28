@@ -1,16 +1,12 @@
 #ifndef DIRTYSDK_DIRTYLIB_X360_INTERNAL_H
 #define DIRTYSDK_DIRTYLIB_X360_INTERNAL_H
 #include "types.hpp"
-#include <xtl.h>
+// DWARF dirtylib.h:229: words only; the platform file lays its private record (NetCritPrivT) over them. 40 bytes on X360.
 typedef struct NetCritT NetCritT;   // DirtySDK is C
 struct NetCritT
 {
-    DWORD owner;
-    u32 count;
-    LONG lock;
-    CRITICAL_SECTION section;
+    s32 data[10];
 };
-CGS_STATIC_ASSERT((sizeof(NetCritT) == 40), "X360 NetCritT size");
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -21,12 +21,6 @@ struct XnFriendsSnapshot
     s32 iCount;
     XONLINE_FRIEND aFriends[100];
 };
-struct XnFriendsChange
-{
-    char strName[16];
-    s32 iAction;
-    u32 uFlags;
-};
 struct XnFriendsRef
 {
     s32 iMemGroup;

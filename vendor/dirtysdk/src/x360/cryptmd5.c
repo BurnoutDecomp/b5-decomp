@@ -19,11 +19,8 @@ static char* _MD5_HexChars = "0123456789abcdef";
 #define II(a, b, c, d, x, s, ac) { (a) += MD5_I(b, c, d); (a) += (x); (a) += (u32)(ac); (a) = MD5_ROTATE_LEFT(a, s); (a) += (b); }
 
 // ARTIST 0x82B408B8, cryptmd5.c:135. The 64 steps are the unrolled RFC 1321 rounds; every step reads its word through
-// DWARF's volatile pVector (one lwz per use, in step order). The word loop (0x82B408C8..0x82B40910) decrements the
-// block pointer once per byte, sequenced through DWARF's local a: one expression with four *--pBlock is unsequenced and
-// the XDK folds the four loads into a multiply.
-// Remaining difference (nonmatching 72.7): ARTIST adds x + (F + a) where ours adds (F + a) + x, and the eight F/G
-// operand pairs (xor) come out in the opposite order; no macro spelling changes either (D18: nothing evidenced found).
+// DWARF's volatile pVector (one lwz per use, in step order). The word loop (PS3 :154..:162,
+// ARTIST 0x82B408C8..0x82B40910) builds each word in b, one statement per byte.
 static void _CryptMD5Transform(CryptMD5T* pContext, const u8* pBlock)
 {
     u32 a;
@@ -31,20 +28,19 @@ static void _CryptMD5Transform(CryptMD5T* pContext, const u8* pBlock)
     u32 c;
     u32 d;
     u32 uData[16];
-    // DWARF cryptmd5.c:143 declares pVector as uint32_t volatile*
-    u32 volatile* pVector;
+    // DWARF cryptmd5.c:143 declares pVector as uint32_t volatile*; the PS3 line sets it to the block
+    u32 volatile* pVector = (u32 volatile*)pBlock;
 
     pBlock += 64;
     pVector = uData + 16;
-    do
+    while (pVector != uData)
     {
-        pVector--;
-        a = *--pBlock;
-        a = (a << 8) + *--pBlock;
-        a = (a << 8) + *--pBlock;
-        a = (a << 8) + *--pBlock;
-        *pVector = a;
-    } while (pVector != uData);
+        b = *--pBlock;
+        b = (b << 8) + *--pBlock;
+        b = (b << 8) + *--pBlock;
+        b = (b << 8) + *--pBlock;
+        *--pVector = b;
+    }
 
     a = pContext->uRegs[0];
     b = pContext->uRegs[1];

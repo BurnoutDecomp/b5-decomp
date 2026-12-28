@@ -5,7 +5,6 @@
 #include "dirtymem.h"
 #include "dirtylib.h"
 #include "dirtynet.h"
-#include <xtl.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -122,17 +121,19 @@ static void CommUDPRememberPeer(CommUDPRef* ref, sockaddr* sin)
     NetPrintfCode("commudp: peer=%s:%d ", SocketInAddrGetText(ref->common.peerip), ref->common.peerport);
     NetPrintfCode("commudp: host=%s:%d\n", SocketInAddrGetText(ref->common.hostip), ref->common.hostport);
 }
-// commudp.c:378, inlined at ARTIST82B3E084
+// commudp.c:378, inlined at ARTIST82B3E084. X360 only behind the first line: what the ports add to the header, the padding to
+// eight bytes and 16 more; ARTIST 0x82B3E104 adds the padding to the header size before the running total.
 static s32 _CommUDPOverhead(CommUDPRef* ref, s32 pktlen)
 {
     s32 overhead = 28;
     if (ref->common.hostport != 1000 || ref->common.peerport != 1000)
     {
         if (ref->common.hostport > 1000 && ref->common.hostport < 1255 &&
-            ref->common.peerport > 1000 && ref->common.peerport < 1255) overhead = 30;
-        else overhead = 32;
+            ref->common.peerport > 1000 && ref->common.peerport < 1255) overhead += 2;
+        else overhead += 4;
     }
-    return overhead + ((8 - (pktlen % 8)) % 8) + 16;
+    overhead += (8 - (pktlen % 8)) % 8;
+    return overhead + 16;
 }
 // ARTIST82B3DFD8 (commudp.c:432): send one packet and account for it.
 static s32 _CommUDPWrite(CommUDPRef* ref, RawUDPPacketT* packet, sockaddr* peeraddr, u32 currtick)

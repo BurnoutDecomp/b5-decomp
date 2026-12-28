@@ -1,5 +1,6 @@
 // DirtySDK native ProtoAdvt discovery owner, ARTIST82B3B348..82B3BF80.
 
+#include <xtl.h>
 #include "protoadvt.h"
 #include "dirtylib_x360_internal.h"
 #include "dirtymem.h"

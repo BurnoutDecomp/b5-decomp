@@ -1,9 +1,20 @@
 // DirtySDK 5.5.3 X360 dirtylib platform core, recovered from ARTIST.
+#include <xtl.h>
 #include "dirtylib.h"
 #include "dirtylib_x360_internal.h"
 
 #include <stdarg.h>
 #include <stdio.h>
+
+// The private record of a critical section (DWARF dirtylibps3.c:40 NetCritPrivT; the X360 fields follow ARTIST 0x82B29A28).
+typedef struct NetCritPrivT
+{
+    DWORD iThreadId;
+    u32 uAccessCt;   // compared unsigned (ARTIST 0x82B29C24 cmplwi)
+    LONG iLock;
+    CRITICAL_SECTION Section;
+} NetCritPrivT;
+CGS_STATIC_ASSERT((sizeof(NetCritPrivT) == sizeof(NetCritT)), "NetCritT holds the private record");
 
 // ARTIST 82F82BDC initializes the print dispatch slot to NetPrintfCode.
 s32 (*_NetLib_pPrintf)(const char* pFormat, ...) = NetPrintfCode;
@@ -76,42 +87,44 @@ s32 NetPrintfCode(const char* pFormat, ...)
     return 0;
 }
 
-void NetCritInit(NetCritT* crit, const char* pCritName)
+void NetCritInit(NetCritT* pCrit, const char* pCritName)
 {
-    if (!crit) crit = &_NetLib_GlobalCrit;
-    crit->owner = 0;
-    crit->count = 0;
-    crit->lock = 0;
-    InitializeCriticalSection(&crit->section);
+    NetCritPrivT* pPriv = (NetCritPrivT*)(pCrit ? pCrit : &_NetLib_GlobalCrit);
+    pPriv->iThreadId = 0;
+    pPriv->uAccessCt = 0;
+    pPriv->iLock = 0;
+    InitializeCriticalSection(&pPriv->Section);
 }
 
 // ARTIST 82B29A90 shares the store and return for supplied and default locks.
 // ARTIST82B29A90: the native kill operation only releases the spin flag.
-void NetCritKill(NetCritT* crit)
+void NetCritKill(NetCritT* pCrit)
 {
-    NetCritT* pCrit = (crit != NULL) ? crit : &_NetLib_GlobalCrit;
-    pCrit->lock = 0;
+    NetCritPrivT* pPriv = (NetCritPrivT*)(pCrit ? pCrit : &_NetLib_GlobalCrit);
+    pPriv->iLock = 0;
 }
 
-s32 NetCritTry(NetCritT* crit)
+s32 NetCritTry(NetCritT* pCrit)
 {
-    NetCritT* pCrit = (crit != 0) ? crit : &_NetLib_GlobalCrit;   // ARTIST 0x82B29AC0 tests the argument
+    NetCritPrivT* pPriv = (NetCritPrivT*)(pCrit ? pCrit : &_NetLib_GlobalCrit);   // ARTIST 0x82B29AC0 tests the argument
     DWORD iThreadId = GetCurrentThreadId(); // DWARF dirtylibps3.c:380
-    if (pCrit->owner != iThreadId)
+    // Two ends, each with its own count, as the PS3 lines :390 / :391 and :408 / :409.
+    if (pPriv->iThreadId == iThreadId)
     {
-        if (InterlockedExchange(&pCrit->lock, 1) != 0) return 0;
-        EnterCriticalSection(&pCrit->section);
-        iThreadId = GetCurrentThreadId();
-        pCrit->owner = iThreadId;
+        pPriv->uAccessCt += 1;
+        return 1;
     }
-    pCrit->count += 1;
+    if (InterlockedExchange(&pPriv->iLock, 1) != 0) return 0;
+    EnterCriticalSection(&pPriv->Section);
+    pPriv->iThreadId = GetCurrentThreadId();
+    pPriv->uAccessCt += 1;
     return 1;
 }
 
-void NetCritEnter(NetCritT* crit)
+void NetCritEnter(NetCritT* pCrit)
 {
-    NetCritT* actual = crit ? crit : &_NetLib_GlobalCrit;
-    if (!NetCritTry(crit))
+    NetCritPrivT* pPriv = (NetCritPrivT*)(pCrit ? pCrit : &_NetLib_GlobalCrit);
+    if (!NetCritTry(pCrit))
     {
         // No DWARF covers the Xenon platform file. ARTIST keeps the exchange result in a register that both the
         // loop-exit test and the retry test read (0x82B29BBC `mr r11,r10` / 0x82B29BC0 `cmpwi cr6,r11,0`), and
@@ -119,34 +132,34 @@ void NetCritEnter(NetCritT* crit)
         LONG locked;
         do
         {
-            EnterCriticalSection(&actual->section);
-            locked = InterlockedExchange(&actual->lock, 1);
+            EnterCriticalSection(&pPriv->Section);
+            locked = InterlockedExchange(&pPriv->iLock, 1);
             if (locked)
             {
-                LeaveCriticalSection(&actual->section);
+                LeaveCriticalSection(&pPriv->Section);
                 Sleep(1);
-                if (NetCritTry(crit)) return;
+                if (NetCritTry(pCrit)) return;
             }
         } while (locked);
-        actual->owner = GetCurrentThreadId();
-        ++actual->count;
+        pPriv->iThreadId = GetCurrentThreadId();
+        ++pPriv->uAccessCt;
     }
 }
 
-void NetCritLeave(NetCritT* crit)
+void NetCritLeave(NetCritT* pCrit)
 {
-    if (!crit) crit = &_NetLib_GlobalCrit;
+    NetCritPrivT* pPriv = (NetCritPrivT*)(pCrit ? pCrit : &_NetLib_GlobalCrit);
     // ARTIST 0x82B29C24 tests the nested count first.
-    if (crit->count > 1)
+    if (pPriv->uAccessCt > 1)
     {
-        --crit->count;
+        --pPriv->uAccessCt;
     }
     else
     {
-        crit->owner = 0;
-        crit->count = 0;
-        crit->lock = 0;
-        LeaveCriticalSection(&crit->section);
+        pPriv->iThreadId = 0;
+        pPriv->uAccessCt = 0;
+        pPriv->iLock = 0;
+        LeaveCriticalSection(&pPriv->Section);
     }
 }
 

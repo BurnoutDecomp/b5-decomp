@@ -1,5 +1,6 @@
 // DirtySDK 5.5.3 NetGameLink native X360 implementation.
 
+#include <xtl.h>
 #include "netgamelink.h"
 #include "dirtylib_x360_internal.h"
 #include "commall_x360_internal.h"

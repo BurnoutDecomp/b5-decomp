@@ -1,6 +1,7 @@
 // DirtySDK 5.5.3 connapixenon.c, the X360 half of connapi.c (its log lines name it: 0x82F7B9xx "connapixenon:"), a C file.
 // The static functions carry the names, locals and order DWARF gives connapi.c.
 
+#include <xtl.h>
 #include "connapi.h"
 #include "prototunnel.h"
 #include "dirtymem.h"
