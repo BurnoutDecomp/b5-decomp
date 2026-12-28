@@ -62,17 +62,13 @@ namespace vpu
     }
 
     // matrix33_operation_platform_inline.h:240 (DWARF): the axis of a half-turn rotation, read from the symmetric part.
-    // ARTIST 0x82203768. DWARF and the PS3 lines (:242, :244, :265) describe the PS3's own copy of this file (detail/ps3/ppu/);
-    // it has xVal, yVal and zVal only and builds the one in each arm. ARTIST builds it once, before the first comparison
-    // (0x82203774, 0x82203788), and adds that register in all four arms: `one` is the Xenon file's, its name is ours.
     inline Vector3 QueryRotateDegenerateUnitAxis(Matrix33::InParam matrix)
     {
-        const VecFloat one = GetVecFloat_One();
         if (matrix.xAxis.X() > matrix.yAxis.Y())
         {
             if (matrix.xAxis.X() > matrix.zAxis.Z())
             {
-                VecFloat xVal = one + matrix.xAxis.X();
+                VecFloat xVal = GetVecFloat_One() + matrix.xAxis.X();
                 return Normalize(Vector3(
                     xVal * xVal,
                     matrix.xAxis.Y() + matrix.yAxis.X(),
@@ -81,7 +77,7 @@ namespace vpu
             }
             else
             {
-                VecFloat zVal = one + matrix.zAxis.Z();
+                VecFloat zVal = GetVecFloat_One() + matrix.zAxis.Z();
                 return Normalize(Vector3(
                     matrix.zAxis.X() + matrix.xAxis.Z(),
                     matrix.zAxis.Y() + matrix.yAxis.Z(),
@@ -93,7 +89,7 @@ namespace vpu
         {
             if (matrix.yAxis.Y() > matrix.zAxis.Z())
             {
-                VecFloat yVal = one + matrix.yAxis.Y();
+                VecFloat yVal = GetVecFloat_One() + matrix.yAxis.Y();
                 return Normalize(Vector3(
                     matrix.yAxis.X() + matrix.xAxis.Y(),
                     yVal * yVal,
@@ -102,7 +98,7 @@ namespace vpu
             }
             else
             {
-                VecFloat zVal = one + matrix.zAxis.Z();
+                VecFloat zVal = GetVecFloat_One() + matrix.zAxis.Z();
                 return Normalize(Vector3(
                     matrix.zAxis.X() + matrix.xAxis.Z(),
                     matrix.zAxis.Y() + matrix.yAxis.Z(),
