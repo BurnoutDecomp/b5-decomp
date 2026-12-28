@@ -1306,7 +1306,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
     PerfMonCpu::StopMonitor(mCpuMonitors.miEffectsUpdate);
 
     bool lbDoRender = (meFrameStallStage == E_FRAMESTALL_NOT_STALLED) || (meFrameStallStage == E_FRAMESTALL_SYNCING_BUFFERS);
-    renderengine::PixelBuffer* lpBackBuffer = &renderengine::gOriginalColorBuffer;
+    renderengine::PixelBuffer* lpBackBuffer = renderengine::Device::GetBackBuffer();
 
     CGS_ASSERT_AT(lpDispatchThreadInputBuffer->IsReadBuffer(), "lpDispatchThreadInputBuffer->IsReadBuffer()", CGS_ARTIST_BRNRENDERERMODULE_FILE, 2274);
     lpDispatchThreadInputBuffer->LockForRead();
@@ -2527,8 +2527,8 @@ void BrnRendererModule::RenderAssert(const CgsDev::Assert::AssertData* lpAssert)
         lScissorParams.SetRectangle(0, 0, 1280, 720);
         D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
         mIm2dDebugRenderBuffer.Dispatch(&mIm2dRenderer);
-        ++renderengine::gDeviceFrameCounter83271624;
-        renderengine::Device::ShowPixelBuffer(&renderengine::gOriginalColorBuffer);
+        renderengine::Device::FrameEnd();
+        renderengine::Device::ShowPixelBuffer(renderengine::Device::GetBackBuffer());
     }
 }
 

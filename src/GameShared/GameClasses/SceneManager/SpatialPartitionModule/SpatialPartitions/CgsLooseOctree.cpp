@@ -1527,18 +1527,18 @@ namespace CgsSceneManager
     // ===========================================================================
     void LooseOctree::FrustumTestVpRecursive4(u16 luBaseSiblingIndex, SpatialPartition::FrustumTestVpRecursiveFuncParams* lpParams)
     {
-        LooseOctreeNodeEntityInfo* lpNodeEntityInfo[KU_NUM_SUBNODES] =
-        {
-            &mpNodesEntityInfo[luBaseSiblingIndex], &mpNodesEntityInfo[luBaseSiblingIndex + 1],
-            &mpNodesEntityInfo[luBaseSiblingIndex + 2], &mpNodesEntityInfo[luBaseSiblingIndex + 3]
-        };
-        LooseOctreeNode* lppSiblings[KU_NUM_SUBNODES] =
-        {
-            &mpNodes[luBaseSiblingIndex], &mpNodes[luBaseSiblingIndex + 1],
-            &mpNodes[luBaseSiblingIndex + 2], &mpNodes[luBaseSiblingIndex + 3]
-        };
+        // One statement an element (PS3 :2598..:2601, :2605..:2608).
+        LooseOctreeNodeEntityInfo* lpNodeEntityInfo[KU_NUM_SUBNODES];
+        lpNodeEntityInfo[0] = &mpNodesEntityInfo[luBaseSiblingIndex];
+        lpNodeEntityInfo[1] = &mpNodesEntityInfo[luBaseSiblingIndex + 1];
+        lpNodeEntityInfo[2] = &mpNodesEntityInfo[luBaseSiblingIndex + 2];
+        lpNodeEntityInfo[3] = &mpNodesEntityInfo[luBaseSiblingIndex + 3];
+        LooseOctreeNode* lppSiblings[KU_NUM_SUBNODES];
+        lppSiblings[0] = &mpNodes[luBaseSiblingIndex];
+        lppSiblings[1] = &mpNodes[luBaseSiblingIndex + 1];
+        lppSiblings[2] = &mpNodes[luBaseSiblingIndex + 2];
+        lppSiblings[3] = &mpNodes[luBaseSiblingIndex + 3];
 
-        // ARTIST reads the records of nodes 0 to 3 here, not those of the four siblings (0x828BE144..0x828BE158).
         u32 lxIntersectionChildEntityFlags =
             mpNodesEntityInfo[0].mxSubTreeEntityFlags & mpNodesEntityInfo[1].mxSubTreeEntityFlags &
             mpNodesEntityInfo[2].mxSubTreeEntityFlags & mpNodesEntityInfo[3].mxSubTreeEntityFlags;

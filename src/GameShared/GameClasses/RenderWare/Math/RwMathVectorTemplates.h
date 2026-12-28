@@ -152,7 +152,7 @@ public:
     // member has no other TU to live in).
     // One lane per line (PS3 vector4.h:76..:79), no call: ARTIST emits BoostBarRenderer::CalculateShardVertices 0x8244B248 in the
     // second pass over its unit.
-    Vector4Template(Type lX, Type lY, Type lZ, Type lW) : mX(lX), mY(lY), mZ(lZ), mW(lW) {}
+    Vector4Template(Type lX, Type lY, Type lZ, Type lW) : x(lX), y(lY), z(lZ), w(lW) {}
 
     // Additive grow (post-fx reprojection wave). The DecFIGS DWARF for this type
     // (dwarfdump/SDKs/EATech/include/rw/math/fpu/vector4.h) declares a default constructor
@@ -160,38 +160,39 @@ public:
     // Matrix44Template below embeds four of these BY VALUE, and BrnPostFxShader::Render's
     // reprojection block builds its two constant screen-space matrices with Set. The reader
     // spelling follows this file's own Vector2Template/Vector3Template precedent above.
-    // Layout unchanged (mX@+0, mY@+8, mZ@+16, mW@+24 for Type == double; no vtable).
+    // Layout unchanged (x@+0, y@+8, z@+16, w@+24 for Type == double; no vtable).
     Vector4Template() {}
     // DWARF vector4.h:47 -- the same-type copy constructor, lane by lane (ARTIST's RoadSign copy constructor
     // 0x8244BAD8 copies the two Vector4 rows with lfs / stfs per lane, the implicit copy would move words).
-    Vector4Template(const Vector4Template& lrOther) : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ), mW(lrOther.mW) {}
+    Vector4Template(const Vector4Template& lrOther) : x(lrOther.x), y(lrOther.y), z(lrOther.z), w(lrOther.w) {}
     // DWARF vector4.h:57 -- a three-lane vector and its w lane.
-    Vector4Template(const Vector3Template<Type>& lrOther, Type lW) : mX(lrOther.X()), mY(lrOther.Y()), mZ(lrOther.Z()), mW(lW) {}
+    Vector4Template(const Vector3Template<Type>& lrOther, Type lW) : x(lrOther.X()), y(lrOther.Y()), z(lrOther.Z()), w(lW) {}
     // PS3 symbol Vector4Template<double>::Vector4Template(rw::math::vpu::Vector4 const&), which the matrix constructor calls per row.
     explicit Vector4Template(const rw::math::vpu::Vector4& lrVector)
-        : mX(lrVector.X().GetFloat()), mY(lrVector.Y().GetFloat()), mZ(lrVector.Z().GetFloat()), mW(lrVector.W().GetFloat()) {}
+        : x(lrVector.X().GetFloat()), y(lrVector.Y().GetFloat()), z(lrVector.Z().GetFloat()), w(lrVector.W().GetFloat()) {}
     // DWARF vector4.h:94 -- the explicit lane-wise copy assignment.
-    Vector4Template& operator=(const Vector4Template& lrOther) { mX = lrOther.mX; mY = lrOther.mY; mZ = lrOther.mZ; mW = lrOther.mW; return *this; }
-    void Set(Type lX, Type lY, Type lZ, Type lW) { mX = lX; mY = lY; mZ = lZ; mW = lW; }
-    void SetX(Type lX) { mX = lX; }
-    void SetY(Type lY) { mY = lY; }
-    void SetZ(Type lZ) { mZ = lZ; }
-    void SetW(Type lW) { mW = lW; }
+    Vector4Template& operator=(const Vector4Template& lrOther) { x = lrOther.x; y = lrOther.y; z = lrOther.z; w = lrOther.w; return *this; }
+    void Set(Type lX, Type lY, Type lZ, Type lW) { x = lX; y = lY; z = lZ; w = lW; }
+    void SetX(Type lX) { x = lX; }
+    void SetY(Type lY) { y = lY; }
+    void SetZ(Type lZ) { z = lZ; }
+    void SetW(Type lW) { w = lW; }
     // DWARF vector4.h:134 .. :137 -- the lane readers return references (ARTIST CrashNavIconRenderer::RotatateRect 0x8245DD28).
-    const Type& X() const { return mX; }
-    const Type& Y() const { return mY; }
-    const Type& Z() const { return mZ; }
-    const Type& W() const { return mW; }
+    const Type& X() const { return x; }
+    const Type& Y() const { return y; }
+    const Type& Z() const { return z; }
+    const Type& W() const { return w; }
 
     // DWARF vector4.h:141 / :142 -- the lane by index.
-    Type& operator[](int liIndex) { return (&mX)[liIndex]; }
-    const Type& operator[](int liIndex) const { return (&mX)[liIndex]; }
+    Type& operator[](int liIndex) { return (&x)[liIndex]; }
+    const Type& operator[](int liIndex) const { return (&x)[liIndex]; }
 
-private:
-    Type mX;
-    Type mY;
-    Type mZ;
-    Type mW;
+    // DWARF vector4.h:146..:149. Public: the matrix functions read the lanes themselves (PS3 Determinant<double> 0x396CFC holds no line
+    // of this header, and ARTIST 0x823FAAE8 sorts its sums as plain members do).
+    Type x;
+    Type y;
+    Type z;
+    Type w;
 };
 
 // DWARF vector4.h:159/:160 -- the double-precision spellings the fpu matrix family returns.
@@ -341,22 +342,22 @@ public:
     // 0x823C524C..0x823C52C8 addresses all sixteen doubles from the camera itself. :143 is operator=, row by row.
     Matrix44Template(const Matrix44Template& lrOther)
     {
-        xAxis.SetX(lrOther.xAxis.X());
-        xAxis.SetY(lrOther.xAxis.Y());
-        xAxis.SetZ(lrOther.xAxis.Z());
-        xAxis.SetW(lrOther.xAxis.W());
-        yAxis.SetX(lrOther.yAxis.X());
-        yAxis.SetY(lrOther.yAxis.Y());
-        yAxis.SetZ(lrOther.yAxis.Z());
-        yAxis.SetW(lrOther.yAxis.W());
-        zAxis.SetX(lrOther.zAxis.X());
-        zAxis.SetY(lrOther.zAxis.Y());
-        zAxis.SetZ(lrOther.zAxis.Z());
-        zAxis.SetW(lrOther.zAxis.W());
-        wAxis.SetX(lrOther.wAxis.X());
-        wAxis.SetY(lrOther.wAxis.Y());
-        wAxis.SetZ(lrOther.wAxis.Z());
-        wAxis.SetW(lrOther.wAxis.W());
+        xAxis.x = lrOther.xAxis.x;
+        xAxis.y = lrOther.xAxis.y;
+        xAxis.z = lrOther.xAxis.z;
+        xAxis.w = lrOther.xAxis.w;
+        yAxis.x = lrOther.yAxis.x;
+        yAxis.y = lrOther.yAxis.y;
+        yAxis.z = lrOther.yAxis.z;
+        yAxis.w = lrOther.yAxis.w;
+        zAxis.x = lrOther.zAxis.x;
+        zAxis.y = lrOther.zAxis.y;
+        zAxis.z = lrOther.zAxis.z;
+        zAxis.w = lrOther.zAxis.w;
+        wAxis.x = lrOther.wAxis.x;
+        wAxis.y = lrOther.wAxis.y;
+        wAxis.z = lrOther.wAxis.z;
+        wAxis.w = lrOther.wAxis.w;
     }
     Matrix44Template& operator=(const Matrix44Template& lrOther)
     {
@@ -456,6 +457,15 @@ typedef Matrix44Template<double> Matrix44_64;
 // is why the two screen-space constant matrices below start from the identity and overwrite only
 // three rows each -- their zero/one off-diagonals are the identity's, not separate stores.
 template <typename Type>
+inline Matrix44Template<Type> GetMatrix44_ZeroTemplate()
+{
+    return Matrix44Template<Type>(static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0),
+                                  static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0),
+                                  static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0),
+                                  static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0));
+}
+
+template <typename Type>
 inline Matrix44Template<Type> GetMatrix44_IdentityTemplate()
 {
     Matrix44Template<Type> lResult;
@@ -543,45 +553,43 @@ inline Matrix44Template<Type> operator-(const Matrix44Template<Type>& lLhs,
 
 // DWARF fpu/matrix44_operation.h:201, the cofactor expansion along the first row. ARTIST 0x823FAAE8.
 template <typename Type>
-inline Type Determinant(const Matrix44Template<Type>& lrMatrix)
+inline Type Determinant(const Matrix44Template<Type>& m)
 {
-    return ((lrMatrix.wAxis.Y() * lrMatrix.zAxis.W() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Z() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.wAxis.Y() * lrMatrix.zAxis.Z()) * lrMatrix.yAxis.W() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.Y()) * lrMatrix.xAxis.X()
-         + ((lrMatrix.zAxis.X() * lrMatrix.wAxis.W() - lrMatrix.wAxis.X() * lrMatrix.zAxis.W()) * lrMatrix.yAxis.Z() + (lrMatrix.wAxis.X() * lrMatrix.zAxis.Z() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.W() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.X()) * lrMatrix.xAxis.Y()
-         + ((lrMatrix.wAxis.X() * lrMatrix.zAxis.W() - lrMatrix.zAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Y() + (lrMatrix.wAxis.Y() * lrMatrix.zAxis.X() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.W() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.wAxis.Y() * lrMatrix.zAxis.W()) * lrMatrix.yAxis.X()) * lrMatrix.xAxis.Z()
-         + ((lrMatrix.zAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.wAxis.Y() * lrMatrix.zAxis.X()) * lrMatrix.yAxis.Z() + (lrMatrix.wAxis.Y() * lrMatrix.zAxis.Z() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.wAxis.X() * lrMatrix.zAxis.Z()) * lrMatrix.yAxis.Y()) * lrMatrix.xAxis.W();
+    return m.xAxis.x * ((m.zAxis.z * m.wAxis.w - m.zAxis.w * m.wAxis.z) * m.yAxis.y + (m.zAxis.w * m.wAxis.y - m.zAxis.y * m.wAxis.w) * m.yAxis.z + (m.zAxis.y * m.wAxis.z - m.zAxis.z * m.wAxis.y) * m.yAxis.w)
+         + m.xAxis.y * ((m.zAxis.w * m.wAxis.z - m.zAxis.z * m.wAxis.w) * m.yAxis.x + (m.zAxis.x * m.wAxis.w - m.zAxis.w * m.wAxis.x) * m.yAxis.z + (m.zAxis.z * m.wAxis.x - m.zAxis.x * m.wAxis.z) * m.yAxis.w)
+         + m.xAxis.z * ((m.zAxis.y * m.wAxis.w - m.zAxis.w * m.wAxis.y) * m.yAxis.x + (m.zAxis.w * m.wAxis.x - m.zAxis.x * m.wAxis.w) * m.yAxis.y + (m.zAxis.x * m.wAxis.y - m.zAxis.y * m.wAxis.x) * m.yAxis.w)
+         + m.xAxis.w * ((m.zAxis.z * m.wAxis.y - m.zAxis.y * m.wAxis.z) * m.yAxis.x + (m.zAxis.x * m.wAxis.z - m.zAxis.z * m.wAxis.x) * m.yAxis.y + (m.zAxis.y * m.wAxis.x - m.zAxis.x * m.wAxis.y) * m.yAxis.z);
 }
 
 // DWARF fpu/matrix44_operation.h:323, the general 4x4 inverse. ARTIST 0x82405210 calls Determinant, publishes it, and returns
 // the zero matrix for a singular input (0x82405244..0x8240529C).
 template <typename Type>
-inline Matrix44Template<Type> Inverse(const Matrix44Template<Type>& lrMatrix, Type& lrDeterminant)
+inline Matrix44Template<Type> Inverse(const Matrix44Template<Type>& m, Type& determinant)
 {
-    lrDeterminant = Determinant(lrMatrix);
-    if (lrDeterminant == static_cast<Type>(0))
+    determinant = Determinant(m);
+    if (determinant == static_cast<Type>(0))
     {
-        const Type lfZero = static_cast<Type>(0);
-        return Matrix44Template<Type>(lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero,
-                                      lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero, lfZero);
+        return GetMatrix44_ZeroTemplate<Type>();
     }
 
-    const Type lfInverseDeterminant = static_cast<Type>(1) / lrDeterminant;
-    return Matrix44Template<Type>(
-        ((lrMatrix.zAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.Y() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Z() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y()) * lrMatrix.yAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Y() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.Z() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.yAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.W() * lrMatrix.wAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.W() * lrMatrix.zAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.zAxis.W()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.Y() * lrMatrix.zAxis.W() - lrMatrix.yAxis.W() * lrMatrix.zAxis.Y()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.Z() * lrMatrix.zAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.zAxis.Z()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.Z() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.Z() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.X() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Z() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.W() * lrMatrix.wAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.X() * lrMatrix.wAxis.W() - lrMatrix.yAxis.W() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.Z() * lrMatrix.wAxis.X() - lrMatrix.yAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.Z() * lrMatrix.zAxis.W() - lrMatrix.yAxis.W() * lrMatrix.zAxis.Z()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.W() * lrMatrix.zAxis.X() - lrMatrix.yAxis.X() * lrMatrix.zAxis.W()) * lrMatrix.xAxis.Z() + (lrMatrix.yAxis.X() * lrMatrix.zAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.zAxis.X()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.Y()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.W() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.yAxis.Y() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.W() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.W() - lrMatrix.zAxis.W() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Y() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.Y() * lrMatrix.wAxis.W() - lrMatrix.yAxis.W() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.W() * lrMatrix.wAxis.X() - lrMatrix.yAxis.X() * lrMatrix.wAxis.W()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.X() * lrMatrix.wAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.W() * lrMatrix.zAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.zAxis.W()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.X() * lrMatrix.zAxis.W() - lrMatrix.yAxis.W() * lrMatrix.zAxis.X()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.Y() * lrMatrix.zAxis.X() - lrMatrix.yAxis.X() * lrMatrix.zAxis.Y()) * lrMatrix.xAxis.W()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.yAxis.X() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.X()) * lrMatrix.yAxis.Y() + (lrMatrix.zAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Y()) * lrMatrix.yAxis.Z()) * lfInverseDeterminant,
-        ((lrMatrix.zAxis.Y() * lrMatrix.wAxis.Z() - lrMatrix.zAxis.Z() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.X() + (lrMatrix.zAxis.Z() * lrMatrix.wAxis.X() - lrMatrix.zAxis.X() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.Y() + (lrMatrix.zAxis.X() * lrMatrix.wAxis.Y() - lrMatrix.zAxis.Y() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Z()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.Z() * lrMatrix.wAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.wAxis.Z()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.X() * lrMatrix.wAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.wAxis.X()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.Y() * lrMatrix.wAxis.X() - lrMatrix.yAxis.X() * lrMatrix.wAxis.Y()) * lrMatrix.xAxis.Z()) * lfInverseDeterminant,
-        ((lrMatrix.yAxis.Y() * lrMatrix.zAxis.Z() - lrMatrix.yAxis.Z() * lrMatrix.zAxis.Y()) * lrMatrix.xAxis.X() + (lrMatrix.yAxis.Z() * lrMatrix.zAxis.X() - lrMatrix.yAxis.X() * lrMatrix.zAxis.Z()) * lrMatrix.xAxis.Y() + (lrMatrix.yAxis.X() * lrMatrix.zAxis.Y() - lrMatrix.yAxis.Y() * lrMatrix.zAxis.X()) * lrMatrix.xAxis.Z()) * lfInverseDeterminant);
+    Matrix44Template<Type> rm(
+        (m.yAxis.y * (m.zAxis.z * m.wAxis.w - m.zAxis.w * m.wAxis.z) + m.yAxis.z * (m.zAxis.w * m.wAxis.y - m.zAxis.y * m.wAxis.w) + m.yAxis.w * (m.zAxis.y * m.wAxis.z - m.zAxis.z * m.wAxis.y)) / determinant,
+        (m.zAxis.y * (m.wAxis.w * m.xAxis.z - m.wAxis.z * m.xAxis.w) + m.zAxis.z * (m.wAxis.y * m.xAxis.w - m.wAxis.w * m.xAxis.y) + m.zAxis.w * (m.wAxis.z * m.xAxis.y - m.wAxis.y * m.xAxis.z)) / determinant,
+        (m.wAxis.y * (m.xAxis.z * m.yAxis.w - m.xAxis.w * m.yAxis.z) + m.wAxis.z * (m.xAxis.w * m.yAxis.y - m.xAxis.y * m.yAxis.w) + m.wAxis.w * (m.xAxis.y * m.yAxis.z - m.xAxis.z * m.yAxis.y)) / determinant,
+        (m.xAxis.y * (m.yAxis.w * m.zAxis.z - m.yAxis.z * m.zAxis.w) + m.xAxis.z * (m.yAxis.y * m.zAxis.w - m.yAxis.w * m.zAxis.y) + m.xAxis.w * (m.yAxis.z * m.zAxis.y - m.yAxis.y * m.zAxis.z)) / determinant,
+        (m.yAxis.z * (m.zAxis.x * m.wAxis.w - m.zAxis.w * m.wAxis.x) + m.yAxis.w * (m.zAxis.z * m.wAxis.x - m.zAxis.x * m.wAxis.z) + m.yAxis.x * (m.zAxis.w * m.wAxis.z - m.zAxis.z * m.wAxis.w)) / determinant,
+        (m.zAxis.z * (m.wAxis.w * m.xAxis.x - m.wAxis.x * m.xAxis.w) + m.zAxis.w * (m.wAxis.x * m.xAxis.z - m.wAxis.z * m.xAxis.x) + m.zAxis.x * (m.wAxis.z * m.xAxis.w - m.wAxis.w * m.xAxis.z)) / determinant,
+        (m.wAxis.z * (m.xAxis.x * m.yAxis.w - m.xAxis.w * m.yAxis.x) + m.wAxis.w * (m.xAxis.z * m.yAxis.x - m.xAxis.x * m.yAxis.z) + m.wAxis.x * (m.xAxis.w * m.yAxis.z - m.xAxis.z * m.yAxis.w)) / determinant,
+        (m.xAxis.z * (m.yAxis.w * m.zAxis.x - m.yAxis.x * m.zAxis.w) + m.xAxis.w * (m.yAxis.x * m.zAxis.z - m.yAxis.z * m.zAxis.x) + m.xAxis.x * (m.yAxis.z * m.zAxis.w - m.yAxis.w * m.zAxis.z)) / determinant,
+        (m.yAxis.w * (m.zAxis.x * m.wAxis.y - m.zAxis.y * m.wAxis.x) + m.yAxis.x * (m.zAxis.y * m.wAxis.w - m.zAxis.w * m.wAxis.y) + m.yAxis.y * (m.zAxis.w * m.wAxis.x - m.zAxis.x * m.wAxis.w)) / determinant,
+        (m.zAxis.w * (m.wAxis.y * m.xAxis.x - m.wAxis.x * m.xAxis.y) + m.zAxis.x * (m.wAxis.w * m.xAxis.y - m.wAxis.y * m.xAxis.w) + m.zAxis.y * (m.wAxis.x * m.xAxis.w - m.wAxis.w * m.xAxis.x)) / determinant,
+        (m.wAxis.w * (m.xAxis.x * m.yAxis.y - m.xAxis.y * m.yAxis.x) + m.wAxis.x * (m.xAxis.y * m.yAxis.w - m.xAxis.w * m.yAxis.y) + m.wAxis.y * (m.xAxis.w * m.yAxis.x - m.xAxis.x * m.yAxis.w)) / determinant,
+        (m.xAxis.w * (m.yAxis.y * m.zAxis.x - m.yAxis.x * m.zAxis.y) + m.xAxis.x * (m.yAxis.w * m.zAxis.y - m.yAxis.y * m.zAxis.w) + m.xAxis.y * (m.yAxis.x * m.zAxis.w - m.yAxis.w * m.zAxis.x)) / determinant,
+        (m.yAxis.x * (m.zAxis.z * m.wAxis.y - m.zAxis.y * m.wAxis.z) + m.yAxis.y * (m.zAxis.x * m.wAxis.z - m.zAxis.z * m.wAxis.x) + m.yAxis.z * (m.zAxis.y * m.wAxis.x - m.zAxis.x * m.wAxis.y)) / determinant,
+        (m.zAxis.x * (m.wAxis.y * m.xAxis.z - m.wAxis.z * m.xAxis.y) + m.zAxis.y * (m.wAxis.z * m.xAxis.x - m.wAxis.x * m.xAxis.z) + m.zAxis.z * (m.wAxis.x * m.xAxis.y - m.wAxis.y * m.xAxis.x)) / determinant,
+        (m.wAxis.x * (m.xAxis.z * m.yAxis.y - m.xAxis.y * m.yAxis.z) + m.wAxis.y * (m.xAxis.x * m.yAxis.z - m.xAxis.z * m.yAxis.x) + m.wAxis.z * (m.xAxis.y * m.yAxis.x - m.xAxis.x * m.yAxis.y)) / determinant,
+        (m.xAxis.x * (m.yAxis.y * m.zAxis.z - m.yAxis.z * m.zAxis.y) + m.xAxis.y * (m.yAxis.z * m.zAxis.x - m.yAxis.x * m.zAxis.z) + m.xAxis.z * (m.yAxis.x * m.zAxis.y - m.yAxis.y * m.zAxis.x)) / determinant);
+    return rm;
 }
 
 // DWARF fpu/matrix44_operation.h:316, the determinant-discarding overload. BrnPostFxShader::Render expands it: ARTIST

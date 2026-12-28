@@ -196,8 +196,8 @@ namespace Assert
         DisplayCallstack();
         if (mpRender)
             mpRender->End();
-        ++renderengine::gDeviceFrameCounter83271624;
-        renderengine::Device::ShowPixelBuffer(&renderengine::gOriginalColorBuffer);
+        renderengine::Device::FrameEnd();
+        renderengine::Device::ShowPixelBuffer(renderengine::Device::GetBackBuffer());
         if (mpMapFileReader)
             mpMapFileReader->Update();
     }

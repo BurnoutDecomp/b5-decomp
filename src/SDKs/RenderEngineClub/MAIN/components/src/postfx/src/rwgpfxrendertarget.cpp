@@ -220,7 +220,7 @@ RenderTarget::RenderTarget(const Parameters& params)
         if (muColourMode == eRenderTarget_CREATE)
             maColourTargets[0].CreateColor(tParams);
         else if (muColourMode == eRenderTarget_USE_DEVICE_FOR_WRITE)
-            maColourTargets[0].mpPixelBuffer[0] = &renderengine::gOriginalColorBuffer;
+            maColourTargets[0].mpPixelBuffer[0] = renderengine::Device::GetBackBuffer();
     }
 
     if (muDepthStencilMode == eRenderTarget_CREATE)

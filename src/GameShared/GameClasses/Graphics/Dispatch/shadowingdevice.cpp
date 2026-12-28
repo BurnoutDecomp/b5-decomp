@@ -446,7 +446,7 @@ namespace shadow
         mbDepthStencilStateLocked = false;
         mbForceStencilWrite = false;
         muForceStencilWriteValue = 0;
-        ++renderengine::gDeviceFrameCounter83271624;
+        renderengine::Device::FrameEnd();
     }
 
     renderengine::VertexProgramState* Device::GetVertexProgramState(

@@ -105,9 +105,10 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
         BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT;   // 0x82F241F8
     if (lpActiveVehicleInterface->GetPlayerEngineState() != lseLastEngineState)
     {
-        bool lbWasOnLastFrame = lseLastEngineState == BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+        // The constant stands first: ARTIST holds the 2 in a register from here on (0x823E5934) and subtracts it (0x823E5944, 0x823E5960).
+        bool lbWasOnLastFrame = BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING == lseLastEngineState;
         bool lbIsOnThisFrame =
-            lpActiveVehicleInterface->GetPlayerEngineState() == BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+            BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING == lpActiveVehicleInterface->GetPlayerEngineState();
         if (lbIsOnThisFrame != lbWasOnLastFrame)
         {
             BrnGui::GuiPlayerEngineEvent lEngineStateChangeEvent;

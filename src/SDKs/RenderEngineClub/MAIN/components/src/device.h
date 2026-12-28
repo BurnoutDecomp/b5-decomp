@@ -264,6 +264,11 @@ namespace renderengine
         static void Clear(const ClearColorParameters& lrColor, RenderTargetState::TargetID leTarget); // ARTIST82B61C88
         static void Clear(const ClearColorParameters& lrColor, const ClearDepthStencilParameters& lrDepthStencil,
                           RenderTargetState::TargetID leTarget); // ARTIST82B61E18
+        // DecFIGS device.h:988, header-inline like FrameEnd: ARTIST passes the address at each call (0x823FC7F0, 0x823FC9F8). The PS3
+        // returns its proxy pointer.
+        static PixelBuffer* GetBackBuffer() { return &gOriginalColorBuffer; }
+        // ARTIST 0x823FC9F4..0x823FCA00: the frame counter alone.
+        static void FrameEnd() { ++gDeviceFrameCounter83271624; }
         static void ShowPixelBuffer(PixelBuffer* lpBuffer); // ARTIST82B63298
         // DecFIGS device.h:1383; ARTIST82B63398 and 82B63450.
         struct LockedFrontBuffer
