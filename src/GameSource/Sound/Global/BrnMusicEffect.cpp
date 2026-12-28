@@ -763,7 +763,7 @@ void MusicEffect::UpdatePause(bool lbPaused)
 // @ 0x826FE5C8 (DWARF BrnMusicEffect.cpp:591).
 void MusicEffect::UpdateParams(f32 lf32TimeStep)
 {
-    const bool lbCustomSoundtrackActive = IsCustomSoundtrackActive();   // :595
+    bool lbCustomSoundtrackActive = IsCustomSoundtrackActive();   // :595
 
     Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();   // :599
     CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
@@ -780,8 +780,8 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
     }
     mJumpHpf.Update(lf32TimeStep);
 
-    const bool lbGamePaused =   // :616
-        (lpLogicModule->GetFrameInformation().IsPaused() && !lpLogicModule->GetFrameInformation().mbInReplay) ? 1 : 0;
+    bool lbGamePaused =   // :616
+        lpLogicModule->GetFrameInformation().IsPaused() && !lpLogicModule->GetFrameInformation().mbInReplay;
     UpdatePause(lbGamePaused);
     UpdateSongs();
     UpdatePreviewTrack(lbCustomSoundtrackActive);

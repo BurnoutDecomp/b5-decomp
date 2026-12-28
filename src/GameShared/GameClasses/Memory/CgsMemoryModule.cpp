@@ -802,7 +802,7 @@ namespace CgsMemory
             lBlock.mu8Type       = static_cast<u8>(lu16ResourceType);
             lBlock.mxStatus.Clear();
             if (lbIsLeafBank)
-                lBlock.mxStatus.SetBit(1);
+                lBlock.mxStatus.SetBit(0);
             luLastBlockIndex = luBlockIndex;
             luBlockIndex = lBlock.muNextBlock;
         }
@@ -873,7 +873,7 @@ namespace CgsMemory
                     while (luBlockIndex != MemoryBlock::KU_INVALID_BLOCK)
                     {
                         MemoryBlock* mpBlock = &mpBlocks[luBlockIndex];
-                        if (mpBlock->mxStatus.GetBit(1))
+                        if (mpBlock->mxStatus.GetBit(0))
                         {
                             CGS_FAIL_STREAM_AT("Can not destroy non-empty bank\n", CGS_ARTIST_FILE, 1248);
                             return MemoryIO::E_RESULT_NOT_EMPTY;
@@ -908,7 +908,7 @@ namespace CgsMemory
                         mpBlock->mu8ChildBank = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
                         mpBlock->mxStatus.Clear();
                         if (!lbLastBank)
-                            mpBlock->mxStatus.SetBit(2);   // fragmentation-locked
+                            mpBlock->mxStatus.SetBit(1);   // fragmentation-locked
                     }
                     else if (mpBlock->mu8ChildBank == MemoryBank::KU_INVALID_BANK)
                     {
@@ -957,8 +957,8 @@ namespace CgsMemory
             do
             {
                 const MemoryBlock& lrBlock = lpBlocks[luBlock];
-                if (lrBlock.mxStatus.IsBitSet(1) ||
-                    (lrBlock.mxStatus.IsBitSet(2) && !lbAllowFragmentation))
+                if (lrBlock.mxStatus.IsBitSet(0) ||
+                    (lrBlock.mxStatus.IsBitSet(1) && !lbAllowFragmentation))
                 {
                     luBlock = lrBlock.muNextBlock;
                     ++luScanIndex;
@@ -999,10 +999,10 @@ namespace CgsMemory
         for (u32 luCurrentCount = 0; luCurrentCount < luNumBlocks; ++luCurrentCount)
         {
             CGS_ASSERT_STREAM_AT(luCurrentIndex != MemoryBlock::KU_INVALID_BLOCK, "Can't mark invalid block as allocated\n", CGS_ARTIST_FILE, 1671);
-            CGS_ASSERT_STREAM_AT(!mpBlocks[luCurrentIndex].mxStatus.IsBitSet(1), "Block is already allocated\n", CGS_ARTIST_FILE, 1672);
+            CGS_ASSERT_STREAM_AT(!mpBlocks[luCurrentIndex].mxStatus.IsBitSet(0), "Block is already allocated\n", CGS_ARTIST_FILE, 1672);
             mpBlocks[luCurrentIndex].mu8ChildBank = static_cast<u8>(lu16ChildBank);
             mpBlocks[luCurrentIndex].mxStatus.Clear();
-            mpBlocks[luCurrentIndex].mxStatus.SetBit(1);
+            mpBlocks[luCurrentIndex].mxStatus.SetBit(0);
             luCurrentIndex = mpBlocks[luCurrentIndex].muNextBlock;
         }
     }

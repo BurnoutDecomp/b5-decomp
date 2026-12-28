@@ -142,35 +142,59 @@ struct GameStats
     // site (GetGameStats @0x8238A6A0 is one long run of them, each preceded by the range
     // assert the DWARF declaration's own body carries). Defined inline here for that reason
     // -- the same precedent as Profile::GetNumWinsForGameMode.
-    // ⚠️ DELIBERATE SHAPE DEVIATION, NAMED: the DWARF spells the index parameters of the last
-    // five as BrnGameState::ETakedownType / BrnStreetData::ScoreType /
-    // BrnGameState::StuntElementType / BrnWorld::ECounty. They are kept as the underlying s32
-    // here so this header keeps pulling in no un-homed enum (the standing decision recorded in
-    // this file's banner); every caller passes the enum, which converts implicitly.
-    s32   GetValue(IntValueType leType) const   { return maIntValues[leType]; }
-    CgsID GetValue(IdValueType leType) const    { return maIdValues[leType]; }
-    f32   GetValue(FloatValueType leType) const { return maFloatValues[leType]; }
+    // The PS3 build keeps copies of the getters (0x33855C .. 0x338860) and of SetValue(int) 0x2CDE04; each opens with the range
+    // assert below. The callers pass constants, so ARTIST folds the tests away, but they count in the callers' code
+    // (TranslateGameActionsToGuiEvents 0x823E9CE0). Lines: the PS3's (403, 411, 419, 427, 435, 444, 502, 512) plus the one line
+    // ARTIST's visible asserts (454, 504, 514) stand later.
+    s32   GetValue(IntValueType leIntValueType) const
+    {
+        CGS_ASSERT_AT(leIntValueType >= 0 && leIntValueType < E_INT_VALUE_TYPE_COUNT, "leIntValueType >= 0 && leIntValueType < E_INT_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 412);
+        return maIntValues[leIntValueType];
+    }
+    CgsID GetValue(IdValueType leIdValueType) const
+    {
+        CGS_ASSERT_AT(leIdValueType >= 0 && leIdValueType < E_ID_VALUE_TYPE_COUNT, "leIdValueType >= 0 && leIdValueType < E_ID_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 404);
+        return maIdValues[leIdValueType];
+    }
+    f32   GetValue(FloatValueType leFloatValueType) const
+    {
+        CGS_ASSERT_AT(leFloatValueType >= 0 && leFloatValueType < E_FLOAT_VALUE_TYPE_COUNT, "leFloatValueType >= 0 && leFloatValueType < E_FLOAT_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 420);
+        return maFloatValues[leFloatValueType];
+    }
 
-    void  SetValue(IntValueType leType, s32 liValue)   { maIntValues[leType]   = liValue; }
+    void  SetValue(IntValueType leIntValueType, s32 liValue)
+    {
+        CGS_ASSERT_AT(leIntValueType >= 0 && leIntValueType < E_INT_VALUE_TYPE_COUNT, "leIntValueType >= 0 && leIntValueType < E_INT_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 445);
+        maIntValues[leIntValueType] = liValue;
+    }
     void  SetValue(IdValueType leType, CgsID lValue)   { maIdValues[leType]    = lValue; }
     void  SetValue(FloatValueType leType, f32 lfValue) { maFloatValues[leType] = lfValue; }
 
-    s32  GetTakedownTypeCount(s32 leTakedownType) const { return maTakedownTypeCounts[leTakedownType]; }
+    s32  GetTakedownTypeCount(ETakedownType leTakedownType) const
+    {
+        CGS_ASSERT_AT(leTakedownType >= 0 && leTakedownType <BrnGameState::E_TAKEDOWN_COUNT, "leTakedownType >= 0 && leTakedownType <BrnGameState::E_TAKEDOWN_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 428);
+        return maTakedownTypeCounts[leTakedownType];
+    }
     void SetTakedownTypeCount(ETakedownType leTakedownType, s32 liCount)
     {
         CGS_ASSERT_AT(leTakedownType >= 0 && leTakedownType <BrnGameState::E_TAKEDOWN_COUNT, "leTakedownType >= 0 && leTakedownType <BrnGameState::E_TAKEDOWN_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 454 /* ARTIST 0x8238ACA8 */);
         maTakedownTypeCounts[leTakedownType] = liCount;
     }
 
-    s32  GetRoadsRuledCount(s32 leScoreType) const { return maRoadsRuledCounts[leScoreType]; }
+    s32  GetRoadsRuledCount(BrnStreetData::ScoreType leScoreType) const
+    {
+        CGS_ASSERT_AT(leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 436);
+        return maRoadsRuledCounts[leScoreType];
+    }
     void SetRoadsRuledCount(s32 leScoreType, s32 liCount) { maRoadsRuledCounts[leScoreType] = liCount; }
 
     s32  GetTotalRoads() const        { return miTotalRoads; }
     void SetTotalRoads(s32 liRoads)   { miTotalRoads = liRoads; }
 
     // Both getters: ARTIST expands all six calls (0x823ECB7C..0x823ECC70) and holds no copy.
-    __forceinline s32 GetMaxStuntElementPerCounty(s32 leStuntElementType, BrnWorld::ECounty leCounty) const
+    __forceinline s32 GetMaxStuntElementPerCounty(StuntElementType leStuntElementType, BrnWorld::ECounty leCounty) const
     {
+        CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT, "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 503);
         CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 504 /* ARTIST 0x823ECC00 */);
         return maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty];
     }
@@ -181,8 +205,9 @@ struct GameStats
         maaiMaxStuntElementsPerCounty[leStuntElementType][leCounty] = liCount;
     }
 
-    __forceinline s32 GetCurrentStuntElementPerCounty(s32 leStuntElementType, BrnWorld::ECounty leCounty) const
+    __forceinline s32 GetCurrentStuntElementPerCounty(StuntElementType leStuntElementType, BrnWorld::ECounty leCounty) const
     {
+        CGS_ASSERT_AT(leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT, "leStuntElementType < BrnGameState::E_STUNT_ELEMENT_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 513);
         CGS_ASSERT_AT(leCounty < BrnWorld::E_COUNTY_VALID_COUNT, "leCounty < BrnWorld::E_COUNTY_VALID_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 514 /* ARTIST 0x823ECB88 */);
         return maaiCurrentStuntElementsPerCounty[leStuntElementType][leCounty];
     }

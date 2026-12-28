@@ -28,14 +28,14 @@ namespace CgsModule
     {
         typedef CgsContainers::FlagSet<s8> FlagSet8;
 
-        // Status flag masks (the X360 build tests bits 0/3/4; bits 1-2 are reserved status).
+        // Status flag bits, by index (the X360 build tests bits 0/3/4; bits 1-2 are reserved status).
         enum EStatus
         {
-            eStatusConstructed    = 0x01,
-            eStatusReserved1      = 0x02,
-            eStatusReserved2      = 0x04,
-            eStatusLockedForWrite = 0x08,
-            eStatusLockedForRead  = 0x10,
+            eStatusConstructed    = 0,
+            eStatusReserved1      = 1,
+            eStatusReserved2      = 2,
+            eStatusLockedForWrite = 3,
+            eStatusLockedForRead  = 4,
         };
 
         // ARTIST inlines this byte initialization into the derived buffers.

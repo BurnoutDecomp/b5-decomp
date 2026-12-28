@@ -83,7 +83,7 @@ public:
     // DWARF BrnMusicEffect.h:932.
     bool IsPlaying() const
     {
-        const bool lbResult = meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE || mbSongQueued;
+        bool lbResult = meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE || mbSongQueued;
         return lbResult;
     }
     // DWARF BrnMusicEffect.h:952. ProcessUpdate 0x826F6D70 tests the pair in this order.
@@ -97,18 +97,25 @@ public:
         if (meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_START_FADE_OUT ||
             meMusicState == E_MUSIC_STATE_FADING_OUT || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE)
         {
+            meMusicState = E_MUSIC_STATE_START_FADE_OUT;   // PS3 :363 / :364
             mfFadeTime = lfFadeTime;
-            meMusicState = E_MUSIC_STATE_START_FADE_OUT;
         }
         mbSongQueued = false;
     }
+    // A switch: with an if over the two states UpdateParams keeps one operand order the other way (0x826FF294). The
+    // stores follow the PS3's lines :389 / :390 / :391.
     void FadeToPause(f32 lfFadeTime)
     {
-        if (meMusicState == E_MUSIC_STATE_PLAYING || meMusicState == E_MUSIC_STATE_FADING_TO_PAUSE)
+        switch (meMusicState)
         {
+        case E_MUSIC_STATE_PLAYING:
+        case E_MUSIC_STATE_FADING_TO_PAUSE:
+            meMusicState = E_MUSIC_STATE_FADING_TO_PAUSE;
             mfTimeThroughFade = 0.0f;
             mfFadeTime = lfFadeTime;
-            meMusicState = E_MUSIC_STATE_FADING_TO_PAUSE;
+            break;
+        default:
+            break;
         }
     }
     void FadeFromPause(f32 lfFadeTime)

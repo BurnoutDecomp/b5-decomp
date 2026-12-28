@@ -35,7 +35,7 @@ void CgsModule::DataBuffer::UnlockForWrite()
     if (mbMultiThreaded)
         mMutex.Unlock();
     else
-        mxStatusFlags.UnSetBit(1);
+        mxStatusFlags.UnSetBit(0);
 }
 
 void CgsModule::DataBuffer::LockForWrite()
@@ -43,7 +43,7 @@ void CgsModule::DataBuffer::LockForWrite()
     if (mbMultiThreaded)
         mMutex.Lock(EA::Thread::RWMutex::kLockTypeWrite);
     else
-        mxStatusFlags.SetBit(1);
+        mxStatusFlags.SetBit(0);
 }
 
 void CgsModule::DataBuffer::LockForRead()
@@ -51,7 +51,7 @@ void CgsModule::DataBuffer::LockForRead()
     if (mbMultiThreaded)
         mMutex.Lock(EA::Thread::RWMutex::kLockTypeRead);
     else
-        mxStatusFlags.SetBit(2);
+        mxStatusFlags.SetBit(1);
 }
 
 void CgsModule::DataBuffer::UnlockForRead()
@@ -59,20 +59,20 @@ void CgsModule::DataBuffer::UnlockForRead()
     if (mbMultiThreaded)
         mMutex.Unlock();
     else
-        mxStatusFlags.UnSetBit(2);
+        mxStatusFlags.UnSetBit(1);
 }
 
 bool CgsModule::DataBuffer::IsBufferLocked()
 {
     // Convenience predicate; the inlined original had no standalone body, so this
-    // mirrors the lock state the other methods maintain (read bit 2, write bit 1).
+    // mirrors the lock state the other methods maintain (write bit 0, read bit 1).
     if (mbMultiThreaded)
     {
         return mMutex.GetLockCount(EA::Thread::RWMutex::kLockTypeRead) > 0 ||
                mMutex.GetLockCount(EA::Thread::RWMutex::kLockTypeWrite) > 0;
     }
 
-    return mxStatusFlags.IsBitSet(3); // Check if either read or write flag is set
+    return mxStatusFlags.IsBitSet(0) || mxStatusFlags.IsBitSet(1); // Check if either read or write flag is set
 }
 
 

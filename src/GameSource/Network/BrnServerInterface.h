@@ -122,39 +122,6 @@ namespace BrnNetwork
         // family as BrnServerInterfaceBase's destructor, whose inline body ARTIST expands here (BrnMain unity,
         // not modelled; see BrnServerInterfaceBase.h).
 
-        // Typed views of the facade's component table (slot = CgsNetwork::EComponents).
-        // Inline on the console: each caller loads the slot's component pointer directly.
-        CgsNetwork::ServerInterfaceConnection* GetConnectionComponent()
-        {
-            return reinterpret_cast<CgsNetwork::ServerInterfaceConnection*>(
-                CgsNetwork::ServerInterfaceDirtySock::GetConnectionComponent() );
-        }
-        CgsNetwork::ServerInterfaceGames* GetGameComponent()
-        {
-            return reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(
-                CgsNetwork::ServerInterfaceDirtySock::GetGameComponent() );
-        }
-        CgsNetwork::ServerInterfacePlayerInfo* GetPlayerInfoComponent()
-        {
-            return reinterpret_cast<CgsNetwork::ServerInterfacePlayerInfo*>(
-                GetComponent( CgsNetwork::E_COMPONENTS_PLAYER_INFO ) );
-        }
-        CgsNetwork::ServerInterfaceHttp* GetHttpComponent()
-        {
-            return reinterpret_cast<CgsNetwork::ServerInterfaceHttp*>(
-                GetComponent( CgsNetwork::E_COMPONENTS_HTTP ) );
-        }
-        CgsNetwork::ServerInterfaceServerInfo* GetServerInfoComponent()
-        {
-            return reinterpret_cast<CgsNetwork::ServerInterfaceServerInfo*>(
-                GetComponent( CgsNetwork::E_COMPONENTS_SERVERINFO ) );
-        }
-        CgsNetwork::ServerInterfacePingRegions* GetPingRegionsComponent()
-        {
-            return reinterpret_cast<CgsNetwork::ServerInterfacePingRegions*>(
-                CgsNetwork::ServerInterfaceDirtySock::GetPingRegionsComponent() );
-        }
-
         // NO DATA MEMBERS: this class adds none. The +0xC2C component is
         // BrnServerInterfaceX360::mGames (see the correction in the header note), and
         // the DWARF twin declares BrnServerInterface with a ctor/dtor only.

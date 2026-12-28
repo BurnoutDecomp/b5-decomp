@@ -1,6 +1,9 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+
+#define CGS_ARTIST_FLAGSET_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsFlagSet.h"
 
 namespace CgsContainers
 {
@@ -11,17 +14,28 @@ namespace CgsContainers
         T muFlags;
 
     public:
-        // The bodies are recovered from inlined uses (every call site was inlined in
-        // the X360 build); verified against CgsModule::DataBuffer's flag usage, where
-        // the write bit is value 1 and the read bit is value 2 (matching the
-        // `|= 2u` / `&= ~1u` pseudocode).
+        // Bits are named by INDEX: the PS3's copies of IsBitSet (0x11E24C: `sraw r3, flags, luIndex`, bit 0) and UnSetBit
+        // (0x3968CC: `rotlw -2, luIndex`) show it, and open with the range assert below (:109 / :145). Every ARTIST caller passes
+        // a constant, so the test folds, but it counts in the caller's code.
         void Clear() { muFlags = 0; }
 
-        const bool IsBitSet(u32 num) const { return (muFlags & num) != 0; }
-        void SetBit(u32 num) { muFlags |= num; }
-        void UnSetBit(u32 num) { muFlags &= ~num; }
-        T GetBit(u32 num) const { return (muFlags & num); }
-        void SetBitTo(u32 num, bool value) { if (value) SetBit(num); else UnSetBit(num); }
+        const bool IsBitSet(u32 luIndex) const
+        {
+            CGS_ASSERT_AT(luIndex >= 0 && luIndex < (sizeof(muFlags)*8), "luIndex >= 0 && luIndex < (sizeof(muFlags)*8)", CGS_ARTIST_FLAGSET_FILE, 109);
+            return (muFlags & (1 << luIndex)) != 0;
+        }
+        void SetBit(u32 luIndex)
+        {
+            CGS_ASSERT_AT(luIndex >= 0 && luIndex < (sizeof(muFlags)*8), "luIndex >= 0 && luIndex < (sizeof(muFlags)*8)", CGS_ARTIST_FLAGSET_FILE, 127);
+            muFlags |= (1 << luIndex);
+        }
+        void UnSetBit(u32 luIndex)
+        {
+            CGS_ASSERT_AT(luIndex >= 0 && luIndex < (sizeof(muFlags)*8), "luIndex >= 0 && luIndex < (sizeof(muFlags)*8)", CGS_ARTIST_FLAGSET_FILE, 145);
+            muFlags &= ~(1 << luIndex);
+        }
+        T GetBit(u32 luIndex) const { return (muFlags & (1 << luIndex)); }
+        void SetBitTo(u32 luIndex, bool lbValue) { if (lbValue) SetBit(luIndex); else UnSetBit(luIndex); }
         bool IsZero() const { return muFlags == 0; }
         bool IsFull() const { return muFlags == ~T(0); }
         bool IsFullUpTo(u32 num) const { return (muFlags & num) == num; }

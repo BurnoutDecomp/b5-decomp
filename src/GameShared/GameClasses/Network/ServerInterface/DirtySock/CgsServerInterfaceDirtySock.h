@@ -105,6 +105,17 @@ namespace CgsNetwork
 
     // ---- FLAGGED opaque component classes (owned by other groups / not yet homed).
     class ServerInterfaceComponent;
+    class ServerInterfaceRankings;
+    class ServerInterfaceConnection;
+    class ServerInterfacePingRegions;
+    class ServerInterfaceGames;
+    class ServerInterfaceDownloadableConfig;
+    class ServerInterfaceTelemetry;
+    class ServerInterfaceCustomCommands;
+    class ServerInterfaceUsersets;
+    class ServerInterfacePlayerInfo;
+    class ServerInterfaceServerInfo;
+    class ServerInterfaceHttp;
     class ServerInterfaceConnection;
     class ServerInterfaceGames;
     class ServerInterfacePlayerInfo;
@@ -261,9 +272,11 @@ namespace CgsNetwork
         // reinterpret_casts to the ServerInterfaceRankings leaf -- the same documented
         // base-pointer component-accessor idiom used by GetDownloadableConfigComponent et al.
         // in CgsServerInterface.h), keeping maComponents private and the layout unchanged.
-        ServerInterfaceComponent* GetRankingsComponent() const
+        // DWARF h:759 and its neighbours: every typed accessor casts what GetComponent (its assert included) hands back; ProcessHLUpdateFlags
+        // 0x825968C8 needs that inner call.
+        ServerInterfaceRankings* GetRankingsComponent()
         {
-            return maComponents[E_COMPONENTS_RANKINGS].mpComponent;
+            return reinterpret_cast<ServerInterfaceRankings*>(GetComponent(E_COMPONENTS_RANKINGS));
         }
 
         // ADDITIVE GROW (flagged by the CgsNetworkAdapterX360 group): the connection
@@ -275,9 +288,9 @@ namespace CgsNetwork
         // GetRankingsComponent/GetGameComponent above); callers reinterpret_cast the shared
         // ServerInterfaceComponent base to the concrete ServerInterfaceConnection leaf.
         // maComponents stays private; layout unchanged.
-        ServerInterfaceComponent* GetConnectionComponent() const
+        ServerInterfaceConnection* GetConnectionComponent()
         {
-            return maComponents[E_COMPONENTS_CONNECTION].mpComponent;
+            return reinterpret_cast<ServerInterfaceConnection*>(GetComponent(E_COMPONENTS_CONNECTION));
         }
 
         // ADDITIVE GROW (flagged by the ServerInterfaceGames group): the ping-regions
@@ -287,9 +300,9 @@ namespace CgsNetwork
         // ConnAPI callback into the games component slot (the X360 stores the callback into
         // maComponents[E_COMPONENTS_GAMES].mConnApiCallback after asserting the component is
         // registered). Exposed by name; layout unchanged.
-        ServerInterfaceComponent* GetPingRegionsComponent() const
+        ServerInterfacePingRegions* GetPingRegionsComponent()
         {
-            return maComponents[E_COMPONENTS_PING_REGIONS].mpComponent;
+            return reinterpret_cast<ServerInterfacePingRegions*>(GetComponent(E_COMPONENTS_PING_REGIONS));
         }
 
         // ADDITIVE GROW (flagged by the BrnNetworkConnectionManager group): the games and
@@ -301,31 +314,43 @@ namespace CgsNetwork
         // GetRankingsComponent/GetPingRegionsComponent); callers reinterpret_cast the shared
         // ServerInterfaceComponent base to the concrete leaf. maComponents stays private; layout
         // unchanged.
-        ServerInterfaceComponent* GetGameComponent() const
+        ServerInterfaceGames* GetGameComponent()
         {
-            return maComponents[E_COMPONENTS_GAMES].mpComponent;
+            return reinterpret_cast<ServerInterfaceGames*>(GetComponent(E_COMPONENTS_GAMES));
+        }
+        ServerInterfacePlayerInfo* GetPlayerInfoComponent()
+        {
+            return reinterpret_cast<ServerInterfacePlayerInfo*>(GetComponent(E_COMPONENTS_PLAYER_INFO));
+        }
+        ServerInterfaceServerInfo* GetServerInfoComponent()
+        {
+            return reinterpret_cast<ServerInterfaceServerInfo*>(GetComponent(E_COMPONENTS_SERVERINFO));
+        }
+        ServerInterfaceHttp* GetHttpComponent()
+        {
+            return reinterpret_cast<ServerInterfaceHttp*>(GetComponent(E_COMPONENTS_HTTP));
         }
 
         // Inline slot reads (the callers
         // load the slot word straight off the facade). Same base-pointer idiom as above.
-        ServerInterfaceComponent* GetDownloadableConfigComponent() const
+        ServerInterfaceDownloadableConfig* GetDownloadableConfigComponent()
         {
-            return maComponents[E_COMPONENTS_DOWNLOADABLE_CONFIG].mpComponent;
+            return reinterpret_cast<ServerInterfaceDownloadableConfig*>(GetComponent(E_COMPONENTS_DOWNLOADABLE_CONFIG));
         }
-        ServerInterfaceComponent* GetTelemetryComponent() const
+        ServerInterfaceTelemetry* GetTelemetryComponent()
         {
-            return maComponents[E_COMPONENTS_TELEMETRY].mpComponent;
+            return reinterpret_cast<ServerInterfaceTelemetry*>(GetComponent(E_COMPONENTS_TELEMETRY));
         }
-        ServerInterfaceComponent* GetCustomCommandsComponent() const
+        ServerInterfaceCustomCommands* GetCustomCommandsComponent()
         {
-            return maComponents[E_COMPONENTS_CUSTOM_COMMANDS].mpComponent;
+            return reinterpret_cast<ServerInterfaceCustomCommands*>(GetComponent(E_COMPONENTS_CUSTOM_COMMANDS));
         }
 
         // The default lobby 'sele' request record.
         const char* GetStandardSelectOptions() const { return mpcStandardSelectOptions; }
-        ServerInterfaceComponent* GetUsersetsComponent() const
+        ServerInterfaceUsersets* GetUsersetsComponent()
         {
-            return maComponents[E_COMPONENTS_USERSETS].mpComponent;
+            return reinterpret_cast<ServerInterfaceUsersets*>(GetComponent(E_COMPONENTS_USERSETS));
         }
 
         // ADDITIVE GROW (flagged by the BrnNetworkConnectionManager group): the per-component
