@@ -10,6 +10,10 @@ import pefile
 
 TITLE_ID = 0x45410806
 MAX_IMAGE = 512 * 1024 * 1024
+# ARTIST's single XEX_RESOURCE_INFO entry, 0x832C0000..0x8335B351.
+# The linked program can move. The title's read-only XDBF must stay byte-exact.
+SPA_SIZE = 0x9B352
+SPA_SHA256 = '57b6fbdabee350e03a44b5510086f76097f3e80ae6192292f66ec8889bcd73c9'
 
 
 def sha(data):
@@ -172,34 +176,23 @@ def export_table(pe, pe_data, xex, sec, base, expected, image, text_sec):
     return start, end, count
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('--pe', type=Path, required=True)
-    cli.add_argument('--map', type=Path, required=True)
-    cli.add_argument('--xex', type=Path, required=True)
-    cli.add_argument('--output', type=Path, required=True)
-    args = cli.parse_args()
-    require(not args.output.exists(), 'output already exists')
-    require(args.output.resolve() not in {p.resolve() for p in (args.pe, args.map, args.xex)}, 'output is input')
-    pe_data, map_data, xex = (p.read_bytes() for p in (args.pe, args.map, args.xex))
-    pe = pefile.PE(data=pe_data, fast_load=True)
+def read_title(xex):
+    """Map the unencrypted BASIC blocks of a local title, including zero-filled gaps."""
     require(xex[:4] == b'XEX2', 'not XEX2')
     image_offset, sec, count = u32(xex, 8), u32(xex, 16), u32(xex, 20)
-    require(count <= 1024 and 24 + count * 8 <= len(xex), 'invalid optional-header count')
+    require(count <= 1024 and 24 + count * 8 <= sec and sec + 0x184 <= image_offset <= len(xex),
+            'invalid XEX header bounds')
     pairs = list(struct.iter_unpack('>II', xex[24:24 + count * 8]))
     headers = dict(pairs)
     require(len(headers) == len(pairs), 'duplicate optional headers')
     require(all(k in headers for k in (0x3ff, 0x10100, 0x10201, 0x103ff, 0x40006)), 'missing required header')
-    base = pe.OPTIONAL_HEADER.ImageBase
-    entry = base + pe.OPTIONAL_HEADER.AddressOfEntryPoint
-    require(headers[0x10201] == base and headers[0x10100] == entry, 'base/entry mismatch')
     eid = headers[0x40006]
-    require(eid + 24 <= len(xex) and u32(xex, eid + 12) == TITLE_ID, 'execution title ID mismatch')
+    require(eid + 24 <= image_offset and u32(xex, eid + 12) == TITLE_ID, 'execution title ID mismatch')
     image_size = u32(xex, sec + 4)
     require(0 < image_size <= MAX_IMAGE and 0 < image_offset <= len(xex), 'invalid XEX image size')
     f = headers[0x3ff]
     format_size = u32(xex, f)
-    require(format_size >= 8 and (format_size - 8) % 8 == 0 and f + format_size <= len(xex), 'invalid format info')
+    require(format_size >= 8 and (format_size - 8) % 8 == 0 and f + format_size <= image_offset, 'invalid format info')
     enc, comp = struct.unpack_from('>HH', xex, f + 4)
     require((enc, comp) == (0, 1), 'requires unencrypted BASIC format')
     blocks = list(struct.iter_unpack('>II', xex[f + 8:f + format_size]))
@@ -213,10 +206,66 @@ def main():
     require(pos == len(xex), 'unconsumed XEX data')
     reconstructed = len(image)
     image.extend(bytes(image_size - len(image)))
+    return image, headers, blocks, reconstructed
+
+
+def title_resource(xex, image, headers):
+    """Validate the title database independently of the PE, using its own XEX directory."""
+    require(0x2ff in headers, 'missing ARTIST title database (45410806)')
+    table = headers[0x2ff]
+    sec = u32(xex, 16)
+    count = u32(xex, sec + 0x180)
+    require(sec + 0x184 + count * 24 <= table and table + 20 <= u32(xex, 8),
+            'invalid resource or page table bounds')
+    size, name, va, length = struct.unpack_from('>I8sII', xex, table)
+    require(size == 20 and name == f'{TITLE_ID:08X}'.encode('ascii'), 'unexpected XEX resource directory')
+    start = va - headers[0x10201]
+    require(length == SPA_SIZE and start >= 0 and start % 65536 == 0
+            and ((start + length + 65535) & ~65535) == len(image), 'invalid title resource extent')
+    end = 0
+    for i in range(count):
+        desc = u32(xex, sec + 0x184 + i * 24)
+        end += (desc >> 4) * 65536
+        if end > start:
+            require(desc & 15 == 3, 'title database must be read-only')
+    require(end == len(image), 'incomplete XEX page coverage')
+    data = image[start:start + length]
+    require(data[:4] == b'XDBF' and sha(data) == SPA_SHA256, 'unexpected ARTIST title database')
+    return start, data
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--pe', type=Path, required=True)
+    cli.add_argument('--map', type=Path, required=True)
+    cli.add_argument('--xex', type=Path, required=True)
+    cli.add_argument('--output', type=Path, required=True)
+    cli.add_argument('--require-title-resource', action='store_true')
+    args = cli.parse_args()
+    require(not args.output.exists(), 'output already exists')
+    require(args.output.resolve() not in {p.resolve() for p in (args.pe, args.map, args.xex)}, 'output is input')
+    pe_data, map_data, xex = (p.read_bytes() for p in (args.pe, args.map, args.xex))
+    pe = pefile.PE(data=pe_data, fast_load=True)
+    image, headers, blocks, reconstructed = read_title(xex)
+    image_size, sec = len(image), u32(xex, 16)
+    base = pe.OPTIONAL_HEADER.ImageBase
+    entry = base + pe.OPTIONAL_HEADER.AddressOfEntryPoint
+    require(headers[0x10201] == base and headers[0x10100] == entry, 'base/entry mismatch')
 
     expected = bytearray(image_size)
+    program_size = image_size
+    resource = None
+    if args.require_title_resource or 0x2ff in headers:
+        program_size, spa = title_resource(xex, image, headers)
+        # ImageXEX strips the linker's trailing PE sections and puts the SPA at
+        # the former .edata RVA. Never let the resource displace program bytes.
+        require(program_size == pe.OPTIONAL_HEADER.DATA_DIRECTORY[0].VirtualAddress,
+                'title resource does not follow the linked program')
+        expected[program_size:program_size + len(spa)] = spa
+        resource = {'name': f'{TITLE_ID:08X}', 'address': hex(base + program_size),
+                    'size': len(spa), 'sha256': sha(spa), 'memory': 'RO'}
     header_size = pe.OPTIONAL_HEADER.SizeOfHeaders
-    require(0 < header_size <= min(image_size, len(pe_data)), 'invalid PE headers size')
+    require(0 < header_size <= min(program_size, len(pe_data)), 'invalid PE headers size')
     expected[:header_size] = pe_data[:header_size]
     occupied = [(0, header_size, 'headers')]
     sections = []
@@ -224,10 +273,11 @@ def main():
     for s in pe.sections:
         name = s.Name.rstrip(b'\0').decode('ascii', 'replace')
         va, size = s.VirtualAddress, s.Misc_VirtualSize
-        if va >= image_size:
+        if va >= program_size:
+            require(name in ('.edata', '.idata', '.XBLD', '.reloc'), 'unexpected excluded PE section')
             excluded.append(name)
             continue
-        require(size <= image_size - va, 'PE section exceeds XEX image')
+        require(size <= program_size - va, 'PE section exceeds XEX program')
         require(all(va + size <= a or va >= b for a, b, _ in occupied), 'overlapping PE sections')
         rawsize = min(size, s.SizeOfRawData)
         require(s.PointerToRawData + rawsize <= len(pe_data), 'truncated PE section')
@@ -296,6 +346,7 @@ def main():
               'thread_startup_slots': startup,
               **buffer_reads,
               'colour_cube': colour_cube,
+              'title_resource': resource,
               'sections_outside_image': excluded,
               'scope': 'Static mapped image with validated import metadata; no loader execution'}
     with args.output.open('x', encoding='utf-8') as out:
