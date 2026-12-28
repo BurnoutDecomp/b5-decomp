@@ -1,4 +1,3 @@
-#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"
 #include "GameSource/GameState/BrnGameStateModule.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
