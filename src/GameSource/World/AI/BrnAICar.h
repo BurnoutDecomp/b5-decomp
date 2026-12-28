@@ -177,12 +177,10 @@ namespace BrnAI
         Aggressiveness*       GetAggressiveness()       { return &mAggressiveness; }
         const Aggressiveness* GetAggressiveness() const { return &mAggressiveness; }
 
-        // DWARF BrnAICar.h:476 (dump :550) `float32_t GetRandomNumber() const`: one [0,1) draw from
-        // the ONE shared stream at .data 0x8300D5D0 that Construct / Reset re-seed. No X360 symbol:
-        // the console inlines it into its ResetOnTrackManager callers (ResetAwayFromPlayer
-        // 0x827841C0..0x82784220, ResetAheadFromSideTurnings 0x82790A60, the ScanForwardsAndAlong-
-        // Junction hole 0x82785314). Bodied beside the stream in BrnAICar_Update.cpp.
-        f32 GetRandomNumber() const;
+        // DWARF BrnAICar.h:476, body :817 (PS3 ResetAwayFromPlayer: `BrnAICar.h:817` calls Aggressiveness::GetRandomNumber on
+        // car + 5132). ARTIST expands both in ResetAwayFromPlayer 0x827841C0..0x82784220, ResetAheadFromSideTurnings 0x82790A60
+        // and ScanForwardsAndAlongJunction 0x82785314.
+        f32 GetRandomNumber() const { return mAggressiveness.GetRandomNumber(); }
 
         // ---- accessors the RaceBalancingManager (rubber-band) bodies call -------------------
         // All X360-attested separate TUs (or trivial inlined-away getters); declare-only here so

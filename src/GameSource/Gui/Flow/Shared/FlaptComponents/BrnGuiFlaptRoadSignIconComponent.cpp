@@ -198,6 +198,14 @@ namespace BrnGui
         }
     }
 
+    // DWARF .cpp:251 (PS3 0x3F23C4: DisplayRoadFromCgsID, then SetColour). ARTIST has no copy: RoadRuleComponent's four callers
+    // expand it (ShowUpcomingRoads 0x8243FBF4..).
+    void FlaptRoadSignIconComponent::DisplayColouredRoadFromCgsID(CgsID lRoadID, bool lbShowPost, ESignColour leBackgroundColour)
+    {
+        DisplayRoadFromCgsID(lRoadID, lbShowPost);
+        SetColour(leBackgroundColour);
+    }
+
     // @ 0x8242DAE8 -- [H2 wave 2026-08-25] the icon-id DisplayRoad overload
     // DisplayRoadFromCgsID routes to: range-check the icon (the "Unable to find a
     // valid icon name" assert, cpp:177), compose "RD_<code>" from the shared prefix +

@@ -228,42 +228,6 @@ namespace BrnAI
     // CR6 "all false" bit (extrwi r11,r11,1,26) -- the SDK's own rw::math::vpu::IsZero(Vector3,
     // VecFloat), whose "no lane above the tolerance" test calls a NaN lane zero (crash parity FX-AINAN2).
 
-    // ===== the BrnAICar.cpp file-scope RNG (.data 0x8300D5D0) ==============================
-    // IDENTIFIED 2026-09-04 (this lane), replacing the opaque "11-word block" twin that stood
-    // here: 0x8300D5D0 is a `CgsNumeric::Random`, and the unrolled 11-store blob that AICar::
-    // Construct @0x82792754..0x827927C8 and AICar::Reset @0x827928E8..0x8279296C both emit is
-    // `CgsNumeric::Random::Construct()` INLINED. Proof (exact, not a resemblance): running the
-    // committed CgsRandom.h Construct -- seed KU_RANDOM_DEFAULT_SEED 0xC87CD8C91AD0891B, slot 0
-    // = 1.0f, then seven AddRandomFloatToBuffer draws with KU_RANDOM_MULTIPLIER -- reproduces
-    // all eleven stored words bit for bit:
-    //   mauIntegerBuffer[0..7] = 3F800000 3FE43E6C 3F98B09C 3FDA23E0 3FE21EDC 3FDDEB96
-    //                            3F9C9A72 3F923D76   (the ring's 8 floats in [1,2))
-    //   muSeed (+0x20, `std`)  = B5E330D0_2EC654DA   muOldestBufferIndex (+0x28) = 0
-    // ⚠️ THE OLD TWIN HAD THE SEED'S HIGH WORD WRONG (0x00000001 instead of 0xB5E330D0): the
-    // `rldimi r10, r4, 0x20, 0` at 0x82792954 packs r4 -- built by `lis r4,-0x4A1D ; ori
-    // r4,r4,0x30D0` at 0x827928C8/0x827928D0 == 0xB5E330D0 -- into the HIGH half. Fixed here.
-    // ⭐ THE CONSUMER IS `AICar::GetRandomNumber()` (DWARF BrnAICar.h:476, dump :550), bodied just
-    // below. The console INLINES it into its callers -- which is why the only ARTIST code that
-    // reads 0x8300D5D0 is BrnAI::ResetOnTrackManager (findinit: ResetAwayFromPlayer 0x827841BC,
-    // ResetAheadFromSideTurnings 0x82790A60, and the ScanForwardsAndAlongJunction export hole
-    // 0x82785314 -- the three DWARF BrnResetOnTrackManager.cpp AICar::GetRandomNumber call sites),
-    // while the only writers are AICar::Construct 0x827926F8 and AICar::Reset 0x827928F0. Its
-    // sibling at 0x8300D5A0 is BuzzBy's, already homed as BrnAIBuzzBy.cpp's mRandom.
-    // DWARF HOME (PS3 DecFIGS, for the eventual rename -- NOT a behaviour difference): the PS3
-    // symbol for this object is `BrnAI::Aggressiveness::mRandom` (_ZN5BrnAI14Aggressiveness7mRandomE).
-    // PS3 AICar::Reset @0x9C68EC calls Aggressiveness::Construct(this+5132) (@0x9BB010: re-seeds
-    // mRandom), and ResetAwayFromPlayer @0xA122A8 draws via Aggressiveness::GetRandomNumber
-    // (lpPlayerAICar+5132) @0x9BADD8 -- i.e. AICar::GetRandomNumber is mAggressiveness.
-    // GetRandomNumber(). Neither Aggressiveness body exists in this tree yet (BrnAIAggressiveness.cpp),
-    // so the stream stays homed here; moving it there is a pure refactor of this block + the two
-    // Construct() call sites below.
-    // ONE STREAM (crash parity 2026-09-22, G01-D3 / G07-D6): all three console readers draw
-    // lpPlayerAICar->GetRandomNumber() (BrnResetOnTrackManager.cpp) --
-    // ResetAwayFromPlayer (its private never-re-seeded copy is gone), ResetAheadFromSideTurnings
-    // (0x82790A60: draw * 40 + 160) and ScanForwardsAndAlongJunction (hole 0x82785314, draw
-    // discarded) -- so an ATTACH_AI_CONTROL Reset restarts the reset-on-track draws exactly as on
-    // the console.
-    static CgsNumeric::Random gAICarRandom;
 
 }
 
@@ -284,15 +248,6 @@ namespace BrnAI
     }
 
 
-    // GetRandomNumber (DWARF BrnAICar.h:476, inlined on the console). The inline expansion in
-    // ResetAwayFromPlayer 0x827841C0..0x82784220 is exactly Random::RandomFloat() on 0x8300D5D0:
-    // ld seed +0x20 ; lwz oldest +0x28 ; lfsx f31 = ring[oldest] ; stwx ring[oldest] =
-    // 0x3F800000 | (oldSeed.hi >> 9) (inslwi 23,9) ; std seed*0x5851F42D4C957F2D+1 ;
-    // stw (oldest+1)&7 ; fsubs f0 = f31 - 1.0 (flt_82001C98).
-    f32 AICar::GetRandomNumber() const
-    {
-        return gAICarRandom.RandomFloat();
-    }
 
 
 
@@ -390,9 +345,7 @@ namespace BrnAI
         mbUseChosenDistanceFunction     = 0;                                     // 0x8279274C 0x1550 (== mbIsOnline)
         mbIsInResetPairSection          = false;                                 // 0x82792750 0x1551
 
-        // 0x82792754..0x827927C8  CgsNumeric::Random::Construct() inlined on the file-scope RNG
-        // at .data 0x8300D5D0 (the same blob Reset re-emits) -- see gAICarRandom's banner.
-        gAICarRandom.Construct();
+        mAggressiveness.Construct();                                             // 0x82792754..0x827927C8, expanded
 
         mfMaxPlayerSpeed                = 0.0f;                                  // 0x827927CC stfs f31,0x1504
         mfRouteTimer                    = 0.0f;                                  // 0x827927D0 0x14EC
@@ -448,10 +401,7 @@ namespace BrnAI
 
         mbPlaceOnTrackRequested = false;                                                    // 0x153C
 
-        // 0x827928E8..0x8279296C  CgsNumeric::Random::Construct() inlined on the file-scope RNG
-        // at .data 0x8300D5D0 -- see gAICarRandom's banner for the word-for-word proof (and for
-        // the seed high-word this used to get wrong).
-        gAICarRandom.Construct();
+        mAggressiveness.Construct();                                                        // 0x827928E8..0x8279296C, expanded
 
         mfBuzzDistanceToPlayer = 0.0f;                                                      // 0x1508 (== mfDistanceToPlayer)
         mePersonalityType      = lePersonalityType;                                         // 0x14CC

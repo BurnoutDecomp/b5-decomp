@@ -1,4 +1,5 @@
 #include "GameSource/World/AI/BrnAIAggressiveness.h"
+#include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random (mRandom)
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT
 
@@ -8,6 +9,15 @@
 
 namespace BrnAI
 {
+    // The one stream of the reset-on-track draws, ARTIST .bss 0x8300D5D0 (PS3 symbol BrnAI::Aggressiveness::mRandom).
+    CgsNumeric::Random Aggressiveness::mRandom;
+
+    // DWARF BrnAIAggressiveness.cpp:40; no ARTIST copy, expanded in AICar::Construct (0x82792754) and AICar::Reset (0x827928E8).
+    void Aggressiveness::Construct()
+    {
+        mRandom.Construct();
+    }
+
     // DWARF BrnAIAggressiveness.cpp:54; no ARTIST copy, inlined in AICar::OnModeStart (0x8277BEA0 `stb 1,0x1410`).
     bool Aggressiveness::Prepare()
     {
@@ -36,5 +46,11 @@ namespace BrnAI
     {
         CGS_ASSERT_STREAM_AT(mbAggressionLevelSet, "Aggression levels need to be set up\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIAggressiveness.cpp", 86);
         return mfAggressionLevel;
+    }
+
+    // DWARF BrnAIAggressiveness.cpp:98. The PS3 body adds 0.0 to the draw at :101: the ranged draw, whose minimum is 0.
+    f32 Aggressiveness::GetRandomNumber() const
+    {
+        return mRandom.RandomFloat(0.0f, 1.0f);
     }
 }

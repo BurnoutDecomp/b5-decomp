@@ -87,6 +87,9 @@ namespace BrnGui
         // "RD_EXIT" sign for the EXIT road) and route to the matching DisplayRoad.
         void DisplayRoadFromCgsID(CgsID lRoadId, bool lbVisible);
 
+        // DWARF BrnGuiFlaptRoadSignIconComponent.h:129: the road and the colour of its sign.
+        void DisplayColouredRoadFromCgsID(CgsID lRoadID, bool lbShowPost, ESignColour leBackgroundColour);
+
         // FindRoadFromName @ 0x8241CD08 -- linear-search the road-icon name table for
         // lpIconName and return the matching ERoadIcon (asserts on no match).
         ERoadIcon FindRoadFromName(const char* lpIconName);

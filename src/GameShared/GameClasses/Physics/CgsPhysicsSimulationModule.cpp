@@ -268,6 +268,12 @@ namespace CgsPhysics
         return liSlot;
     }
 
+    // DWARF .cpp:2833, PS3 0xC3002C (`lwz 0x18(lpDrive)`); ARTIST expands it in AddDriveSpiesToOutputQueue.
+    s32 DriveData::GetIndexFromDrive(rw_physics::Drive* lpDrive)
+    {
+        return static_cast<s32>(lpDrive->GetTag());
+    }
+
     // DWARF h:210, cpp:2765 (locals :2767 liIndex, :2768 liFreeSlot). ARTIST 0x828A0330: lCurrentTimeStep is not read, both
     // dynamics arrays get the same unscaled copy.
     s32 DriveData::AddDrive(rw_physics::Drive* lpDrive, const DriveFrames& lDriveFrames,
@@ -2223,7 +2229,7 @@ namespace CgsPhysics
             const rw_physics::DriveJacobianSpy* lpRWDriveSpy = mpSimulation->GetDriveSpy(liDriveLoop);
 
             PhysicsSimulationIO::OutDriveSpy lOutSpy;
-            lOutSpy.mID = mDriveData.GetGameID(static_cast<s32>(lpRWDriveSpy->mpDrive->GetTag()));   // h:648/h:649
+            lOutSpy.mID = mDriveData.GetGameID(mDriveData.GetIndexFromDrive(lpRWDriveSpy->mpDrive));   // h:648/h:649
             lOutSpy.mLinearStress = lpRWDriveSpy->mForce.mV;
             lOutSpy.mAngularStress = lpRWDriveSpy->mTorque.mV;
             lOutSpy.mLinearDistanceToKey  = lpRWDriveSpy->mSeparation;          // `lfs 0x20(spy)`

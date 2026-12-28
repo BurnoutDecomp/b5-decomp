@@ -372,7 +372,7 @@ namespace CgsPhysics
         // against the DWARF method list, NOT by `grep -c` (which scores 6 here, not 1).
         //
         // Still deliberately absent, because nothing in scope calls them and their bodies are
-        // not decoded: GetIndexFromDrive (h:222), SetTimeStep (h:227),
+        // not decoded: SetTimeStep (h:227),
         // ScaleOneDriveForTimeStep (h:233). Declaring them without bodies would trade one
         // hollow shell for another. (GetGameID left this list on 2026-08-06 -- see below.)
 
@@ -411,6 +411,9 @@ namespace CgsPhysics
         // table returning the first index whose slot is in use AND whose game id matches,
         // or -1. Both id reads are 8-byte `ld`, which is what pins DriveId at 8 bytes.
         s32 GetIndexFromGameID(DriveId lId) const;
+
+        // DWARF h:222, body .cpp:2833: the slot index the drive carries as its tag (PS3 0xC3002C).
+        s32 GetIndexFromDrive(rw_physics::Drive* lpDrive);
 
         // DWARF h:249. Checked slot accessor for the UNSCALED dynamics -- the sibling of
         // GetScaledDriveDynamics above, and a different array (+0x40, not +0x60).

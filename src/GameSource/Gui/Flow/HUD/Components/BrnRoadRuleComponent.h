@@ -237,8 +237,7 @@ namespace BrnGui
                 FlaptRoadSignIconComponent::ESignColour leColour =
                     GetRoadSignColour(mTransitionData.maeRoadRuleLeaderType,
                                       mTransitionData.mRoadId);
-                mRoadSign.DisplayRoadFromCgsID(mCurrentRunningRoadID, false);
-                mRoadSign.SetColour(leColour);
+                mRoadSign.DisplayColouredRoadFromCgsID(mCurrentRunningRoadID, false, leColour);
                 RefreshBestData();
             }
         }
