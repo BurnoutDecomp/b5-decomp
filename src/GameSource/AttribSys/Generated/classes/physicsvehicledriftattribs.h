@@ -63,52 +63,47 @@ namespace Gen
             f32      BaseCounterSteeringDriftScaleFactor; // +0x94
         };
 
-        const f32&     BaseCounterSteeringDriftScaleFactor() const { return Layout().BaseCounterSteeringDriftScaleFactor; }   // h:75
-        const f32&     BrakingDriftScaleFactor() const             { return Layout().BrakingDriftScaleFactor; }   // h:82
-        const f32&     CappedScale() const                         { return Layout().CappedScale; }   // h:89
-        const f32&     CounterSteeringDriftScaleFactor() const     { return Layout().CounterSteeringDriftScaleFactor; }   // h:96
-        const f32&     DriftAngularDamping() const                 { return Layout().DriftAngularDamping; }   // h:103
-        const f32&     DriftMaxAngle() const                       { return Layout().DriftMaxAngle; }   // h:110
-        const Vector3& DriftScaleToYawTorque() const               { return Layout().DriftScaleToYawTorque; }   // h:117
-        const f32&     DriftSidewaysDamping() const                { return Layout().DriftSidewaysDamping; }   // h:124
-        const f32&     DriftTorqueFallOff() const                  { return Layout().DriftTorqueFallOff; }   // h:131
-        const f32&     ForcedDriftStartSlip() const                { return Layout().ForcedDriftStartSlip; }   // h:138
-        const f32&     ForcedDriftTimeToReachBaseSlip() const      { return Layout().ForcedDriftTimeToReachBaseSlip; }   // h:145
-        const f32&     GasDriftScaleFactor() const                 { return Layout().GasDriftScaleFactor; }   // h:152
-        const f32&     GripFromBrake() const                       { return Layout().GripFromBrake; }   // h:159
-        const f32&     GripFromGasLetOff() const                   { return Layout().GripFromGasLetOff; }   // h:166
-        const f32&     GripFromSteering() const                    { return Layout().GripFromSteering; }   // h:173
-        const f32&     InitialDriftPushBaseInc() const             { return Layout().InitialDriftPushBaseInc; }   // h:180
-        const f32&     InitialDriftPushDynamicInc() const          { return Layout().InitialDriftPushDynamicInc; }   // h:187
-        const f32&     InitialDriftPushScaleLimit() const          { return Layout().InitialDriftPushScaleLimit; }   // h:194
-        const f32&     InitialDriftPushTime() const                { return Layout().InitialDriftPushTime; }   // h:201
-        const f32&     MinSpeedForDrift() const                    { return Layout().MinSpeedForDrift; }   // h:208
-        const f32&     NaturalDriftScaleDecay() const              { return Layout().NaturalDriftScaleDecay; }   // h:215
-        const f32&     NaturalDriftStartSlip() const               { return Layout().NaturalDriftStartSlip; }   // h:222
-        const f32&     NaturalDriftTimeToReachBaseSlip() const     { return Layout().NaturalDriftTimeToReachBaseSlip; }   // h:229
-        const f32&     NaturalYawTorque() const                    { return Layout().NaturalYawTorque; }   // h:236
-        const f32&     NaturalYawTorqueCutOffAngle() const         { return Layout().NaturalYawTorqueCutOffAngle; }   // h:243
-        const f32&     NeutralTimeToReduceDrift() const            { return Layout().NeutralTimeToReduceDrift; }   // h:250
-        const f32&     SideForceDirftScaleCutOff() const           { return Layout().SideForceDirftScaleCutOff; }   // h:257
-        const f32&     SideForceDriftAngleCutOff() const           { return Layout().SideForceDriftAngleCutOff; }   // h:264
-        const f32&     SideForceDriftSpeedCutOff() const           { return Layout().SideForceDriftSpeedCutOff; }   // h:271
-        const f32&     SideForceMagnitude() const                  { return Layout().SideForceMagnitude; }   // h:278
-        const f32&     SideForcePeakDriftAngle() const             { return Layout().SideForcePeakDriftAngle; }   // h:285
-        const f32&     SteeringDriftScaleFactor() const            { return Layout().SteeringDriftScaleFactor; }   // h:292
-        const f32&     TimeForNaturalDrift() const                 { return Layout().TimeForNaturalDrift; }   // h:299
-        const f32&     TimeToCapScale() const                      { return Layout().TimeToCapScale; }   // h:306
-        const f32&     WheelSlip() const                           { return Layout().WheelSlip; }   // h:313
+        const f32&     BaseCounterSteeringDriftScaleFactor() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BaseCounterSteeringDriftScaleFactor; }   // h:75
+        const f32&     BrakingDriftScaleFactor() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BrakingDriftScaleFactor; }   // h:82
+        const f32&     CappedScale() const                         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CappedScale; }   // h:89
+        const f32&     CounterSteeringDriftScaleFactor() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CounterSteeringDriftScaleFactor; }   // h:96
+        const f32&     DriftAngularDamping() const                 { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftAngularDamping; }   // h:103
+        const f32&     DriftMaxAngle() const                       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftMaxAngle; }   // h:110
+        const Vector3& DriftScaleToYawTorque() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftScaleToYawTorque; }   // h:117
+        const f32&     DriftSidewaysDamping() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftSidewaysDamping; }   // h:124
+        const f32&     DriftTorqueFallOff() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftTorqueFallOff; }   // h:131
+        const f32&     ForcedDriftStartSlip() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ForcedDriftStartSlip; }   // h:138
+        const f32&     ForcedDriftTimeToReachBaseSlip() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ForcedDriftTimeToReachBaseSlip; }   // h:145
+        const f32&     GasDriftScaleFactor() const                 { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GasDriftScaleFactor; }   // h:152
+        const f32&     GripFromBrake() const                       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GripFromBrake; }   // h:159
+        const f32&     GripFromGasLetOff() const                   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GripFromGasLetOff; }   // h:166
+        const f32&     GripFromSteering() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GripFromSteering; }   // h:173
+        const f32&     InitialDriftPushBaseInc() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->InitialDriftPushBaseInc; }   // h:180
+        const f32&     InitialDriftPushDynamicInc() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->InitialDriftPushDynamicInc; }   // h:187
+        const f32&     InitialDriftPushScaleLimit() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->InitialDriftPushScaleLimit; }   // h:194
+        const f32&     InitialDriftPushTime() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->InitialDriftPushTime; }   // h:201
+        const f32&     MinSpeedForDrift() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MinSpeedForDrift; }   // h:208
+        const f32&     NaturalDriftScaleDecay() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NaturalDriftScaleDecay; }   // h:215
+        const f32&     NaturalDriftStartSlip() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NaturalDriftStartSlip; }   // h:222
+        const f32&     NaturalDriftTimeToReachBaseSlip() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NaturalDriftTimeToReachBaseSlip; }   // h:229
+        const f32&     NaturalYawTorque() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NaturalYawTorque; }   // h:236
+        const f32&     NaturalYawTorqueCutOffAngle() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NaturalYawTorqueCutOffAngle; }   // h:243
+        const f32&     NeutralTimeToReduceDrift() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NeutralTimeToReduceDrift; }   // h:250
+        const f32&     SideForceDirftScaleCutOff() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SideForceDirftScaleCutOff; }   // h:257
+        const f32&     SideForceDriftAngleCutOff() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SideForceDriftAngleCutOff; }   // h:264
+        const f32&     SideForceDriftSpeedCutOff() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SideForceDriftSpeedCutOff; }   // h:271
+        const f32&     SideForceMagnitude() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SideForceMagnitude; }   // h:278
+        const f32&     SideForcePeakDriftAngle() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SideForcePeakDriftAngle; }   // h:285
+        const f32&     SteeringDriftScaleFactor() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SteeringDriftScaleFactor; }   // h:292
+        const f32&     TimeForNaturalDrift() const                 { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TimeForNaturalDrift; }   // h:299
+        const f32&     TimeToCapScale() const                      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TimeToCapScale; }   // h:306
+        const f32&     WheelSlip() const                           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->WheelSlip; }   // h:313
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehicledriftattribs::_LayoutStruct) == 0xA0),

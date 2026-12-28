@@ -34,17 +34,12 @@ namespace Gen
         explicit audiosurface(Collection* lpCollection = 0, void* lpOwner = 0);
         explicit audiosurface(const RefSpec& lrRefSpec, void* lpOwner = 0);
 
-        const f32& SurfaceLoopVolume() const { return Layout().mSurfaceLoopVolume; }
-        const f32& EnvelopeVolume() const { return Layout().mEnvelopeVolume; }
-        const f32& EnvelopeDecayTime() const { return Layout().mEnvelopeDecayTime; }
-        const f32& EnvelopeAttackTime() const { return Layout().mEnvelopeAttackTime; }
-        const s16& mRoadnoiseLoop() const { return Layout().miRoadnoiseLoop; }
+        const f32& SurfaceLoopVolume() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mSurfaceLoopVolume; }
+        const f32& EnvelopeVolume() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mEnvelopeVolume; }
+        const f32& EnvelopeDecayTime() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mEnvelopeDecayTime; }
+        const f32& EnvelopeAttackTime() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mEnvelopeAttackTime; }
+        const s16& mRoadnoiseLoop() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->miRoadnoiseLoop; }
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(audiosurface::_LayoutStruct) == 0x20),

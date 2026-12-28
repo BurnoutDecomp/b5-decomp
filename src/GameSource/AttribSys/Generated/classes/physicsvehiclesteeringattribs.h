@@ -42,20 +42,20 @@ namespace Gen
             f32      AiLookAheadTimeForDrift;        // +0x34
         };
 
-        const f32&     AiLookAheadTimeForDrift() const        { return Layout().AiLookAheadTimeForDrift; }   // h:75
-        const f32&     AiMinLookAheadDistanceForDrift() const { return Layout().AiMinLookAheadDistanceForDrift; }   // h:82
-        const f32&     AiPidCoefficientD() const              { return Layout().AiPidCoefficientD; }   // h:89
-        const f32&     AiPidCoefficientDriftD() const         { return Layout().AiPidCoefficientDriftD; }   // h:96
-        const f32&     AiPidCoefficientDriftI() const         { return Layout().AiPidCoefficientDriftI; }   // h:103
-        const f32&     AiPidCoefficientDriftP() const         { return Layout().AiPidCoefficientDriftP; }   // h:110
-        const f32&     AiPidCoefficientI() const              { return Layout().AiPidCoefficientI; }   // h:117
-        const f32&     AiPidCoefficientP() const              { return Layout().AiPidCoefficientP; }   // h:124
-        const f32&     MaxAngle() const                       { return Layout().MaxAngle; }   // h:131
-        const f32&     MinAngle() const                       { return Layout().MinAngle; }   // h:138
-        const f32&     SpeedForMaxAngle() const               { return Layout().SpeedForMaxAngle; }   // h:145
-        const f32&     SpeedForMinAngle() const               { return Layout().SpeedForMinAngle; }   // h:152
-        const f32&     StraightReactionBias() const           { return Layout().StraightReactionBias; }   // h:159
-        const f32&     TimeForLock() const                    { return Layout().TimeForLock; }   // h:166
+        const f32&     AiLookAheadTimeForDrift() const        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiLookAheadTimeForDrift; }   // h:75
+        const f32&     AiMinLookAheadDistanceForDrift() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiMinLookAheadDistanceForDrift; }   // h:82
+        const f32&     AiPidCoefficientD() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiPidCoefficientD; }   // h:89
+        const f32&     AiPidCoefficientDriftD() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiPidCoefficientDriftD; }   // h:96
+        const f32&     AiPidCoefficientDriftI() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiPidCoefficientDriftI; }   // h:103
+        const f32&     AiPidCoefficientDriftP() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiPidCoefficientDriftP; }   // h:110
+        const f32&     AiPidCoefficientI() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiPidCoefficientI; }   // h:117
+        const f32&     AiPidCoefficientP() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AiPidCoefficientP; }   // h:124
+        const f32&     MaxAngle() const                       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxAngle; }   // h:131
+        const f32&     MinAngle() const                       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MinAngle; }   // h:138
+        const f32&     SpeedForMaxAngle() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedForMaxAngle; }   // h:145
+        const f32&     SpeedForMinAngle() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedForMinAngle; }   // h:152
+        const f32&     StraightReactionBias() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StraightReactionBias; }   // h:159
+        const f32&     TimeForLock() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TimeForLock; }   // h:166
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
@@ -63,10 +63,6 @@ namespace Gen
         using Instance::GetLayoutPointer;
 
     private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
 
         // ARTIST AIDriver::ResetAttribSysValues 0x8278B324 / 0x8278B32C reads +0x34 (AiLookAheadTimeForDrift) and
         // +0x30 (AiMinLookAheadDistanceForDrift) of this record through the accessors above.

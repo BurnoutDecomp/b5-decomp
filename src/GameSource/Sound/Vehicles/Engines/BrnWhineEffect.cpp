@@ -88,12 +88,12 @@ void WhineEffect::AttachController(CgsSound::Logic::EffectBase* apController)
 void WhineEffect::SetupLoadData()
 {
     char lacPath[64];
-    if (mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName() != 0 &&
-        std::strcmp(mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName(), "") != 0)
+    if (mpPhysicsControl->GetVehicleEngineAttributes().mWhineBank() != 0 &&
+        std::strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mWhineBank(), "") != 0)
     {
         Enable();
         CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle",
-                         mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName());
+                         mpPhysicsControl->GetVehicleEngineAttributes().mWhineBank());
         static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
             lacPath, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
     }
@@ -118,7 +118,7 @@ bool WhineEffect::Attach()
     lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_GearWhineClass"));
     char lacPath[64];
-    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName());
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpPhysicsControl->GetVehicleEngineAttributes().mWhineBank());
     lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacPath));
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
     lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));  // ARTIST hashes it here (0x826F2D2C)

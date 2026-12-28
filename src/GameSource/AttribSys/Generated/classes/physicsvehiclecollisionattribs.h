@@ -30,18 +30,13 @@ namespace Gen
             Vector3  BodyBox; // +0x00
         };
 
-        const Vector3& BodyBox() const { return Layout().BodyBox; }   // h:75
+        const Vector3& BodyBox() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BodyBox; }   // h:75
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehiclecollisionattribs::_LayoutStruct) == 0x10),

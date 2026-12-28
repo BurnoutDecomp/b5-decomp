@@ -464,8 +464,6 @@ namespace Camera
                      BehaviourManager::HelperPool* lpHelperPool,
                      BehaviourManager* lpManager);
 
-        // The pool slot this handle names. X360 `BrnDirec(handle[+8], handle[+4])`.
-        BehaviourManager::BehaviourHelper& GetHelper() const;
         TBehaviour* Get();
         // DWARF BrnBehaviourManager.h:585 (X360 line 600): the const overload resolves through the
         // helper pool too (InterpolaterHelper::HasFinished 0x822086F4 `bl ObjectPool::operator[]`).
@@ -536,13 +534,13 @@ namespace Camera
         void SetDebugArbitratorStateOwner(const ArbitratorState* lpOwner)
         {
             CGS_ASSERT_AT(IsAllocated(), "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 654);
-            GetHelper().SetDebugArbitratorStateOwner(lpOwner);
+            (*mpHelperPool)[mBehaviourHelperIndex].SetDebugArbitratorStateOwner(lpOwner);
         }
 
         void SetDebugMomentOwner(const Moment* lpOwner)
         {
             CGS_ASSERT_AT(IsAllocated(), "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 665);
-            GetHelper().SetMomentOwner(lpOwner);
+            (*mpHelperPool)[mBehaviourHelperIndex].SetMomentOwner(lpOwner);
         }
 
         // ADDITIVE GROW (the BehaviourHandle<BehaviourRig> instantiation TU): attach /
@@ -731,29 +729,18 @@ namespace Camera
         lrHandle.SetDebugMomentOwner(static_cast<const Moment*>(lpOwner));
     }
 
-    // ------------------------------------------------------------------------
-    // BehaviourHandle::GetHelper -- the pool slot this handle names. X360
-    // `BrnDirec(handle[+0x08], handle[+0x04])` == ObjectPool::operator[] on the manager's
-    // helper pool with the handle's helper index.
-    // ------------------------------------------------------------------------
-    template <typename TBehaviour>
-    inline BehaviourManager::BehaviourHelper& BehaviourHandle<TBehaviour>::GetHelper() const
-    {
-        return (*mpHelperPool)[mBehaviourHelperIndex];
-    }
-
     template <typename TBehaviour>
     inline TBehaviour* BehaviourHandle<TBehaviour>::Get()
     {
         CGS_ASSERT_AT(IsAllocated(), "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 589);
-        return static_cast<TBehaviour*>(GetHelper().GetPoolHandle().Get());
+        return static_cast<TBehaviour*>((*mpHelperPool)[mBehaviourHelperIndex].GetPoolHandle().Get());
     }
 
     template <typename TBehaviour>
     inline const TBehaviour* BehaviourHandle<TBehaviour>::Get() const
     {
         CGS_ASSERT_AT(IsAllocated(), "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 600);
-        return static_cast<const TBehaviour*>(GetHelper().GetPoolHandle().Get());
+        return static_cast<const TBehaviour*>((*mpHelperPool)[mBehaviourHelperIndex].GetPoolHandle().Get());
     }
 
     // ------------------------------------------------------------------------
@@ -789,7 +776,7 @@ namespace Camera
         // helper's Behaviour* accessor, because most behaviour classes have not been re-based
         // onto the canonical Camera::Behaviour yet (see the NewBehaviour<> instantiation note
         // in the .cpp) and a Behaviour* -> TBehaviour* downcast would not compile for them.
-        mpBehaviour = static_cast<TBehaviour*>(GetHelper().GetPoolHandle().Get());
+        mpBehaviour = static_cast<TBehaviour*>((*mpHelperPool)[mBehaviourHelperIndex].GetPoolHandle().Get());
         return true;
     }
 
@@ -877,7 +864,7 @@ namespace Camera
     inline const Camera& BehaviourHandle<TBehaviour>::GetCamera() const
     {
         CGS_ASSERT_AT(mbAllocated, "IsAllocated()", CGS_ARTIST_BRNBEHAVIOURMANAGER_FILE, 610);
-        return GetHelper().GetCamera();
+        return (*mpHelperPool)[mBehaviourHelperIndex].GetCamera();
     }
 
     // ------------------------------------------------------------------------

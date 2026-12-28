@@ -198,7 +198,7 @@ void OnlineFreeBurnLobbyMode::Start(const StartGameModeParams* /*lpStartGameMode
     lpGameModeParams->mfTrafficDensityScale = 0.5f;
     lpGameModeParams->mbInfiniteBoost       = false;
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(0);
-    lpGameModeParams->SetProgressionRankAsRatio(0.0f);
+    lpGameModeParams->mfProgressionRankAsRatio = 0.0f;
     if (!lpStartNetworkGameEvent->mbIsTrafficOn)
     {
         lpGameModeParams->mfTrafficDensityScale = 0.0f;

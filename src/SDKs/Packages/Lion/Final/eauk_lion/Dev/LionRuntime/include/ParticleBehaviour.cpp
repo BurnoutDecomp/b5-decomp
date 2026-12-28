@@ -694,15 +694,6 @@ cParticleBehaviour* cParticleBehaviour::Serialise(cLionSerialiser& aSer) const
 // ============================================================================================
 namespace
 {
-// The scalar arm the console emits 36 times: one `fsubs` for the difference, one `fmadds` for
-// the weighted add. (The console's fmadds rounds once; a host multiply-add rounds twice. This
-// is a semantic-parity decomp, so the shape is kept and the last-bit difference is not.)
-inline f32 LerpF32(const f32 afA, const f32 afB, const f32 afT)
-{
-    const f32 lfDiff = afB - afA;
-    return lfDiff * afT + afA;
-}
-
 // flt_82010C20 -- the weight's fixed-point scale. Same constant Build() uses to go back from
 // unit floats to bytes, under the name KF_COLOUR_UNIT_TO_U8 above.
 const f32 KF_COLOUR_WEIGHT_SCALE = 255.0f;
@@ -730,10 +721,10 @@ void cParticleBehaviour::Lerp(const cParticleBehaviour* apBeh0,
     mAxisBase.Lerp(apBeh0->mAxisBase, apBeh1->mAxisBase, lvWeight);
 
     // --- 0x8290B380 .. 0x8290B3D0 -- the four end-on scalars, out of declaration order ----
-    mEndOnAlphaFade  = LerpF32(apBeh0->mEndOnAlphaFade,  apBeh1->mEndOnAlphaFade,  aWeight);
-    mEndOnScale      = LerpF32(apBeh0->mEndOnScale,      apBeh1->mEndOnScale,      aWeight);
-    mEndOnStartAngle = LerpF32(apBeh0->mEndOnStartAngle, apBeh1->mEndOnStartAngle, aWeight);
-    mEndOnEndAngle   = LerpF32(apBeh0->mEndOnEndAngle,   apBeh1->mEndOnEndAngle,   aWeight);
+    mEndOnAlphaFade  = (apBeh1->mEndOnAlphaFade - apBeh0->mEndOnAlphaFade) * aWeight + apBeh0->mEndOnAlphaFade;
+    mEndOnScale      = (apBeh1->mEndOnScale - apBeh0->mEndOnScale) * aWeight + apBeh0->mEndOnScale;
+    mEndOnStartAngle = (apBeh1->mEndOnStartAngle - apBeh0->mEndOnStartAngle) * aWeight + apBeh0->mEndOnStartAngle;
+    mEndOnEndAngle   = (apBeh1->mEndOnEndAngle - apBeh0->mEndOnEndAngle) * aWeight + apBeh0->mEndOnEndAngle;
 
     // --- 0x8290B3D4 .. 0x8290BF4C -- the remaining 26 vector members ---------------------
     mOffsetRotXYZBase.Lerp(apBeh0->mOffsetRotXYZBase, apBeh1->mOffsetRotXYZBase, lvWeight);
@@ -782,64 +773,58 @@ void cParticleBehaviour::Lerp(const cParticleBehaviour* apBeh0,
     // The four step times are four separate blocks in the listing, and the DWARF puts only
     // ONE loop scope in this function (ParticleBehaviour.cpp:622, the colour loop below), so
     // they are written out rather than re-rolled.
-    mRGBATime[0] = LerpF32(apBeh0->mRGBATime[0], apBeh1->mRGBATime[0], aWeight);
-    mRGBATime[1] = LerpF32(apBeh0->mRGBATime[1], apBeh1->mRGBATime[1], aWeight);
-    mRGBATime[2] = LerpF32(apBeh0->mRGBATime[2], apBeh1->mRGBATime[2], aWeight);
-    mRGBATime[3] = LerpF32(apBeh0->mRGBATime[3], apBeh1->mRGBATime[3], aWeight);
+    mRGBATime[0] = (apBeh1->mRGBATime[0] - apBeh0->mRGBATime[0]) * aWeight + apBeh0->mRGBATime[0];
+    mRGBATime[1] = (apBeh1->mRGBATime[1] - apBeh0->mRGBATime[1]) * aWeight + apBeh0->mRGBATime[1];
+    mRGBATime[2] = (apBeh1->mRGBATime[2] - apBeh0->mRGBATime[2]) * aWeight + apBeh0->mRGBATime[2];
+    mRGBATime[3] = (apBeh1->mRGBATime[3] - apBeh0->mRGBATime[3]) * aWeight + apBeh0->mRGBATime[3];
 
-    mAlphaFadeIn  = LerpF32(apBeh0->mAlphaFadeIn,  apBeh1->mAlphaFadeIn,  aWeight);
-    mAlphaFadeOut = LerpF32(apBeh0->mAlphaFadeOut, apBeh1->mAlphaFadeOut, aWeight);
-    mCellSize     = LerpF32(apBeh0->mCellSize,     apBeh1->mCellSize,     aWeight);
+    mAlphaFadeIn  = (apBeh1->mAlphaFadeIn - apBeh0->mAlphaFadeIn) * aWeight + apBeh0->mAlphaFadeIn;
+    mAlphaFadeOut = (apBeh1->mAlphaFadeOut - apBeh0->mAlphaFadeOut) * aWeight + apBeh0->mAlphaFadeOut;
+    mCellSize     = (apBeh1->mCellSize - apBeh0->mCellSize) * aWeight + apBeh0->mCellSize;
 
     // 0x8290BFE0..0x8290C018 -- first of the two identical drag blocks (see the banner).
-    mDragFactorVel   = LerpF32(apBeh0->mDragFactorVel,   apBeh1->mDragFactorVel,   aWeight);
-    mDragFactorRot   = LerpF32(apBeh0->mDragFactorRot,   apBeh1->mDragFactorRot,   aWeight);
-    mDragFactorScale = LerpF32(apBeh0->mDragFactorScale, apBeh1->mDragFactorScale, aWeight);
+    mDragFactorVel   = (apBeh1->mDragFactorVel - apBeh0->mDragFactorVel) * aWeight + apBeh0->mDragFactorVel;
+    mDragFactorRot   = (apBeh1->mDragFactorRot - apBeh0->mDragFactorRot) * aWeight + apBeh0->mDragFactorRot;
+    mDragFactorScale = (apBeh1->mDragFactorScale - apBeh0->mDragFactorScale) * aWeight + apBeh0->mDragFactorScale;
 
-    mDragFactor = LerpF32(apBeh0->mDragFactor, apBeh1->mDragFactor, aWeight);
+    mDragFactor = (apBeh1->mDragFactor - apBeh0->mDragFactor) * aWeight + apBeh0->mDragFactor;
 
-    mSizeBase        = LerpF32(apBeh0->mSizeBase,        apBeh1->mSizeBase,        aWeight);
-    mSizeVariance    = LerpF32(apBeh0->mSizeVariance,    apBeh1->mSizeVariance,    aWeight);
-    mSizeVelBase     = LerpF32(apBeh0->mSizeVelBase,     apBeh1->mSizeVelBase,     aWeight);
-    mSizeVelVariance = LerpF32(apBeh0->mSizeVelVariance, apBeh1->mSizeVelVariance, aWeight);
-    mSizeAccBase     = LerpF32(apBeh0->mSizeAccBase,     apBeh1->mSizeAccBase,     aWeight);
-    mSizeAccVariance = LerpF32(apBeh0->mSizeAccVariance, apBeh1->mSizeAccVariance, aWeight);
+    mSizeBase        = (apBeh1->mSizeBase - apBeh0->mSizeBase) * aWeight + apBeh0->mSizeBase;
+    mSizeVariance    = (apBeh1->mSizeVariance - apBeh0->mSizeVariance) * aWeight + apBeh0->mSizeVariance;
+    mSizeVelBase     = (apBeh1->mSizeVelBase - apBeh0->mSizeVelBase) * aWeight + apBeh0->mSizeVelBase;
+    mSizeVelVariance = (apBeh1->mSizeVelVariance - apBeh0->mSizeVelVariance) * aWeight + apBeh0->mSizeVelVariance;
+    mSizeAccBase     = (apBeh1->mSizeAccBase - apBeh0->mSizeAccBase) * aWeight + apBeh0->mSizeAccBase;
+    mSizeAccVariance = (apBeh1->mSizeAccVariance - apBeh0->mSizeAccVariance) * aWeight + apBeh0->mSizeAccVariance;
 
-    mEmissionRateBase     = LerpF32(apBeh0->mEmissionRateBase,
-                                    apBeh1->mEmissionRateBase, aWeight);
-    mEmissionRateVariance = LerpF32(apBeh0->mEmissionRateVariance,
-                                    apBeh1->mEmissionRateVariance, aWeight);
+    mEmissionRateBase     = (apBeh1->mEmissionRateBase - apBeh0->mEmissionRateBase) * aWeight + apBeh0->mEmissionRateBase;
+    mEmissionRateVariance = (apBeh1->mEmissionRateVariance - apBeh0->mEmissionRateVariance) * aWeight + apBeh0->mEmissionRateVariance;
 
-    mEmitterStartWeight = LerpF32(apBeh0->mEmitterStartWeight,
-                                  apBeh1->mEmitterStartWeight, aWeight);
-    mEmitterEndWeight   = LerpF32(apBeh0->mEmitterEndWeight,
-                                  apBeh1->mEmitterEndWeight, aWeight);
-    mEmitterVelWeight   = LerpF32(apBeh0->mEmitterVelWeight,
-                                  apBeh1->mEmitterVelWeight, aWeight);
+    mEmitterStartWeight = (apBeh1->mEmitterStartWeight - apBeh0->mEmitterStartWeight) * aWeight + apBeh0->mEmitterStartWeight;
+    mEmitterEndWeight   = (apBeh1->mEmitterEndWeight - apBeh0->mEmitterEndWeight) * aWeight + apBeh0->mEmitterEndWeight;
+    mEmitterVelWeight   = (apBeh1->mEmitterVelWeight - apBeh0->mEmitterVelWeight) * aWeight + apBeh0->mEmitterVelWeight;
 
-    mLifeBase     = LerpF32(apBeh0->mLifeBase,     apBeh1->mLifeBase,     aWeight);
-    mLifeVariance = LerpF32(apBeh0->mLifeVariance, apBeh1->mLifeVariance, aWeight);
+    mLifeBase     = (apBeh1->mLifeBase - apBeh0->mLifeBase) * aWeight + apBeh0->mLifeBase;
+    mLifeVariance = (apBeh1->mLifeVariance - apBeh0->mLifeVariance) * aWeight + apBeh0->mLifeVariance;
 
     // 0x8290C134..0x8290C188 -- the SECOND copy of the drag block. Idempotent, and in the
     // binary; see the banner.
-    mDragFactorVel   = LerpF32(apBeh0->mDragFactorVel,   apBeh1->mDragFactorVel,   aWeight);
-    mDragFactorRot   = LerpF32(apBeh0->mDragFactorRot,   apBeh1->mDragFactorRot,   aWeight);
-    mDragFactorScale = LerpF32(apBeh0->mDragFactorScale, apBeh1->mDragFactorScale, aWeight);
+    mDragFactorVel   = (apBeh1->mDragFactorVel - apBeh0->mDragFactorVel) * aWeight + apBeh0->mDragFactorVel;
+    mDragFactorRot   = (apBeh1->mDragFactorRot - apBeh0->mDragFactorRot) * aWeight + apBeh0->mDragFactorRot;
+    mDragFactorScale = (apBeh1->mDragFactorScale - apBeh0->mDragFactorScale) * aWeight + apBeh0->mDragFactorScale;
 
-    mMass  = LerpF32(apBeh0->mMass,  apBeh1->mMass,  aWeight);
-    mScale = LerpF32(apBeh0->mScale, apBeh1->mScale, aWeight);
+    mMass  = (apBeh1->mMass - apBeh0->mMass) * aWeight + apBeh0->mMass;
+    mScale = (apBeh1->mScale - apBeh0->mScale) * aWeight + apBeh0->mScale;
 
-    mTimeScale         = LerpF32(apBeh0->mTimeScale,         apBeh1->mTimeScale,         aWeight);
-    mTimeScaleVariance = LerpF32(apBeh0->mTimeScaleVariance, apBeh1->mTimeScaleVariance, aWeight);
+    mTimeScale         = (apBeh1->mTimeScale - apBeh0->mTimeScale) * aWeight + apBeh0->mTimeScale;
+    mTimeScaleVariance = (apBeh1->mTimeScaleVariance - apBeh0->mTimeScaleVariance) * aWeight + apBeh0->mTimeScaleVariance;
 
     // --- 0x8290C1FC .. 0x8290C3B0 -- ParticleBehaviour.cpp:622 ---------------------------
     // The console counts r27 down from 4 and walks three pointer differences (r25 = hi - lo,
     // r24 = this - lo, r23 = hi - this) off one cursor; re-rolled to the source's own index.
-    for (u32 luIndex = 0; luIndex < KU_COLOUR_STEP_LIMIT; ++luIndex)
+    for (u32 i = 0; i < KU_COLOUR_STEP_LIMIT; ++i)
     {
-        mColour[luIndex].Lerp(apBeh0->mColour[luIndex], apBeh1->mColour[luIndex], static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
-        mColourTime[luIndex] = LerpF32(apBeh0->mColourTime[luIndex],
-                                       apBeh1->mColourTime[luIndex], aWeight);
+        mColour[i].Lerp(apBeh0->mColour[i], apBeh1->mColour[i], static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
+        mColourTime[i] = (apBeh1->mColourTime[i] - apBeh0->mColourTime[i]) * aWeight + apBeh0->mColourTime[i];
     }
 
     // --- 0x8290C3B4 .. 0x8290C8C0 --------------------------------------------------------

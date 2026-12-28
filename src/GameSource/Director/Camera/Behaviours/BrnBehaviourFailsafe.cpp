@@ -82,10 +82,10 @@ bool BehaviourFailsafe::Prepare(const BehaviourSharedPrepareReleaseInfo& lShared
                "lSharedInfo.mpDirectorResourceManager->GetFailsafe().Num_ShotList() > 0", CGS_ARTIST_FILE, 74);              // :74
     const Attrib::Gen::iceanim lShot(lSharedInfo.mpDirectorResourceManager->GetFailsafe().ShotList(0), 0);
 
-    CGS_ASSERT_AT(mKeyAnimController.Prepare(*lSharedInfo.mpDirectorResourceManager, lShot.GetAnimGuid()),
+    CGS_ASSERT_AT(mKeyAnimController.Prepare(*lSharedInfo.mpDirectorResourceManager, lShot.Guid()),
                "mKeyAnimController.Prepare(*lSharedInfo.mpDirectorResourceManager, lShot.Guid())", CGS_ARTIST_FILE, 76);     // :76
 
-    const ICE::ICETakeData* lpTakeData = lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lShot.GetAnimGuid());
+    const ICE::ICETakeData* lpTakeData = lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lShot.Guid());
     CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 80);                                                 // :80
     SetDebugParametersName(lpTakeData->GetName());
 

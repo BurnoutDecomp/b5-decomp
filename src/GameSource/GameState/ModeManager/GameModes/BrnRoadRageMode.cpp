@@ -205,7 +205,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // 0x823307F0..0x82330810 -- the inlined GetProgressionRankAsRatio (its own assert, BrnGameModeParams.h:960).
     // 0x82330814..0x8233081C -- ONE load, TWO stores: the mode's own copy (+0xFC) and the params'.
     mfProgressionRankAsRatio = lpStartGameModeParams->GetProgressionRankAsRatio();
-    lpGameModeParams->SetProgressionRankAsRatio(mfProgressionRankAsRatio);
+    lpGameModeParams->mfProgressionRankAsRatio = mfProgressionRankAsRatio;
 
     // 0x82330820..0x82330870 -- the third print.
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -215,7 +215,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     }
 
     // 0x82330874..0x8233087C.
-    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
+    lpGameModeParams->mfLargeVehicleProbability = lpProgressionRankData->GetLargeVehicleProbability();
 
     // 0x82330878..0x823308A0 -- the 8-float copy from rankData+0x2C into params+0x74, emitted as a
     // counted loop here (`li r11,8 / addi r11,r11,-1 / bne`). That IS
@@ -228,7 +228,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     // 0x823308BC..0x823308D4 -- the trigger-light id (an out-of-line call returning by pointer)
     // and the 64-bit read-modify-write of the flag word, interleaved by the scheduler.
-    lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
+    lpGameModeParams->mTrafficLightTriggerId = lpStartGameModeParams->GetTrafficLightTriggerId();
     lpGameModeParams->SetFlag(
                       GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID
                     | GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
@@ -262,7 +262,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // 0x82330954..0x82330974. `extsb r11` of the count -> `stb 0(r31)` (miNumRivals is an s8),
     // `stb r29(0), 1(r31)`, then the grid is seated for rivals + the player with
     // lbPushForwards == `li r6, 0`.
-    lpGameModeParams->SetNumRivals(miNumberOfRivals);
+    lpGameModeParams->miNumRivals = miNumberOfRivals;
     lpGameModeParams->miNumNetworkPlayers = 0;
     // The grid size reads the narrowed s8 back from the params (ARTIST 0x82330964 `addi r5,r10,1` on the value
     // 0x8233094C narrowed with extsb), as BurningRoute / StuntAttack / Survivor do.

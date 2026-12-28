@@ -35,7 +35,7 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->muJunctionID = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
-    lpGameModeParams->SetNumRivals(miMaxOpponentCount);
+    lpGameModeParams->miNumRivals = miMaxOpponentCount;
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetTrafficDensitySurvival() :     "
@@ -47,8 +47,8 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
                                   << lpProgressionRankData->GetLargeVehicleProbability() << "\n";
-    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
-    lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
+    lpGameModeParams->mfLargeVehicleProbability = lpProgressionRankData->GetLargeVehicleProbability();
+    lpGameModeParams->mfProgressionRankAsRatio = lpStartGameModeParams->GetProgressionRankAsRatio();
     lpProgressionRankData->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(6));
@@ -67,7 +67,7 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
         | GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS
         | GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS);
     lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
-    lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
+    lpGameModeParams->mTrafficLightTriggerId = lpStartGameModeParams->GetTrafficLightTriggerId();
     mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(2));
     lpGameModeParams->SetAIAggresiveCarCount(miMaxOpponentCount);

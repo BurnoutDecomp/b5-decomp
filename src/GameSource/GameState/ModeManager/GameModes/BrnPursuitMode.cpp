@@ -27,14 +27,14 @@ void PursuitMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->Construct(GameStateModuleIO::E_MODE_PURSUIT);
 
     // Exactly one rival (the pursued car) in pursuit mode: `li r28,1 ; stb r28,0(r31)` at 0x82322148.
-    lpGameModeParams->SetNumRivals(1);
+    lpGameModeParams->miNumRivals = 1;
 
     // Traffic density = the start params' base density scaled by the rank's pursuit factor
     // (ProgressionRankData::mfTrafficDensityPursuit, +0x14; DWARF :282/:124).
     lpGameModeParams->mfTrafficDensityScale = 
         lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityPursuit();
 
-    lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
+    lpGameModeParams->mfProgressionRankAsRatio = lpStartGameModeParams->GetProgressionRankAsRatio();
 
     // The rank's eight overtaking-difficulty floats (ARTIST 0x82322190..0x823221CC, inlined and unrolled).
     lpProgressionRankData->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);

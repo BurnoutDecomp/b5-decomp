@@ -42,17 +42,29 @@ namespace Gen
         // asserts it before every Update.
         using Instance::IsValid;
 
+        // DWARF aftertouchcam.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            f32          Pitch;                           // +0x00
+            f32          MinHeight;                       // +0x04
+            f32          MinDistance;                     // +0x08
+            f32          MaxHeight;                       // +0x0C
+            f32          MaxDistance;                     // +0x10
+            f32          FOV;                             // +0x14
+        };
+
         // The generated per-attribute reads over the resolved 24-byte layout block (the
         // debug-info accessor names). The offsets are the ones BehaviourAftertouchCam::Update
         // reads: the pitch in degrees at +0x00, the slow/fast height pair at +0x04 / +0x0C,
         // the slow/fast distance pair at +0x08 / +0x10 (each eased by speed from the first of
         // its pair to the second), and the FOV it publishes at +0x14.
-        f32 Pitch() const       { return reinterpret_cast<const f32*>(GetLayoutPointer())[0]; }
-        f32 MinHeight() const   { return reinterpret_cast<const f32*>(GetLayoutPointer())[1]; }
-        f32 MinDistance() const { return reinterpret_cast<const f32*>(GetLayoutPointer())[2]; }
-        f32 MaxHeight() const   { return reinterpret_cast<const f32*>(GetLayoutPointer())[3]; }
-        f32 MaxDistance() const { return reinterpret_cast<const f32*>(GetLayoutPointer())[4]; }
-        f32 FOV() const         { return reinterpret_cast<const f32*>(GetLayoutPointer())[5]; }
+        const f32& Pitch() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Pitch; }
+        const f32& MinHeight() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MinHeight; }
+        const f32& MinDistance() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MinDistance; }
+        const f32& MaxHeight() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxHeight; }
+        const f32& MaxDistance() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxDistance; }
+        const f32& FOV() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FOV; }
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::aftertouchcam,

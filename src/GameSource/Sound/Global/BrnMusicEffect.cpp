@@ -644,7 +644,7 @@ void MusicEffect::UpdatePreviewTrack(bool lbCustomSoundtrackActive)
         Attrib::Gen::songlist lSongListAttribs(lEaTraxRefSpec, 0);
         Attrib::Gen::song lSongAttribs(lSongListAttribs.Songs(static_cast<u32>(liPreviewTrack)), 0);
 
-        mMusicStreamMenu.Queue(CgsSound::Playback::Name(lSongAttribs.Stream()), GetLogicModule(),
+        mMusicStreamMenu.Queue(CgsSound::Playback::Name(lSongAttribs.StreamName()), GetLogicModule(),
                               mEaTraxData.mbPlayFromEATraxSlider ? 1 : 10);
 
         BrnGui::GuiEATraxNewTrackEvent lNewTrackEvent;
@@ -838,7 +838,7 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
                 {
                     mEaTraxData.SetCurrentSong(liSong);
                     Attrib::Gen::song lSongAttribs(lSongListAttribs.Songs(liSong), 0);   // :703
-                    mEATraxStream.Queue(CgsSound::Playback::Name(lSongAttribs.Stream()), GetLogicModule(), 1);
+                    mEATraxStream.Queue(CgsSound::Playback::Name(lSongAttribs.StreamName()), GetLogicModule(), 1);
 
                     BrnGui::GuiEATraxNewTrackEvent lNewTrackEvent;   // :708
                     lNewTrackEvent.mRemainingSongs = mEaTraxData.mRemainingSongs;

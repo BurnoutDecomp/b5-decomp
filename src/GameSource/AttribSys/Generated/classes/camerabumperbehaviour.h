@@ -29,29 +29,39 @@ namespace Gen
         using Instance::IsValid;
         using Instance::GetLayoutPointer;
 
+        // DWARF camerabumperbehaviour.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            f32          ZOffset;                         // +0x00
+            f32          YOffset;                         // +0x04
+            f32          YawSpring;                       // +0x08
+            f32          RollSpring;                      // +0x0C
+            f32          PitchSpring;                     // +0x10
+            f32          FieldOfView;                     // +0x14
+            f32          BoostFieldOfView;                // +0x18
+            f32          BodyRollScale;                   // +0x1C
+            f32          BodyPitchScale;                  // +0x20
+            f32          AccelerationResponse;            // +0x24
+            f32          AccelerationDampening;           // +0x28
+        };
+
         // DWARF camerabumperbehaviour.h:73..:316: the generated scalar accessors, `const T& Name() const`. Each reads the layout
         // field with no null test: ARTIST re-loads `lwz r11,4(inst)` before every field (BehaviourGameplayBumper::
         // Parameters::Set 0x821F9550..). The offsets follow the DWARF accessors in name order, high address
         // first (the same order as the Set bodies' loads).
-        const f32& AccelerationDampening() const { return FloatAt(0x28u); }
-        const f32& AccelerationResponse() const { return FloatAt(0x24u); }
-        const f32& BodyPitchScale() const { return FloatAt(0x20u); }
-        const f32& BodyRollScale() const { return FloatAt(0x1Cu); }
-        const f32& BoostFieldOfView() const { return FloatAt(0x18u); }
-        const f32& FieldOfView() const { return FloatAt(0x14u); }
-        const f32& PitchSpring() const { return FloatAt(0x10u); }
-        const f32& RollSpring() const { return FloatAt(0x0Cu); }
-        const f32& YawSpring() const { return FloatAt(0x08u); }
-        const f32& YOffset() const { return FloatAt(0x04u); }
-        const f32& ZOffset() const { return FloatAt(0x00u); }
+        const f32& AccelerationDampening() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AccelerationDampening; }
+        const f32& AccelerationResponse() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AccelerationResponse; }
+        const f32& BodyPitchScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BodyPitchScale; }
+        const f32& BodyRollScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BodyRollScale; }
+        const f32& BoostFieldOfView() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostFieldOfView; }
+        const f32& FieldOfView() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FieldOfView; }
+        const f32& PitchSpring() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchSpring; }
+        const f32& RollSpring() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollSpring; }
+        const f32& YawSpring() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->YawSpring; }
+        const f32& YOffset() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->YOffset; }
+        const f32& ZOffset() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ZOffset; }
 
-    private:
-        const f32& FloatAt(u32 luOffset) const
-        {
-            // Cast evidence: the layout area is untyped attribute data; ARTIST 0x821F954C..0x821F95CC reads each field as an
-            // f32 at a fixed offset from the instance's layout pointer (`lwz r11,4(r4)` then `lfs f0, <off>(r11)`).
-            return *reinterpret_cast<const f32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset);
-        }
     };
 
     // Chain the Instance ctor, assert the collection's class is

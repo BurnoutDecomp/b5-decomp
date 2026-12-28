@@ -188,7 +188,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->muJunctionID      = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;                 // `stb r23, 1(r31)`
-    lpGameModeParams->SetNumRivals(0);                         // `stb r23, 0(r31)`
+    lpGameModeParams->miNumRivals = 0;                         // `stb r23, 0(r31)`
     lpGameModeParams->mfTrafficDensityScale = 0.25f;
 
     // 0x82331F78..0x82331FD4 -- the filtered debug print (PS3 line :77; DWARF's call list names
@@ -200,11 +200,11 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     }
 
     // 0x82331FD8..0x82331FDC.
-    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
+    lpGameModeParams->mfLargeVehicleProbability = lpProgressionRankData->GetLargeVehicleProbability();
 
     // 0x82331FE0..0x82332000 -- the inlined GetProgressionRankAsRatio carries its own assert
     // (BrnGameModeParams.h:960).
-    lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
+    lpGameModeParams->mfProgressionRankAsRatio = lpStartGameModeParams->GetProgressionRankAsRatio();
 
     // 0x82332008..0x82332030 -- the 8-float copy the console emits as an unrolled loop from
     // rankData+0x2C into params+0x74. That IS ProgressionRankData::GetOvertakingDifficulty
@@ -229,7 +229,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // 0x82332054..0x82332078. The console reads the CURRENT miNumRivals back out of the params
     // (`lbz r11, 0(r31); extsb; addi r5, r11, 1`) to size the grid -- rivals plus the player -- so
     // for a stunt race that is exactly one car. lbPushForwards is `li r6,1`.
-    lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
+    lpGameModeParams->mTrafficLightTriggerId = lpStartGameModeParams->GetTrafficLightTriggerId();
     mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, true);
 
     // 0x8233207C..0x82332088. `li r4,7` == E_MODE_STUNT_ATTACK; the caller sign-extends the s8

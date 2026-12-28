@@ -50,24 +50,24 @@ namespace Gen
 
         explicit physicsvehicleengineattribs(Collection* lpCollection = 0, void* lpOwner = 0);
 
-        const f32&     Differential() const               { return Layout().Differential; }                // h:75
-        const f32&     EngineBraking() const              { return Layout().EngineBraking; }               // h:82
-        const f32&     EngineLowEndTorqueFactor() const   { return Layout().EngineLowEndTorqueFactor; }    // h:89
-        const f32&     EngineResistance() const           { return Layout().EngineResistance; }            // h:96
-        const f32&     FlyWheelFriction() const           { return Layout().FlyWheelFriction; }            // h:103
-        const f32&     FlyWheelInertia() const            { return Layout().FlyWheelInertia; }             // h:110
-        const f32&     GearChangeTime() const             { return Layout().GearChangeTime; }              // h:117
-        const Vector3& GearRatios1() const                { return Layout().GearRatios1; }                 // h:124
-        const Vector3& GearRatios2() const                { return Layout().GearRatios2; }
-        const Vector3& GearUpRPMs1() const                { return Layout().GearUpRPMs1; }
-        const Vector3& GearUpRPMs2() const                { return Layout().GearUpRPMs2; }
-        const f32&     LSDMGearUpSpeed() const            { return Layout().LSDMGearUpSpeed; }
-        const f32&     MaxRPM() const                     { return Layout().MaxRPM; }
-        const f32&     MaxTorque() const                  { return Layout().MaxTorque; }
-        const f32&     TorqueFallOffRPM() const           { return Layout().TorqueFallOffRPM; }
-        const Vector3& TorqueScales1() const              { return Layout().TorqueScales1; }
-        const Vector3& TorqueScales2() const              { return Layout().TorqueScales2; }
-        const f32&     TransmissionEfficiency() const     { return Layout().TransmissionEfficiency; }
+        const f32&     Differential() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Differential; }                // h:75
+        const f32&     EngineBraking() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EngineBraking; }               // h:82
+        const f32&     EngineLowEndTorqueFactor() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EngineLowEndTorqueFactor; }    // h:89
+        const f32&     EngineResistance() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EngineResistance; }            // h:96
+        const f32&     FlyWheelFriction() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FlyWheelFriction; }            // h:103
+        const f32&     FlyWheelInertia() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FlyWheelInertia; }             // h:110
+        const f32&     GearChangeTime() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GearChangeTime; }              // h:117
+        const Vector3& GearRatios1() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GearRatios1; }                 // h:124
+        const Vector3& GearRatios2() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GearRatios2; }
+        const Vector3& GearUpRPMs1() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GearUpRPMs1; }
+        const Vector3& GearUpRPMs2() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GearUpRPMs2; }
+        const f32&     LSDMGearUpSpeed() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LSDMGearUpSpeed; }
+        const f32&     MaxRPM() const                     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxRPM; }
+        const f32&     MaxTorque() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxTorque; }
+        const f32&     TorqueFallOffRPM() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TorqueFallOffRPM; }
+        const Vector3& TorqueScales1() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TorqueScales1; }
+        const Vector3& TorqueScales2() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TorqueScales2; }
+        const f32&     TransmissionEfficiency() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TransmissionEfficiency; }
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
@@ -90,11 +90,6 @@ namespace Gen
             return lfValue;
         }
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehicleengineattribs::_LayoutStruct) == 0x90),

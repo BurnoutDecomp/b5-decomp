@@ -96,20 +96,15 @@ namespace Gen
         };
 
         // DWARF cameradefaults.h:82..131: `const _LayoutStruct::Float& <Name>() const`.
-        const f32& ImpactShakeDecayRate() const      { return Layout().ImpactShakeDecayRate; }
-        const f32& ImpactShakeMinimumImpulse() const { return Layout().ImpactShakeMinimumImpulse; }
-        const f32& ImpactShakeScale() const          { return Layout().ImpactShakeScale; }
-        const s32& ImpactShakeType() const           { return Layout().ImpactShakeType; }
-        const f32& SpeedShakeMaximumSpeed() const    { return Layout().SpeedShakeMaximumSpeed; }
-        const f32& SpeedShakeScale() const           { return Layout().SpeedShakeScale; }
-        const f32& SpeedShakeThreshold() const       { return Layout().SpeedShakeThreshold; }
-        const s32& SpeedShakeType() const            { return Layout().SpeedShakeType; }
+        const f32& ImpactShakeDecayRate() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ImpactShakeDecayRate; }
+        const f32& ImpactShakeMinimumImpulse() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ImpactShakeMinimumImpulse; }
+        const f32& ImpactShakeScale() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ImpactShakeScale; }
+        const s32& ImpactShakeType() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ImpactShakeType; }
+        const f32& SpeedShakeMaximumSpeed() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedShakeMaximumSpeed; }
+        const f32& SpeedShakeScale() const           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedShakeScale; }
+        const f32& SpeedShakeThreshold() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedShakeThreshold; }
+        const s32& SpeedShakeType() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedShakeType; }
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(cameradefaults::_LayoutStruct) == 0x38),

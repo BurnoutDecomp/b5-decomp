@@ -234,7 +234,7 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->mfTrafficDensityScale = KF_STUNT_RUN_TRAFFIC_DENSITY;   // 0.4 (0x82021210)
 
     lpGameModeParams->mbInfiniteBoost = false;                              // *(a3+316) = 0
-    lpGameModeParams->SetProgressionRankAsRatio(0.0f);                      // *(a3+4) = 0.0 (flt_82001CC0)
+    lpGameModeParams->mfProgressionRankAsRatio = 0.0f;                      // *(a3+4) = 0.0 (flt_82001CC0)
     lpGameModeParams->meStartMechanism = E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS; // *(a3+60) = 2
     lpGameModeParams->meOnlineBoostStrategy =
         static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->meBoostType); // *(a3+320) = *(v6+236)
@@ -260,9 +260,9 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent =
         lpNetworkRoundManager->GetNetworkRoundEvent();
     const Vector3 lvReferenceDirection(__vspltisw(0));
-    lpGameModeParams->SetTrafficLightTriggerId(
+    lpGameModeParams->mTrafficLightTriggerId = 
         GetBestStartGridID(lpStartNetworkRoundEvent->mLightTriggerID, lpStartGameModeParams,
-                           lvReferenceDirection));
+                           lvReferenceDirection);
 
     // Traffic off -> density 0; traffic-checking off -> disable traffic checking.
     if (!lpStartNetworkGameEvent->mbIsTrafficOn)

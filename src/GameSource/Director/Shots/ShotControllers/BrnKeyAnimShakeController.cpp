@@ -99,7 +99,7 @@ void KeyAnimShakeController::Update(f32 lfTimeStep, Camera::Camera* lpCamera)
             if (mu8ActiveShake != lu8ShakeType)
             {
                 Attrib::Gen::iceanim lShakeAnim(lShakeParams, 0);                       // :98
-                const ICE::ICETakeData* lpShakeTake = mpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.GetAnimGuid());
+                const ICE::ICETakeData* lpShakeTake = mpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.Guid());
                 mShakeTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpShakeTake), false);
             }
 

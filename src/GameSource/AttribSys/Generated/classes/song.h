@@ -21,13 +21,22 @@ namespace Gen
     public:
         explicit song(const RefSpec& lrRefSpec, void* lpOwner = 0);
 
+        // DWARF song.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute, at the offsets ARTIST reads.
+        struct _LayoutStruct
+        {
+            const char*  TrackName;                       // +0x00
+            const char*  StreamName;                      // +0x04
+            const char*  ArtistName;                      // +0x08
+            const char*  AlbumName;                       // +0x0C
+        };
+
         // The song's stream NAME, a const char* stored at +0x04 inside the 0x14-byte
         // data area. X360-attested by MusicEffect::UpdateParams @0x826FE5C8 --
         // 0x826FEC9C..0x826FECA8:
         //     lwz r11, var_13C(r1)   ; the song Instance's mpAttributeData
         //     lwz r3,  4(r11)        ; -> CgsSound::Playback::Name::MakeHash
         // (the generated accessor itself is inlined away on the console).
-        const char* Stream() const { return TextAt(0x04u); }
+        const char* const& StreamName() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StreamName; }
 
         // The three EA-Trax display strings, X360-attested by the three EaTraxHelper
         // accessors, each of which builds a song Instance from GetSongRefSpec and then
@@ -38,16 +47,10 @@ namespace Gen
         // (r11 is the Instance's mpAttributeData in all three.) That places Stream's
         // +0x04 between Name and Artist, and the four together fill the first 16 bytes
         // of the 0x14-byte record.
-        const char* Name() const   { return TextAt(0x00u); }
-        const char* Artist() const { return TextAt(0x08u); }
-        const char* Album() const  { return TextAt(0x0Cu); }
+        const char* const& TrackName() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TrackName; }
+        const char* const& ArtistName() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ArtistName; }
+        const char* const& AlbumName() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AlbumName; }
 
-    private:
-        const char* TextAt(u32 luOffset) const
-        {
-            return *reinterpret_cast<const char* const*>(
-                static_cast<const u8*>(GetLayoutPointer()) + luOffset);
-        }
 
     public:
     };

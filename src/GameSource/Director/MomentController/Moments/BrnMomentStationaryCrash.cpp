@@ -123,7 +123,7 @@ void MomentStationaryCrash::Update(f32 lfTimeStep, Camera::BehaviourManager& lBe
             const Attrib::Gen::iceanim lIceAnim(*lpShot, 0);
 
             const ICE::ICETakeData* lpTakeData =
-                lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lIceAnim.GetAnimGuid());
+                lSharedInfo.mpDirectorResourceManager->GetKeyAnimFromGuid(lIceAnim.Guid());
             CGS_ASSERT_AT(lpTakeData != 0, "lpTakeData != NULL", CGS_ARTIST_FILE, 114);   //  (non-gating)
 
             if (!(lpTakeData->GetLength() - 0.1f   // 0.1f = 0x82004014

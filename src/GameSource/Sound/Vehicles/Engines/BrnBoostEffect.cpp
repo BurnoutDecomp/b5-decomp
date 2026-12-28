@@ -132,11 +132,11 @@ void BoostEffect::AttachController(CgsSound::Logic::EffectBase* apController)
 // strcmp against 0x820046A7), then the bundle is requested from the attribute read afresh.
 void BoostEffect::SetupLoadData()
 {
-    CGS_ASSERT_AT(mpPhysicsControl->GetVehicleEngineAttributes().BoostBank(), "mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank()", BRN_BOOSTEFFECT_CPP_FILE, 163);
-    CGS_ASSERT_AT(std::strcmp(mpPhysicsControl->GetVehicleEngineAttributes().BoostBank(), "") != 0, "strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(),\"\") != 0", BRN_BOOSTEFFECT_CPP_FILE, 164);
+    CGS_ASSERT_AT(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(), "mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank()", BRN_BOOSTEFFECT_CPP_FILE, 163);
+    CGS_ASSERT_AT(std::strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(), "") != 0, "strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(),\"\") != 0", BRN_BOOSTEFFECT_CPP_FILE, 164);
 
     char lacPath[64];
-    CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle", mpPhysicsControl->GetVehicleEngineAttributes().BoostBank());
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle", mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank());
     static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
         lacPath, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
 }
@@ -155,7 +155,7 @@ bool BoostEffect::Attach()
     static const CgsSound::Playback::Name K_AEMS_SLOT("AEMS_Slot");
 
     char lacPath[64];
-    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpPhysicsControl->GetVehicleEngineAttributes().BoostBank());
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank());
     const CgsSound::Playback::Name K_PATCH_NAME(lacPath);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;

@@ -113,12 +113,12 @@ void TurboEffect::AttachController(CgsSound::Logic::EffectBase* apController)
 void TurboEffect::SetupLoadData()
 {
     char lacPath[64];
-    if (mpHybridControl->GetVehicleEngineAttributes().TurboAssetName() != 0 &&
-        std::strcmp(mpHybridControl->GetVehicleEngineAttributes().TurboAssetName(), "") != 0)
+    if (mpHybridControl->GetVehicleEngineAttributes().mTurboBank() != 0 &&
+        std::strcmp(mpHybridControl->GetVehicleEngineAttributes().mTurboBank(), "") != 0)
     {
         Enable();
         CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle",
-                         mpHybridControl->GetVehicleEngineAttributes().TurboAssetName());
+                         mpHybridControl->GetVehicleEngineAttributes().mTurboBank());
         static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
             lacPath, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
     }
@@ -152,7 +152,7 @@ bool TurboEffect::Attach()
     lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_TurboClass"));
     char lacPath[64];
-    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpHybridControl->GetVehicleEngineAttributes().TurboAssetName());
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpHybridControl->GetVehicleEngineAttributes().mTurboBank());
     lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacPath));
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
     lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));  // ARTIST hashes it here (0x826F2BB8)

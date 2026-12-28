@@ -311,18 +311,6 @@ public:
         return &maOpponentData.GetItem(static_cast<u32>(liOpponentIndex));
     }
 
-    // ---- Inlined-in-X360 mutators/accessors used by RaceMode::Start --------------------
-    // These had no standalone address in the X360 ledger (the compiler inlined them at the
-    // call site); modelled here as trivial inline methods over the named members. (de_inlined)
-    void SetLargeVehicleProbability(f32 lfProbability)  { mfLargeVehicleProbability = lfProbability; }
-    void SetNumRivals(s32 liNumRivals)                  { miNumRivals = static_cast<s8>(liNumRivals); }
-    void SetProgressionRankAsRatio(f32 lfRatio)         { mfProgressionRankAsRatio = lfRatio; }
-    void SetTrafficLightTriggerId(LightTriggerId luId)  { mTrafficLightTriggerId = luId; }
-    // The READ twin of the setter above, same (de_inlined) treatment. The member is private and
-    // Construct seeds it to the all-ones invalid handle, so a reader with no accessor cannot ask
-    // the question at all; MainDirector's prepare-for-mode handler is the consumer that needs it
-    // (it resolves the id to the event's junction logic box) and the console inlines the load.
-    LightTriggerId GetTrafficLightTriggerId() const     { return mTrafficLightTriggerId; }
     void SetFlag(u64 luFlags)                           { muFlags |= luFlags; }
 
     // [stuntrace start-grid wave, 2026-08-27] The WHOLE 64-bit word, not a bit test. The

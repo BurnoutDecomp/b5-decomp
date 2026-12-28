@@ -41,30 +41,25 @@ namespace Gen
             f32      Dampening;                       // +0x30
         };
 
-        const f32&     Dampening() const                       { return Layout().Dampening; }   // h:75
-        const f32&     DownwardMovement() const                { return Layout().DownwardMovement; }   // h:82
-        const f32&     FrontHeight() const                     { return Layout().FrontHeight; }   // h:89
-        const f32&     InAirDamping() const                    { return Layout().InAirDamping; }   // h:96
-        const f32&     MaxPitchDampingOnLanding() const        { return Layout().MaxPitchDampingOnLanding; }   // h:103
-        const f32&     MaxRollDampingOnLanding() const         { return Layout().MaxRollDampingOnLanding; }   // h:110
-        const f32&     MaxVertVelocityDampingOnLanding() const { return Layout().MaxVertVelocityDampingOnLanding; }   // h:117
-        const f32&     MaxYawDampingOnLanding() const          { return Layout().MaxYawDampingOnLanding; }   // h:124
-        const f32&     RearHeight() const                      { return Layout().RearHeight; }   // h:131
-        const f32&     SpringLength() const                    { return Layout().SpringLength; }   // h:138
-        const f32&     Strength() const                        { return Layout().Strength; }   // h:145
-        const f32&     TimeToDampAfterLanding() const          { return Layout().TimeToDampAfterLanding; }   // h:152
-        const f32&     UpwardMovement() const                  { return Layout().UpwardMovement; }   // h:159
+        const f32&     Dampening() const                       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Dampening; }   // h:75
+        const f32&     DownwardMovement() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DownwardMovement; }   // h:82
+        const f32&     FrontHeight() const                     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontHeight; }   // h:89
+        const f32&     InAirDamping() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->InAirDamping; }   // h:96
+        const f32&     MaxPitchDampingOnLanding() const        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxPitchDampingOnLanding; }   // h:103
+        const f32&     MaxRollDampingOnLanding() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxRollDampingOnLanding; }   // h:110
+        const f32&     MaxVertVelocityDampingOnLanding() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxVertVelocityDampingOnLanding; }   // h:117
+        const f32&     MaxYawDampingOnLanding() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxYawDampingOnLanding; }   // h:124
+        const f32&     RearHeight() const                      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearHeight; }   // h:131
+        const f32&     SpringLength() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpringLength; }   // h:138
+        const f32&     Strength() const                        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Strength; }   // h:145
+        const f32&     TimeToDampAfterLanding() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TimeToDampAfterLanding; }   // h:152
+        const f32&     UpwardMovement() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->UpwardMovement; }   // h:159
 
         // Re-exposed from the private Instance base (attribs-setup wave, 2026-08-09): the X360
         // consumer (SimpleVehicleAttribs::SetupAttribs @0x825E6778) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehiclesuspensionattribs::_LayoutStruct) == 0x34),

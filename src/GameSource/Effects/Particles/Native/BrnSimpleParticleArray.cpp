@@ -233,15 +233,15 @@ namespace Native
 
         mpStandardParams->mpacTextureName = lParams.TextureName();
         mpStandardParams->mbUseDrag       = lParams.UseDrag();
-        mpStandardParams->meBlendMode     = static_cast<EParticleBlend>(lParams.BlendMode());
+        mpStandardParams->meBlendMode     = static_cast<EParticleBlend>(lParams.ParticleBlend());
         mpStandardParams->mLightingMinMax = rw::math::vpu::Vector2(lParams.LightingMin(), lParams.LightingMax());
         mpStandardParams->mrDragDuration              = lParams.DragDuration();
         mpStandardParams->mrDragInitialVelocityScale  = lParams.DragInitialVelocityScale();
         mpStandardParams->mrDragTerminalVelocityScale = lParams.DragTerminalVelocityScale();
         mpStandardParams->mrGravity                   = lParams.Gravity();
         mpStandardParams->mrLifeTime                  = lParams.LifeTime();
-        mpStandardParams->mrRotationSpeedMin          = lParams.RotationSpeedMin();
-        mpStandardParams->mrRotationSpeedMax          = lParams.RotationSpeedMax();
+        mpStandardParams->mrRotationSpeedMin          = lParams.RotationalSpeedMin();
+        mpStandardParams->mrRotationSpeedMax          = lParams.RotationalSpeedMax();
         mpStandardParams->mrStartSize                 = lParams.StartSize();
         mpStandardParams->mrMidSize                   = lParams.MidSize();
         mpStandardParams->mrEndSize                   = lParams.EndSize();
@@ -251,8 +251,8 @@ namespace Native
         mpStandardParams->mrNearClip                  = lParams.NearClip();
         mpStandardParams->mrFarClip                   = lParams.FarClip();
         mpStandardParams->mrMaxScreenSize             = lParams.MaxScreenSize();
-        mpStandardParams->muTilesWide                 = lParams.TilesWide();
-        mpStandardParams->muTilesHigh                 = lParams.TilesHigh();
+        mpStandardParams->muTilesWide                 = lParams.NumberOfUVTilesWide();
+        mpStandardParams->muTilesHigh                 = lParams.NumberOfUVTilesHigh();
 
         CGS_ASSERT_AT((mpStandardParams->meBlendMode == eParticleBlendNormal)
                 || (mpStandardParams->meBlendMode == eParticleBlendAdditive),

@@ -232,7 +232,7 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->mbIsOnline = true;
     lpGameModeParams->mfTrafficDensityScale = KF_ONLINE_RACE_TRAFFIC_DENSITY;
     lpGameModeParams->mbInfiniteBoost = false;
-    lpGameModeParams->SetProgressionRankAsRatio(0.0f);
+    lpGameModeParams->mfProgressionRankAsRatio = 0.0f;
     lpGameModeParams->meStartMechanism = E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS;
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkRaceEvent->GetBoostType());
 
@@ -242,9 +242,9 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
     const BrnTrigger::Landmark* lpFirstCheckpoint = mpModeManager->GetTriggerData()->GetLandmarkFromRegionIndex(
         lpStartNetworkRoundEvent->maLandmarks[0]);
 
-    lpGameModeParams->SetTrafficLightTriggerId(GetBestStartGridID(lpStartNetworkRoundEvent->mLightTriggerID,
+    lpGameModeParams->mTrafficLightTriggerId = GetBestStartGridID(lpStartNetworkRoundEvent->mLightTriggerID,
                                                                   lpStartGameModeParams,
-                                                                  lpFirstCheckpoint->GetBoxRegion()->GetPosition()));
+                                                                  lpFirstCheckpoint->GetBoxRegion()->GetPosition());
 
     if (!lpStartNetworkRaceEvent->GetTrafficOn())
     {

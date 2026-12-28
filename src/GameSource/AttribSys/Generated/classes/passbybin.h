@@ -77,24 +77,19 @@ namespace Gen
         // Read-only accessors (DWARF passbybin.h:73-173), each at its schema offset. The
         // console readers: PassbyEffect::UpdateParams @0x826D5068 (VelocityThreshold_Min
         // +0x50, the four curves +0x00..+0x34) and ChooseSampleId @0x82689108 (+0x5C..+0x68).
-        const RwVector2& VolumeNormal() const { return Layout().VolumeNormal; }
-        const RwVector2& VolumeBoost() const { return Layout().VolumeBoost; }
-        const RwVector2& PitchCurveNormal() const { return Layout().PitchCurveNormal; }
-        const RwVector2& PitchCurveBoost() const { return Layout().PitchCurveBoost; }
-        const f32& VelocityThreshold_Min() const { return Layout().VelocityThreshold_Min; }
-        const f32& VelocityThreshold_Max() const { return Layout().VelocityThreshold_Max; }
-        const f32& TriggerRadius() const { return Layout().TriggerRadius; }
-        const s32& mLastPassBy() const { return Layout().mLastPassBy; }
-        const s32& mLastBoostPassBy() const { return Layout().mLastBoostPassBy; }
-        const s32& mFirstPassBy() const { return Layout().mFirstPassBy; }
-        const s32& mFirstBoostPassBy() const { return Layout().mFirstBoostPassBy; }
+        const RwVector2& VolumeNormal() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->VolumeNormal; }
+        const RwVector2& VolumeBoost() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->VolumeBoost; }
+        const RwVector2& PitchCurveNormal() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchCurveNormal; }
+        const RwVector2& PitchCurveBoost() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchCurveBoost; }
+        const f32& VelocityThreshold_Min() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->VelocityThreshold_Min; }
+        const f32& VelocityThreshold_Max() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->VelocityThreshold_Max; }
+        const f32& TriggerRadius() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TriggerRadius; }
+        const s32& mLastPassBy() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mLastPassBy; }
+        const s32& mLastBoostPassBy() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mLastBoostPassBy; }
+        const s32& mFirstPassBy() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mFirstPassBy; }
+        const s32& mFirstBoostPassBy() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mFirstBoostPassBy; }
         using Instance::IsValid;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     // Every member pinned to its schema Definition record's mOffset (see the record addresses

@@ -25,7 +25,7 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->muJunctionID = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
-    lpGameModeParams->SetNumRivals(0);
+    lpGameModeParams->miNumRivals = 0;
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetTrafficDensityBurningRoute() : "
@@ -38,7 +38,7 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
                                   << lpProgressionRankData->GetLargeVehicleProbability() << "\n";
-    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
+    lpGameModeParams->mfLargeVehicleProbability = lpProgressionRankData->GetLargeVehicleProbability();
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     // OR 0x20C02803 at 0x82331C5C..80; the upper word is preserved.
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID
@@ -49,7 +49,7 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
         | GameModeParams::KU_FLAG_DISABLE_CRASH_EXTENSIONS
         | GameModeParams::KU_FLAG_USES_NAVIGATION);
     lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
-    lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
+    lpGameModeParams->mTrafficLightTriggerId = lpStartGameModeParams->GetTrafficLightTriggerId();
     mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
     // ARTIST reloads the mode's ModeManager and its progression manager at every use (0x82331D08, 0x82331D34..40:
     // `lwz 0xA0(r23) ; lwz 0x6D5C`), the profile test is the profile's ADDRESS (`addic. r11,r11,0x170`), and the

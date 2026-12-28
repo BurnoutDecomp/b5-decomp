@@ -30,64 +30,117 @@ namespace Gen
         // same Instance chain + 0xE0-byte default data area (no class-check assert there).
         debrisparams(u64 luCollectionKey, void* lpOwner);
 
+        // DWARF debrisparams.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute, at the offsets ARTIST reads.
+        struct _LayoutStruct
+        {
+            rw::math::vpu::Vector3 EmitterHalfExtents;              // +0x00
+            f32          Trail_VelocityMin;               // +0x10
+            f32          Trail_VelocityMax;               // +0x14
+            f32          Trail_ParticleSizeMin_Smoke;     // +0x18
+            f32          Trail_ParticleSizeMin_Shiny;     // +0x1C
+            f32          Trail_ParticleSizeMin_HighDetail; // +0x20
+            f32          Trail_ParticleSizeMin_GlassChunk; // +0x24
+            f32          Trail_ParticleSizeMin_Dark;      // +0x28
+            f32          Trail_ParticleSizeMin_Coloured;  // +0x2C
+            f32          Trail_ParticleSizeMax_Smoke;     // +0x30
+            f32          Trail_ParticleSizeMax_Shiny;     // +0x34
+            f32          Trail_ParticleSizeMax_HighDetail; // +0x38
+            f32          Trail_ParticleSizeMax_GlassChunk; // +0x3C
+            f32          Trail_ParticleSizeMax_Dark;      // +0x40
+            f32          Trail_ParticleSizeMax_Coloured;  // +0x44
+            f32          Trail_MasterEmissionRate_Smoke;  // +0x48
+            f32          Trail_MasterEmissionRate_Shiny;  // +0x4C
+            f32          Trail_MasterEmissionRate_HighDetail; // +0x50
+            f32          Trail_MasterEmissionRate_GlassChunk; // +0x54
+            f32          Trail_MasterEmissionRate_Dark;   // +0x58
+            f32          Trail_MasterEmissionRate_Coloured; // +0x5C
+            f32          Trail_EmissionThreshold_Shiny;   // +0x60
+            f32          Trail_EmissionThreshold_HighDetail; // +0x64
+            f32          Trail_EmissionThreshold_GlassChunk; // +0x68
+            f32          Trail_EmissionThreshold_Dark;    // +0x6C
+            f32          Trail_EmissionThreshold_Coloured; // +0x70
+            f32          Trail_EmissionStartSpeed;        // +0x74
+            f32          Trail_EmissionMaxSpeed;          // +0x78
+            f32          Burst_VelocityMin;               // +0x7C
+            f32          Burst_VelocityMax;               // +0x80
+            f32          Burst_TimeBetweenBursts;         // +0x84
+            f32          Burst_ParticleSizeMin_Shiny;     // +0x88
+            f32          Burst_ParticleSizeMin_HighDetail; // +0x8C
+            f32          Burst_ParticleSizeMin_Dark;      // +0x90
+            f32          Burst_ParticleSizeMin_Coloured;  // +0x94
+            f32          Burst_ParticleSizeMax_Shiny;     // +0x98
+            f32          Burst_ParticleSizeMax_HighDetail; // +0x9C
+            f32          Burst_ParticleSizeMax_Dark;      // +0xA0
+            f32          Burst_ParticleSizeMax_Coloured;  // +0xA4
+            s32          Burst_NumParticles_Shiny;        // +0xA8
+            s32          Burst_NumParticles_HighDetail;   // +0xAC
+            s32          Burst_NumParticles_Dark;         // +0xB0
+            s32          Burst_NumParticles_Coloured;     // +0xB4
+            f32          Burst_MinimumPercentage;         // +0xB8
+            f32          Burst_MinimumEmissionSpeed;      // +0xBC
+            f32          Burst_MidPointPercentage;        // +0xC0
+            f32          Burst_MidPointEmissionSpeed;     // +0xC4
+            f32          Burst_MaximumPercentage;         // +0xC8
+            f32          Burst_MaximumEmissionSpeed;      // +0xCC
+            f32          Burst_EmissionAngleVariance;     // +0xD0
+            f32          Burst_CameraDirectedBurstProbability; // +0xD4
+        };
+
         // The attributes DecFIGS debrisparams.h:504..:554 names. The generator lays a class out in reverse alphabetical order after its
         // vectors (as class surface): ARTIST reads the burst interval at +0x84 (ProcessRaceCarContacts) and the speed ramp at
         // +0xB8..+0xCC (EffectsModule::HandleBurstDebris 0x82290C00..0x82290CD8), where this order puts them.
-        const rw::math::vpu::Vector3& EmitterHalfExtents() const { return *static_cast<const rw::math::vpu::Vector3*>(GetLayoutPointer()); }
-        const f32& Trail_VelocityMin() const { return FloatAt(0x10u); }
-        const f32& Trail_VelocityMax() const { return FloatAt(0x14u); }
-        const f32& Trail_ParticleSizeMin_Smoke() const { return FloatAt(0x18u); }
-        const f32& Trail_ParticleSizeMin_Shiny() const { return FloatAt(0x1Cu); }
-        const f32& Trail_ParticleSizeMin_HighDetail() const { return FloatAt(0x20u); }
-        const f32& Trail_ParticleSizeMin_GlassChunk() const { return FloatAt(0x24u); }
-        const f32& Trail_ParticleSizeMin_Dark() const { return FloatAt(0x28u); }
-        const f32& Trail_ParticleSizeMin_Coloured() const { return FloatAt(0x2Cu); }
-        const f32& Trail_ParticleSizeMax_Smoke() const { return FloatAt(0x30u); }
-        const f32& Trail_ParticleSizeMax_Shiny() const { return FloatAt(0x34u); }
-        const f32& Trail_ParticleSizeMax_HighDetail() const { return FloatAt(0x38u); }
-        const f32& Trail_ParticleSizeMax_GlassChunk() const { return FloatAt(0x3Cu); }
-        const f32& Trail_ParticleSizeMax_Dark() const { return FloatAt(0x40u); }
-        const f32& Trail_ParticleSizeMax_Coloured() const { return FloatAt(0x44u); }
-        const f32& Trail_MasterEmissionRate_Smoke() const { return FloatAt(0x48u); }
-        const f32& Trail_MasterEmissionRate_Shiny() const { return FloatAt(0x4Cu); }
-        const f32& Trail_MasterEmissionRate_HighDetail() const { return FloatAt(0x50u); }
-        const f32& Trail_MasterEmissionRate_GlassChunk() const { return FloatAt(0x54u); }
-        const f32& Trail_MasterEmissionRate_Dark() const { return FloatAt(0x58u); }
-        const f32& Trail_MasterEmissionRate_Coloured() const { return FloatAt(0x5Cu); }
-        const f32& Trail_EmissionThreshold_Shiny() const { return FloatAt(0x60u); }
-        const f32& Trail_EmissionThreshold_HighDetail() const { return FloatAt(0x64u); }
-        const f32& Trail_EmissionThreshold_GlassChunk() const { return FloatAt(0x68u); }
-        const f32& Trail_EmissionThreshold_Dark() const { return FloatAt(0x6Cu); }
-        const f32& Trail_EmissionThreshold_Coloured() const { return FloatAt(0x70u); }
-        const f32& Trail_EmissionStartSpeed() const { return FloatAt(0x74u); }
-        const f32& Trail_EmissionMaxSpeed() const { return FloatAt(0x78u); }
-        const f32& Burst_VelocityMin() const { return FloatAt(0x7Cu); }
-        const f32& Burst_VelocityMax() const { return FloatAt(0x80u); }
-        const f32& Burst_TimeBetweenBursts() const { return FloatAt(0x84u); }
-        const f32& Burst_ParticleSizeMin_Shiny() const { return FloatAt(0x88u); }
-        const f32& Burst_ParticleSizeMin_HighDetail() const { return FloatAt(0x8Cu); }
-        const f32& Burst_ParticleSizeMin_Dark() const { return FloatAt(0x90u); }
-        const f32& Burst_ParticleSizeMin_Coloured() const { return FloatAt(0x94u); }
-        const f32& Burst_ParticleSizeMax_Shiny() const { return FloatAt(0x98u); }
-        const f32& Burst_ParticleSizeMax_HighDetail() const { return FloatAt(0x9Cu); }
-        const f32& Burst_ParticleSizeMax_Dark() const { return FloatAt(0xA0u); }
-        const f32& Burst_ParticleSizeMax_Coloured() const { return FloatAt(0xA4u); }
-        const s32& Burst_NumParticles_Shiny() const { return IntAt(0xA8u); }
-        const s32& Burst_NumParticles_HighDetail() const { return IntAt(0xACu); }
-        const s32& Burst_NumParticles_Dark() const { return IntAt(0xB0u); }
-        const s32& Burst_NumParticles_Coloured() const { return IntAt(0xB4u); }
-        const f32& Burst_MinimumPercentage() const { return FloatAt(0xB8u); }
-        const f32& Burst_MinimumEmissionSpeed() const { return FloatAt(0xBCu); }
-        const f32& Burst_MidPointPercentage() const { return FloatAt(0xC0u); }
-        const f32& Burst_MidPointEmissionSpeed() const { return FloatAt(0xC4u); }
-        const f32& Burst_MaximumPercentage() const { return FloatAt(0xC8u); }
-        const f32& Burst_MaximumEmissionSpeed() const { return FloatAt(0xCCu); }
-        const f32& Burst_EmissionAngleVariance() const { return FloatAt(0xD0u); }
-        const f32& Burst_CameraDirectedBurstProbability() const { return FloatAt(0xD4u); }
+        const rw::math::vpu::Vector3& EmitterHalfExtents() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EmitterHalfExtents; }
+        const f32& Trail_VelocityMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_VelocityMin; }
+        const f32& Trail_VelocityMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_VelocityMax; }
+        const f32& Trail_ParticleSizeMin_Smoke() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMin_Smoke; }
+        const f32& Trail_ParticleSizeMin_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMin_Shiny; }
+        const f32& Trail_ParticleSizeMin_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMin_HighDetail; }
+        const f32& Trail_ParticleSizeMin_GlassChunk() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMin_GlassChunk; }
+        const f32& Trail_ParticleSizeMin_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMin_Dark; }
+        const f32& Trail_ParticleSizeMin_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMin_Coloured; }
+        const f32& Trail_ParticleSizeMax_Smoke() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMax_Smoke; }
+        const f32& Trail_ParticleSizeMax_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMax_Shiny; }
+        const f32& Trail_ParticleSizeMax_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMax_HighDetail; }
+        const f32& Trail_ParticleSizeMax_GlassChunk() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMax_GlassChunk; }
+        const f32& Trail_ParticleSizeMax_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMax_Dark; }
+        const f32& Trail_ParticleSizeMax_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_ParticleSizeMax_Coloured; }
+        const f32& Trail_MasterEmissionRate_Smoke() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_MasterEmissionRate_Smoke; }
+        const f32& Trail_MasterEmissionRate_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_MasterEmissionRate_Shiny; }
+        const f32& Trail_MasterEmissionRate_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_MasterEmissionRate_HighDetail; }
+        const f32& Trail_MasterEmissionRate_GlassChunk() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_MasterEmissionRate_GlassChunk; }
+        const f32& Trail_MasterEmissionRate_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_MasterEmissionRate_Dark; }
+        const f32& Trail_MasterEmissionRate_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_MasterEmissionRate_Coloured; }
+        const f32& Trail_EmissionThreshold_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionThreshold_Shiny; }
+        const f32& Trail_EmissionThreshold_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionThreshold_HighDetail; }
+        const f32& Trail_EmissionThreshold_GlassChunk() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionThreshold_GlassChunk; }
+        const f32& Trail_EmissionThreshold_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionThreshold_Dark; }
+        const f32& Trail_EmissionThreshold_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionThreshold_Coloured; }
+        const f32& Trail_EmissionStartSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionStartSpeed; }
+        const f32& Trail_EmissionMaxSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Trail_EmissionMaxSpeed; }
+        const f32& Burst_VelocityMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_VelocityMin; }
+        const f32& Burst_VelocityMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_VelocityMax; }
+        const f32& Burst_TimeBetweenBursts() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_TimeBetweenBursts; }
+        const f32& Burst_ParticleSizeMin_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMin_Shiny; }
+        const f32& Burst_ParticleSizeMin_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMin_HighDetail; }
+        const f32& Burst_ParticleSizeMin_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMin_Dark; }
+        const f32& Burst_ParticleSizeMin_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMin_Coloured; }
+        const f32& Burst_ParticleSizeMax_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMax_Shiny; }
+        const f32& Burst_ParticleSizeMax_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMax_HighDetail; }
+        const f32& Burst_ParticleSizeMax_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMax_Dark; }
+        const f32& Burst_ParticleSizeMax_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_ParticleSizeMax_Coloured; }
+        const s32& Burst_NumParticles_Shiny() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_NumParticles_Shiny; }
+        const s32& Burst_NumParticles_HighDetail() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_NumParticles_HighDetail; }
+        const s32& Burst_NumParticles_Dark() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_NumParticles_Dark; }
+        const s32& Burst_NumParticles_Coloured() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_NumParticles_Coloured; }
+        const f32& Burst_MinimumPercentage() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_MinimumPercentage; }
+        const f32& Burst_MinimumEmissionSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_MinimumEmissionSpeed; }
+        const f32& Burst_MidPointPercentage() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_MidPointPercentage; }
+        const f32& Burst_MidPointEmissionSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_MidPointEmissionSpeed; }
+        const f32& Burst_MaximumPercentage() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_MaximumPercentage; }
+        const f32& Burst_MaximumEmissionSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_MaximumEmissionSpeed; }
+        const f32& Burst_EmissionAngleVariance() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_EmissionAngleVariance; }
+        const f32& Burst_CameraDirectedBurstProbability() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Burst_CameraDirectedBurstProbability; }
 
-    private:
-        const f32& FloatAt(u32 luOffset) const { return *reinterpret_cast<const f32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset); }
-        const s32& IntAt(u32 luOffset) const { return *reinterpret_cast<const s32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset); }
     };
 
     inline debrisparams::debrisparams(u64 luCollectionKey, void* lpOwner)

@@ -34,21 +34,31 @@ namespace Gen
         // hand it a shot attribute block, which is a RefSpec. Bodied below 2026-09-11.
         proceduralshot(const Attrib::RefSpec& lrRefSpec, void* lpOwner);
 
+        // DWARF proceduralshot.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            u32          SuitableFor;                     // +0x00
+            s32          ShotType;                        // +0x04
+            u32          ShotProperties;                  // +0x08
+            s32          LastTimeUsed;                    // +0x0C
+        };
+
         // ADDITIVE GROW (ShotSelector::GetCrashShot @0x8223992C..34): the generated
         // per-attribute reads on the resolved layout block -- SuitableFor (event-flag
         // mask, layout +0x00) and ShotProperties (property mask, layout +0x08; the
         // proceduralshot layout differs from iceanim's). DWARF spells both as
         // generated accessors; modelled as plain u32 reads per the minimal-recon
         // convention.
-        u32 SuitableFor() const     { return reinterpret_cast<const u32*>(GetLayoutPointer())[0]; }
-        u32 ShotProperties() const  { return reinterpret_cast<const u32*>(GetLayoutPointer())[2]; }
+        const u32& SuitableFor() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SuitableFor; }
+        const u32& ShotProperties() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ShotProperties; }
 
         // ADDITIVE GROW 2026-09-11 (the behaviour factory's procedural arm): the shot-type
         // selector word, layout +0x04 -- read straight off the resolved layout block, the
         // same plain-u32 shape as the two reads above. The factory switches on it to pick
         // which gyro-cam parameter block the allocated behaviour adopts; anything outside
         // the three known values trips the console's "Unsupported Procedural Shot Type".
-        s32 ShotType() const        { return reinterpret_cast<const s32*>(GetLayoutPointer())[1]; }
+        const s32& ShotType() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ShotType; }
     };
 
     // Chain the Instance ctor, assert the collection's class is

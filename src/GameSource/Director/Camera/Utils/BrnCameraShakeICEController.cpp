@@ -100,7 +100,7 @@ void CameraShakeICEController::Update(const BrnDirector::DirectorResourceManager
         if (mu8ActiveShake != lu8ShakeType)      // :263
         {
             Attrib::Gen::iceanim lShakeAnim(lShakeParams, 0);
-            const ICE::ICETakeData* lpShakeTake = lpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.GetAnimGuid());
+            const ICE::ICETakeData* lpShakeTake = lpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.Guid());
             mShakeTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpShakeTake), false);
         }
 

@@ -42,37 +42,53 @@ namespace Gen
         // ====================================================================
         // The generated per-attribute accessor API, modelled back out of the
         // X360's inlined reader (the same convention boostparamsasset.h and
-        // vehicleengine.h already use). ⚠ FLAG -- THESE NAMES ARE THE
-        // CONSUMER'S, NOT THE SCHEMA'S. AttribSys keys every attribute by a
-        // 64-bit hash and the shipped schema carries no strings (grepped:
-        // build/game/schema.bin holds no "spark*" text), so the real attribute
-        // names are not recovered. What IS recovered, exactly, is which slot
-        // feeds which SparkArray member: EffectsModule::Prepare @0x8229E910..
-        // 0x8229E9E0 copies this 0x90-byte data area into one SparkArray with
-        // one load per member, and every offset below is one of those loads.
-        //   +0x00/+0x10/+0x20/+0x30  the four colour Vector4s
-        //                            (maColours[i] <- Colour(3 - i); the
-        //                             console's copy is REVERSED -- see
-        //                             SparkArray::UpdateParams)
-        //   +0x40                    the four lifetimes, as one Vector4
-        //   +0x50                    the texture name (a 32-bit PtrN slot)
-        //   +0x68 radius   +0x74 motion blur   +0x78 gravity
-        //   +0x7C drag terminal   +0x80 drag initial   +0x84 drag duration
-        //   +0x88 bounce
+        // vehicleengine.h already use). The accessors' names and types are DWARF's
+        // (sparkeffect.h); the offsets are the loads of EffectsModule::Prepare
+        // 0x8229E910..0x8229E9E0, which copies this 0x90-byte data area into one
+        // SparkArray, the colour at +0x30 first.
         // The layout size is the ctor's own DefaultDataArea(0x90) argument.
         // ====================================================================
         static const u32 KU_LAYOUT_SIZE = 0x90;
 
-        rw::math::vpu::Vector4 Colour(u32 luIndex) const { return VectorAt(luIndex * 0x10u); }
-        rw::math::vpu::Vector4 Lifetimes()         const { return VectorAt(0x40u); }
-        const char* SparkTextureName()             const { return *static_cast<const char* const*>(SlotAt(0x50u)); }   // no test for a missing layout: ARTIST 0x8229E958
-        f32 SparkRadius()                          const { return FloatAt(0x68u); }
-        f32 MotionBlurTime()                       const { return FloatAt(0x74u); }
-        f32 GravityStrength()                      const { return FloatAt(0x78u); }
-        f32 DragTerminalVelocityScale()            const { return FloatAt(0x7Cu); }
-        f32 DragInitialVelocityScale()             const { return FloatAt(0x80u); }
-        f32 DragDuration()                         const { return FloatAt(0x84u); }
-        f32 BounceStrength()                       const { return FloatAt(0x88u); }
+        // DWARF sparkeffect.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            Vector4      SparkRandomColour4;              // +0x00
+            Vector4      SparkRandomColour3;              // +0x10
+            Vector4      SparkRandomColour2;              // +0x20
+            Vector4      SparkRandomColour1;              // +0x30
+            rw::math::vpu::Vector4 SparkLifetimes;                  // +0x40
+            const char*  TextureName;                     // +0x50
+            f32          T1_VelocityInheritanceMin;       // +0x54
+            f32          T1_VelocityInheritanceMax;       // +0x58
+            f32          SpawnLineLengthMin;              // +0x5C
+            f32          SpawnLineLengthMax;              // +0x60
+            f32          RadiusVariancePercentage;        // +0x64
+            f32          Radius;                          // +0x68
+            f32          NumParticlesPerImpactMin;        // +0x6C
+            f32          NumParticlesPerImpactMax;        // +0x70
+            f32          MotionBlurTime;                  // +0x74
+            f32          GravityStrength;                 // +0x78
+            f32          DragTerminalVelocityScale;       // +0x7C
+            f32          DragInitialVelocityScale;        // +0x80
+            f32          DragDuration;                    // +0x84
+            f32          Bounciness;                      // +0x88
+        };
+
+        const rw::math::vpu::Vector4& SparkRandomColour1() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SparkRandomColour1; }
+        const rw::math::vpu::Vector4& SparkRandomColour2() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SparkRandomColour2; }
+        const rw::math::vpu::Vector4& SparkRandomColour3() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SparkRandomColour3; }
+        const rw::math::vpu::Vector4& SparkRandomColour4() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SparkRandomColour4; }
+        const rw::math::vpu::Vector4& SparkLifetimes() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SparkLifetimes; }
+        const char* const& TextureName() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TextureName; }   // no test for a missing layout: ARTIST 0x8229E958
+        const f32& Radius() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Radius; }
+        const f32& MotionBlurTime() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MotionBlurTime; }
+        const f32& GravityStrength() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GravityStrength; }
+        const f32& DragTerminalVelocityScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DragTerminalVelocityScale; }
+        const f32& DragInitialVelocityScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DragInitialVelocityScale; }
+        const f32& DragDuration() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DragDuration; }
+        const f32& Bounciness() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Bounciness; }
 
         // ⭐ ADDITIVE 2026-09-06 (spark-producer wave). Six more slots of the SAME 0x90 layout,
         // every one of them a load in BrnEffects::EffectsModule::HandleSparkContacts @0x822906A8
@@ -85,12 +101,12 @@ namespace Gen
         //   0x822909D0 lfs f0,  0x54(r10) / 0x82290A0C lfs f0,  0x58(r10)
         //        -> the event's mfVelocityInheritanceMin / Max, copied straight through.
         // ⚠ SAME FLAG AS THE BLOCK ABOVE: the names are the CONSUMER'S, not the schema's.
-        f32 VelocityInheritanceMin()               const { return FloatAt(0x54u); }
-        f32 VelocityInheritanceMax()               const { return FloatAt(0x58u); }
-        f32 SparkLineLengthMin()                   const { return FloatAt(0x5Cu); }
-        f32 SparkLineLengthMax()                   const { return FloatAt(0x60u); }
-        f32 NumSparksMin()                         const { return FloatAt(0x6Cu); }
-        f32 NumSparksMax()                         const { return FloatAt(0x70u); }
+        const f32& T1_VelocityInheritanceMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->T1_VelocityInheritanceMin; }
+        const f32& T1_VelocityInheritanceMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->T1_VelocityInheritanceMax; }
+        const f32& SpawnLineLengthMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpawnLineLengthMin; }
+        const f32& SpawnLineLengthMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpawnLineLengthMax; }
+        const f32& NumParticlesPerImpactMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumParticlesPerImpactMin; }
+        const f32& NumParticlesPerImpactMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumParticlesPerImpactMax; }
 
         using Instance::IsValid;
 
@@ -102,34 +118,6 @@ namespace Gen
         // Attrib::StringToKey("376835"/"376836"/"376837"/"554431"). Additive (2026-09-02).
         sparkeffect(u64 luCollectionKey, void* lpOwner);
 
-    private:
-        // The layout block is a packed array of 4-byte attribute slots; Float/Vector4 slots
-        // are the same width on console and host, so the console offsets ARE the host
-        // offsets (the reasoning boostparamsasset.h:216-227 records for its own SlotAt).
-        const void* SlotAt(u32 luOffset) const
-        {
-            return static_cast<const u8*>(GetLayoutPointer()) + luOffset;
-        }
-        f32 FloatAt(u32 luOffset) const
-        {
-            return *static_cast<const f32*>(SlotAt(luOffset));
-        }
-        rw::math::vpu::Vector4 VectorAt(u32 luOffset) const
-        {
-            return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(luOffset));
-        }
-        // The name slot is a 32-bit PtrN fixup target that stays 32-bit on disk; the PC
-        // resource arena is allocated below 4 GiB, so widen only after reading it (the
-        // identical treatment vehicleengine.h:114-130 gives its seven string attributes).
-        const char* TextAt(u32 luOffset) const
-        {
-            if (!GetLayoutPointer())
-                return 0;
-            u32 luAddress = 0;
-            std::memcpy(&luAddress, static_cast<const u8*>(GetLayoutPointer()) + luOffset,
-                        sizeof(luAddress));
-            return reinterpret_cast<const char*>(static_cast<uintptr_t>(luAddress));
-        }
     };
 
     inline sparkeffect::sparkeffect(u64 luCollectionKey, void* lpOwner)

@@ -59,27 +59,22 @@ namespace Gen
 
         // The generated const accessors (DWARF rumblesurface.h:75..:173): each returns the layout
         // field by reference, as the X360's inlined reads do (a plain load off mpAttributeData).
-        const s32& RumblePriority() const         { return Layout().miRumblePriority; }
-        const f32& RightMotorSustainTime() const  { return Layout().mfRightMotorSustainTime; }
-        const f32& RightMotorSustainSpeed() const { return Layout().mfRightMotorSustainSpeed; }
-        const f32& RightMotorReleaseTime() const  { return Layout().mfRightMotorReleaseTime; }
-        const f32& RightMotorPeakSpeed() const    { return Layout().mfRightMotorPeakSpeed; }
-        const f32& RightMotorDecayTime() const    { return Layout().mfRightMotorDecayTime; }
-        const f32& RightMotorAttackTime() const   { return Layout().mfRightMotorAttackTime; }
-        const f32& MinSpeedForRumble() const      { return Layout().mfMinSpeedForRumble; }
-        const f32& MaxSpeedForRumble() const      { return Layout().mfMaxSpeedForRumble; }
-        const f32& LeftMotorSustainTime() const   { return Layout().mfLeftMotorSustainTime; }
-        const f32& LeftMotorSustainSpeed() const  { return Layout().mfLeftMotorSustainSpeed; }
-        const f32& LeftMotorReleaseTime() const   { return Layout().mfLeftMotorReleaseTime; }
-        const f32& LeftMotorPeakSpeed() const     { return Layout().mfLeftMotorPeakSpeed; }
-        const f32& LeftMotorDecayTime() const     { return Layout().mfLeftMotorDecayTime; }
-        const f32& LeftMotorAttackTime() const    { return Layout().mfLeftMotorAttackTime; }
+        const s32& RumblePriority() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->miRumblePriority; }
+        const f32& RightMotorSustainTime() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfRightMotorSustainTime; }
+        const f32& RightMotorSustainSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfRightMotorSustainSpeed; }
+        const f32& RightMotorReleaseTime() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfRightMotorReleaseTime; }
+        const f32& RightMotorPeakSpeed() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfRightMotorPeakSpeed; }
+        const f32& RightMotorDecayTime() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfRightMotorDecayTime; }
+        const f32& RightMotorAttackTime() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfRightMotorAttackTime; }
+        const f32& MinSpeedForRumble() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfMinSpeedForRumble; }
+        const f32& MaxSpeedForRumble() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfMaxSpeedForRumble; }
+        const f32& LeftMotorSustainTime() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfLeftMotorSustainTime; }
+        const f32& LeftMotorSustainSpeed() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfLeftMotorSustainSpeed; }
+        const f32& LeftMotorReleaseTime() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfLeftMotorReleaseTime; }
+        const f32& LeftMotorPeakSpeed() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfLeftMotorPeakSpeed; }
+        const f32& LeftMotorDecayTime() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfLeftMotorDecayTime; }
+        const f32& LeftMotorAttackTime() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mfLeftMotorAttackTime; }
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(rumblesurface::_LayoutStruct) == 0x3C), "rumblesurface layout is 0x3C bytes (DefaultDataArea(0x3C) @0x823648B4)");

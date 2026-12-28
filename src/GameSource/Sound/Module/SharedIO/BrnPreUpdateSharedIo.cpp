@@ -77,21 +77,21 @@ namespace Io
     {
         const Attrib::RefSpec& lrRefSpec = GetSongRefSpec(liSongIndex);
         Attrib::Gen::song lSong(lrRefSpec);
-        return lSong.Name();
+        return lSong.TrackName();
     }
 
     const char* EaTraxHelper::GetArtistName(s32 liSongIndex) const
     {
         const Attrib::RefSpec& lrRefSpec = GetSongRefSpec(liSongIndex);
         Attrib::Gen::song lSong(lrRefSpec);
-        return lSong.Artist();
+        return lSong.ArtistName();
     }
 
     const char* EaTraxHelper::GetAlbumName(s32 liSongIndex) const
     {
         const Attrib::RefSpec& lrRefSpec = GetSongRefSpec(liSongIndex);
         Attrib::Gen::song lSong(lrRefSpec);
-        return lSong.Album();
+        return lSong.AlbumName();
     }
 }
 }

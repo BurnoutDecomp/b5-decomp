@@ -46,33 +46,28 @@ namespace Gen
             f32      BlueBoostBase;          // +0x3C
         };
 
-        const f32&     BlueBoostBase() const          { return Layout().BlueBoostBase; }   // h:75
-        const f32&     BlueBoostKick() const          { return Layout().BlueBoostKick; }   // h:82
-        const f32&     BlueBoostKickTime() const      { return Layout().BlueBoostKickTime; }   // h:89
-        const f32&     BlueMaxBoostSpeed() const      { return Layout().BlueMaxBoostSpeed; }   // h:96
-        const f32&     BoostAcceleration() const      { return Layout().BoostAcceleration; }   // h:103
-        const f32&     BoostBase() const              { return Layout().BoostBase; }   // h:110
-        const f32&     BoostHeightOffset() const      { return Layout().BoostHeightOffset; }   // h:117
-        const f32&     BoostKick() const              { return Layout().BoostKick; }   // h:124
-        const f32&     BoostKickAcceleration() const  { return Layout().BoostKickAcceleration; }   // h:131
-        const f32&     BoostKickHeightOffset() const  { return Layout().BoostKickHeightOffset; }   // h:138
-        const f32&     BoostKickMaxStartSpeed() const { return Layout().BoostKickMaxStartSpeed; }   // h:145
-        const f32&     BoostKickMaxTime() const       { return Layout().BoostKickMaxTime; }   // h:152
-        const f32&     BoostKickMinTime() const       { return Layout().BoostKickMinTime; }   // h:159
-        const f32&     BoostKickTime() const          { return Layout().BoostKickTime; }   // h:166
-        const s32&     BoostRule() const              { return Layout().BoostRule; }   // h:173
-        const f32&     MaxBoostSpeed() const          { return Layout().MaxBoostSpeed; }   // h:180
+        const f32&     BlueBoostBase() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BlueBoostBase; }   // h:75
+        const f32&     BlueBoostKick() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BlueBoostKick; }   // h:82
+        const f32&     BlueBoostKickTime() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BlueBoostKickTime; }   // h:89
+        const f32&     BlueMaxBoostSpeed() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BlueMaxBoostSpeed; }   // h:96
+        const f32&     BoostAcceleration() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostAcceleration; }   // h:103
+        const f32&     BoostBase() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostBase; }   // h:110
+        const f32&     BoostHeightOffset() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostHeightOffset; }   // h:117
+        const f32&     BoostKick() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKick; }   // h:124
+        const f32&     BoostKickAcceleration() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKickAcceleration; }   // h:131
+        const f32&     BoostKickHeightOffset() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKickHeightOffset; }   // h:138
+        const f32&     BoostKickMaxStartSpeed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKickMaxStartSpeed; }   // h:145
+        const f32&     BoostKickMaxTime() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKickMaxTime; }   // h:152
+        const f32&     BoostKickMinTime() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKickMinTime; }   // h:159
+        const f32&     BoostKickTime() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostKickTime; }   // h:166
+        const s32&     BoostRule() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostRule; }   // h:173
+        const f32&     MaxBoostSpeed() const          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxBoostSpeed; }   // h:180
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehicleboostattribs::_LayoutStruct) == 0x40),

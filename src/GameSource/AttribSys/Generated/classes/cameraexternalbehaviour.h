@@ -36,35 +36,51 @@ namespace Gen
         using Instance::IsValid;
         using Instance::GetLayoutPointer;
 
+        // DWARF cameraexternalbehaviour.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            f32          ZDistanceScale;                  // +0x00
+            f32          ZAndTiltCutoffSpeedMPH;          // +0x04
+            f32          YawSpring;                       // +0x08
+            f32          TiltCameraScale;                 // +0x0C
+            f32          TiltAroundCar;                   // +0x10
+            f32          SlideZOffsetMax;                 // +0x14
+            f32          SlideYScale;                     // +0x18
+            f32          SlideXScale;                     // +0x1C
+            f32          PivotZOffset;                    // +0x20
+            f32          PivotLength;                     // +0x24
+            f32          PivotHeight;                     // +0x28
+            f32          PitchSpring;                     // +0x2C
+            f32          FieldOfView;                     // +0x30
+            f32          DriftYawSpring;                  // +0x34
+            f32          DownAngle;                       // +0x38
+            f32          BoostFieldOfViewZoom;            // +0x3C
+            f32          BoostFieldOfView;                // +0x40
+        };
+
         // DWARF cameraexternalbehaviour.h:73..:316: the generated scalar accessors, `const T& Name() const`. Each reads the layout
         // field with no null test: ARTIST re-loads `lwz r11,4(inst)` before every field (BehaviourGameplayExternal::
         // Parameters::Set 0x821F9228..). The offsets follow the DWARF accessors in name order, high address
         // first (the same order as the Set bodies' loads).
-        const f32& BoostFieldOfView() const { return FloatAt(0x40u); }
-        const f32& BoostFieldOfViewZoom() const { return FloatAt(0x3Cu); }
-        const f32& DownAngle() const { return FloatAt(0x38u); }
-        const f32& DriftYawSpring() const { return FloatAt(0x34u); }
-        const f32& FieldOfView() const { return FloatAt(0x30u); }
-        const f32& PitchSpring() const { return FloatAt(0x2Cu); }
-        const f32& PivotHeight() const { return FloatAt(0x28u); }
-        const f32& PivotLength() const { return FloatAt(0x24u); }
-        const f32& PivotZOffset() const { return FloatAt(0x20u); }
-        const f32& SlideXScale() const { return FloatAt(0x1Cu); }
-        const f32& SlideYScale() const { return FloatAt(0x18u); }
-        const f32& SlideZOffsetMax() const { return FloatAt(0x14u); }
-        const f32& TiltAroundCar() const { return FloatAt(0x10u); }
-        const f32& TiltCameraScale() const { return FloatAt(0x0Cu); }
-        const f32& YawSpring() const { return FloatAt(0x08u); }
-        const f32& ZAndTiltCutoffSpeedMPH() const { return FloatAt(0x04u); }
-        const f32& ZDistanceScale() const { return FloatAt(0x00u); }
+        const f32& BoostFieldOfView() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostFieldOfView; }
+        const f32& BoostFieldOfViewZoom() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostFieldOfViewZoom; }
+        const f32& DownAngle() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DownAngle; }
+        const f32& DriftYawSpring() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftYawSpring; }
+        const f32& FieldOfView() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FieldOfView; }
+        const f32& PitchSpring() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchSpring; }
+        const f32& PivotHeight() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PivotHeight; }
+        const f32& PivotLength() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PivotLength; }
+        const f32& PivotZOffset() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PivotZOffset; }
+        const f32& SlideXScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SlideXScale; }
+        const f32& SlideYScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SlideYScale; }
+        const f32& SlideZOffsetMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SlideZOffsetMax; }
+        const f32& TiltAroundCar() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TiltAroundCar; }
+        const f32& TiltCameraScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TiltCameraScale; }
+        const f32& YawSpring() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->YawSpring; }
+        const f32& ZAndTiltCutoffSpeedMPH() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ZAndTiltCutoffSpeedMPH; }
+        const f32& ZDistanceScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ZDistanceScale; }
 
-    private:
-        const f32& FloatAt(u32 luOffset) const
-        {
-            // Cast evidence: the layout area is untyped attribute data; ARTIST 0x821F9228..0x821F9490 reads each field as an
-            // f32 at a fixed offset from the instance's layout pointer (`lwz r11,4(r4)` then `lfs f0, <off>(r11)`).
-            return *reinterpret_cast<const f32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset);
-        }
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::cameraexternalbehaviour,

@@ -125,6 +125,46 @@ namespace Gen
         // dropping this default.
         explicit boostparamsasset(u64 luCollectionKey = 0, void* lpOwner = 0);
 
+        // DWARF boostparamsasset.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            f32          TrafficCheck;                    // +0x00
+            f32          TradingPaintEarning;             // +0x04
+            f32          TakedownEarning;                 // +0x08
+            f32          TailgatingEarning;               // +0x0C
+            f32          StuntSmashEarning;               // +0x10
+            f32          StuntJumpEarning;                // +0x14
+            f32          StuntBillBoardEarning;           // +0x18
+            s32          SpeedForMinEarning;              // +0x1C
+            s32          SpeedForMaxEarning;              // +0x20
+            f32          SlamEarning;                     // +0x24
+            f32          ShuntEarning;                    // +0x28
+            f32          RubbingEarning;                  // +0x2C
+            f32          OnWrecked;                       // +0x30
+            f32          OnComing;                        // +0x34
+            f32          NudgeEarning;                    // +0x38
+            f32          NearMissBoostEarning;            // +0x3C
+            f32          MaxSpeedBoostModifier;           // +0x40
+            f32          Handbrake360Earning;             // +0x44
+            f32          Handbrake180Earning;             // +0x48
+            f32          GrindingEarning;                 // +0x4C
+            f32          FakieLanding;                    // +0x50
+            f32          DriftEarning;                    // +0x54
+            f32          CrashEscapeBoostEarning;         // +0x58
+            f32          ComboModifier;                   // +0x5C
+            f32          CleanLanding;                    // +0x60
+            f32          BurnRateBoost;                   // +0x64
+            f32          BoostSpinIncrease;               // +0x68
+            f32          BoostSlamStrength;               // +0x6C
+            f32          BoostChainMin;                   // +0x70
+            f32          BoostChainBonus;                 // +0x74
+            f32          BeingSlammed;                    // +0x78
+            f32          BarrelRollEarning;               // +0x7C
+            f32          AirSpinEarning;                  // +0x80
+            f32          AirEarning;                      // +0x84
+        };
+
         // ------------------------------------------------------------------
         // THE 34 TUNING PARAMETERS.
         //
@@ -168,40 +208,40 @@ namespace Gen
         // console never needs them here, because it reads the layout block by
         // offset. Do not fabricate them.
         // ------------------------------------------------------------------
-        f32 TrafficCheck()             const { return FloatAt(0x00); }
-        f32 TradingPaintEarning()      const { return FloatAt(0x04); }
-        f32 TakedownEarning()          const { return FloatAt(0x08); }
-        f32 TailgatingEarning()        const { return FloatAt(0x0C); }
-        f32 StuntSmashEarning()        const { return FloatAt(0x10); }
-        f32 StuntJumpEarning()         const { return FloatAt(0x14); }
-        f32 StuntBillBoardEarning()    const { return FloatAt(0x18); }
-        s32 SpeedForMinEarning()       const { return IntAt(0x1C); }   // attrib Int32
-        s32 SpeedForMaxEarning()       const { return IntAt(0x20); }   // attrib Int32
-        f32 SlamEarning()              const { return FloatAt(0x24); }
-        f32 ShuntEarning()             const { return FloatAt(0x28); }
-        f32 RubbingEarning()           const { return FloatAt(0x2C); }
-        f32 OnWrecked()                const { return FloatAt(0x30); }
-        f32 OnComing()                 const { return FloatAt(0x34); }
-        f32 NudgeEarning()             const { return FloatAt(0x38); }
-        f32 NearMissBoostEarning()     const { return FloatAt(0x3C); }
-        f32 MaxSpeedBoostModifier()    const { return FloatAt(0x40); }
-        f32 Handbrake360Earning()      const { return FloatAt(0x44); }
-        f32 Handbrake180Earning()      const { return FloatAt(0x48); }
-        f32 GrindingEarning()          const { return FloatAt(0x4C); }
-        f32 FakieLanding()             const { return FloatAt(0x50); }
-        f32 DriftEarning()             const { return FloatAt(0x54); }
-        f32 CrashEscapeBoostEarning()  const { return FloatAt(0x58); }
-        f32 ComboModifier()            const { return FloatAt(0x5C); }
-        f32 CleanLanding()             const { return FloatAt(0x60); }
-        f32 BurnRateBoost()            const { return FloatAt(0x64); }
-        f32 BoostSpinIncrease()        const { return FloatAt(0x68); }
-        f32 BoostSlamStrength()        const { return FloatAt(0x6C); }
-        f32 BoostChainMin()            const { return FloatAt(0x70); }
-        f32 BoostChainBonus()          const { return FloatAt(0x74); }
-        f32 BeingSlammed()             const { return FloatAt(0x78); }
-        f32 BarrelRollEarning()        const { return FloatAt(0x7C); }
-        f32 AirSpinEarning()           const { return FloatAt(0x80); }
-        f32 AirEarning()               const { return FloatAt(0x84); }
+        const f32& TrafficCheck() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TrafficCheck; }
+        const f32& TradingPaintEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TradingPaintEarning; }
+        const f32& TakedownEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TakedownEarning; }
+        const f32& TailgatingEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TailgatingEarning; }
+        const f32& StuntSmashEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StuntSmashEarning; }
+        const f32& StuntJumpEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StuntJumpEarning; }
+        const f32& StuntBillBoardEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StuntBillBoardEarning; }
+        const s32& SpeedForMinEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedForMinEarning; }   // attrib Int32
+        const s32& SpeedForMaxEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeedForMaxEarning; }   // attrib Int32
+        const f32& SlamEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SlamEarning; }
+        const f32& ShuntEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ShuntEarning; }
+        const f32& RubbingEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RubbingEarning; }
+        const f32& OnWrecked() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->OnWrecked; }
+        const f32& OnComing() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->OnComing; }
+        const f32& NudgeEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NudgeEarning; }
+        const f32& NearMissBoostEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NearMissBoostEarning; }
+        const f32& MaxSpeedBoostModifier() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxSpeedBoostModifier; }
+        const f32& Handbrake360Earning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Handbrake360Earning; }
+        const f32& Handbrake180Earning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Handbrake180Earning; }
+        const f32& GrindingEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GrindingEarning; }
+        const f32& FakieLanding() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FakieLanding; }
+        const f32& DriftEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriftEarning; }
+        const f32& CrashEscapeBoostEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CrashEscapeBoostEarning; }
+        const f32& ComboModifier() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ComboModifier; }
+        const f32& CleanLanding() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CleanLanding; }
+        const f32& BurnRateBoost() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BurnRateBoost; }
+        const f32& BoostSpinIncrease() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostSpinIncrease; }
+        const f32& BoostSlamStrength() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostSlamStrength; }
+        const f32& BoostChainMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostChainMin; }
+        const f32& BoostChainBonus() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BoostChainBonus; }
+        const f32& BeingSlammed() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BeingSlammed; }
+        const f32& BarrelRollEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BarrelRollEarning; }
+        const f32& AirSpinEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AirSpinEarning; }
+        const f32& AirEarning() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AirEarning; }
 
         // The base's validity test, re-exported past the PRIVATE inheritance
         // (same using-declaration precedent as shotgroup.h:96 /
@@ -212,31 +252,6 @@ namespace Gen
         // with the key truncation fixed that distinction finally means something.
         using Instance::IsValid;
 
-    private:
-        // The layout block is a packed array of 4-byte attribute slots. Its
-        // stride does NOT change between console and host (Float/Int32 are 4
-        // bytes on both), so the console offsets are the host offsets -- this is
-        // the same reasoning physicsvehiclehandling.h:150-161 records for its
-        // own MemberAt(), and the same reason BrnBoostStrategy.h can assert the
-        // console offsets of the 34 members these feed.
-        //
-        // GetLayoutPointer() is Attrib::Instance::mpAttributeData -- console
-        // instance+0x04 (the `lwz r11, 4(...)` every reader opens with), host
-        // instance+0x08. Going through the accessor is what keeps that widening
-        // correct; DO NOT re-export GetLayoutPointer and poke the block from a
-        // consumer TU (see the note in the class banner).
-        const void* SlotAt(u32 luOffset) const
-        {
-            return static_cast<const u8*>(GetLayoutPointer()) + luOffset;
-        }
-        f32 FloatAt(u32 luOffset) const
-        {
-            return *static_cast<const f32*>(SlotAt(luOffset));
-        }
-        s32 IntAt(u32 luOffset) const
-        {
-            return *static_cast<const s32*>(SlotAt(luOffset));
-        }
     };
 
     // X360 ctor @0x822B8C88: collection = FindCollection(0xDA21657C_48943FAC,

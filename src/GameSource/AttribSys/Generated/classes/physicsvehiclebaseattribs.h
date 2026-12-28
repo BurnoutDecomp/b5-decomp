@@ -93,82 +93,77 @@ namespace Gen
             f32      AngularDrag;                         // +0x130
         };
 
-        const f32&     AngularDrag() const                         { return Layout().AngularDrag; }   // h:75
-        const Vector3& BrakeScaleToFactor() const                  { return Layout().BrakeScaleToFactor; }   // h:82
-        const Vector3& CoMOffset() const                           { return Layout().CoMOffset; }   // h:89
-        const f32&     CrashExtraLinearVelocityFactor() const      { return Layout().CrashExtraLinearVelocityFactor; }   // h:96
-        const f32&     CrashExtraPitchVelocityFactor() const       { return Layout().CrashExtraPitchVelocityFactor; }   // h:103
-        const f32&     CrashExtraRollVelocityFactor() const        { return Layout().CrashExtraRollVelocityFactor; }   // h:110
-        const f32&     CrashExtraYawVelocityFactor() const         { return Layout().CrashExtraYawVelocityFactor; }   // h:117
-        const f32&     DownForce() const                           { return Layout().DownForce; }   // h:124
-        const f32&     DownForceZOffset() const                    { return Layout().DownForceZOffset; }   // h:131
-        const f32&     DriveTimeDeformLimitNegY() const            { return Layout().DriveTimeDeformLimitNegY; }   // h:138
-        const f32&     DriveTimeDeformLimitNegZ() const            { return Layout().DriveTimeDeformLimitNegZ; }   // h:145
-        const f32&     DriveTimeDeformLimitPosZ() const            { return Layout().DriveTimeDeformLimitPosZ; }   // h:152
-        const f32&     DriveTimeDeformLimitX() const               { return Layout().DriveTimeDeformLimitX; }   // h:159
-        const f32&     DrivingMass() const                         { return Layout().DrivingMass; }   // h:166
-        const f32&     FrontLatGripCurveDriftPeakSlipRatio() const { return Layout().FrontLatGripCurveDriftPeakSlipRatio; }   // h:173
-        const f32&     FrontLatGripCurveFallCoefficient() const    { return Layout().FrontLatGripCurveFallCoefficient; }   // h:180
-        const f32&     FrontLatGripCurveFloorSlipRatio() const     { return Layout().FrontLatGripCurveFloorSlipRatio; }   // h:187
-        const f32&     FrontLatGripCurvePeakCoefficient() const    { return Layout().FrontLatGripCurvePeakCoefficient; }   // h:194
-        const f32&     FrontLatGripCurvePeakSlipRatio() const      { return Layout().FrontLatGripCurvePeakSlipRatio; }   // h:201
-        const f32&     FrontLongGripCurveFallCoefficient() const   { return Layout().FrontLongGripCurveFallCoefficient; }   // h:208
-        const f32&     FrontLongGripCurveFloorSlipRatio() const    { return Layout().FrontLongGripCurveFloorSlipRatio; }   // h:215
-        const f32&     FrontLongGripCurvePeakCoefficient() const   { return Layout().FrontLongGripCurvePeakCoefficient; }   // h:222
-        const f32&     FrontLongGripCurvePeakSlipRatio() const     { return Layout().FrontLongGripCurvePeakSlipRatio; }   // h:229
-        const Vector3& FrontRightWheelPosition() const             { return Layout().FrontRightWheelPosition; }   // h:236
-        const f32&     FrontTireAdhesiveLimit() const              { return Layout().FrontTireAdhesiveLimit; }   // h:243
-        const f32&     FrontTireDynamicFrictionCoefficient() const { return Layout().FrontTireDynamicFrictionCoefficient; }   // h:250
-        const f32&     FrontTireLongForceBias() const              { return Layout().FrontTireLongForceBias; }   // h:257
-        const f32&     FrontTireStaticFrictionCoefficient() const  { return Layout().FrontTireStaticFrictionCoefficient; }   // h:264
-        const f32&     FrontWheelMass() const                      { return Layout().FrontWheelMass; }   // h:271
-        const f32&     HighSpeedAngularDamping() const             { return Layout().HighSpeedAngularDamping; }   // h:278
-        const f32&     LinearDrag() const                          { return Layout().LinearDrag; }   // h:285
-        const f32&     LockBrakeScale() const                      { return Layout().LockBrakeScale; }   // h:292
-        const f32&     LowSpeedDrivingSpeed() const                { return Layout().LowSpeedDrivingSpeed; }   // h:299
-        const f32&     LowSpeedThrottleTractionControl() const     { return Layout().LowSpeedThrottleTractionControl; }   // h:306
-        const f32&     LowSpeedTyreFrictionTractionControl() const { return Layout().LowSpeedTyreFrictionTractionControl; }   // h:313
-        const f32&     MagicBrakeFactorStraightLine() const        { return Layout().MagicBrakeFactorStraightLine; }   // h:320
-        const f32&     MagicBrakeFactorTurning() const             { return Layout().MagicBrakeFactorTurning; }   // h:327
-        const f32&     MaxSpeed() const                            { return Layout().MaxSpeed; }   // h:334
-        const f32&     PitchDampingOnTakeOff() const               { return Layout().PitchDampingOnTakeOff; }   // h:341
-        const f32&     PowerToFront() const                        { return Layout().PowerToFront; }   // h:348
-        const f32&     PowerToRear() const                         { return Layout().PowerToRear; }   // h:355
-        const f32&     RearLatGripCurveDriftPeakSlipRatio() const  { return Layout().RearLatGripCurveDriftPeakSlipRatio; }   // h:362
-        const f32&     RearLatGripCurveFallCoefficient() const     { return Layout().RearLatGripCurveFallCoefficient; }   // h:369
-        const f32&     RearLatGripCurveFloorSlipRatio() const      { return Layout().RearLatGripCurveFloorSlipRatio; }   // h:376
-        const f32&     RearLatGripCurvePeakCoefficient() const     { return Layout().RearLatGripCurvePeakCoefficient; }   // h:383
-        const f32&     RearLatGripCurvePeakSlipRatio() const       { return Layout().RearLatGripCurvePeakSlipRatio; }   // h:390
-        const f32&     RearLongGripCurveFallCoefficient() const    { return Layout().RearLongGripCurveFallCoefficient; }   // h:397
-        const f32&     RearLongGripCurveFloorSlipRatio() const     { return Layout().RearLongGripCurveFloorSlipRatio; }   // h:404
-        const f32&     RearLongGripCurvePeakCoefficient() const    { return Layout().RearLongGripCurvePeakCoefficient; }   // h:411
-        const f32&     RearLongGripCurvePeakSlipRatio() const      { return Layout().RearLongGripCurvePeakSlipRatio; }   // h:418
-        const Vector3& RearRightWheelPosition() const              { return Layout().RearRightWheelPosition; }   // h:425
-        const f32&     RearTireAdhesiveLimit() const               { return Layout().RearTireAdhesiveLimit; }   // h:432
-        const f32&     RearTireDynamicFrictionCoefficient() const  { return Layout().RearTireDynamicFrictionCoefficient; }   // h:439
-        const f32&     RearTireLongForceBias() const               { return Layout().RearTireLongForceBias; }   // h:446
-        const f32&     RearTireStaticFrictionCoefficient() const   { return Layout().RearTireStaticFrictionCoefficient; }   // h:453
-        const f32&     RearWheelMass() const                       { return Layout().RearWheelMass; }   // h:460
-        const f32&     RollDampingOnTakeOff() const                { return Layout().RollDampingOnTakeOff; }   // h:467
-        const f32&     RollLimitOnTakeOff() const                  { return Layout().RollLimitOnTakeOff; }   // h:474
-        const f32&     SurfaceDragFactor() const                   { return Layout().SurfaceDragFactor; }   // h:481
-        const f32&     SurfaceFrontGripFactor() const              { return Layout().SurfaceFrontGripFactor; }   // h:488
-        const f32&     SurfaceRearGripFactor() const               { return Layout().SurfaceRearGripFactor; }   // h:495
-        const f32&     SurfaceRoughnessFactor() const              { return Layout().SurfaceRoughnessFactor; }   // h:502
-        const f32&     TimeForFullBrake() const                    { return Layout().TimeForFullBrake; }   // h:509
-        const f32&     TractionLineLength() const                  { return Layout().TractionLineLength; }   // h:516
-        const f32&     YawDampingOnTakeOff() const                 { return Layout().YawDampingOnTakeOff; }   // h:523
+        const f32&     AngularDrag() const                         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AngularDrag; }   // h:75
+        const Vector3& BrakeScaleToFactor() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->BrakeScaleToFactor; }   // h:82
+        const Vector3& CoMOffset() const                           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CoMOffset; }   // h:89
+        const f32&     CrashExtraLinearVelocityFactor() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CrashExtraLinearVelocityFactor; }   // h:96
+        const f32&     CrashExtraPitchVelocityFactor() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CrashExtraPitchVelocityFactor; }   // h:103
+        const f32&     CrashExtraRollVelocityFactor() const        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CrashExtraRollVelocityFactor; }   // h:110
+        const f32&     CrashExtraYawVelocityFactor() const         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->CrashExtraYawVelocityFactor; }   // h:117
+        const f32&     DownForce() const                           { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DownForce; }   // h:124
+        const f32&     DownForceZOffset() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DownForceZOffset; }   // h:131
+        const f32&     DriveTimeDeformLimitNegY() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriveTimeDeformLimitNegY; }   // h:138
+        const f32&     DriveTimeDeformLimitNegZ() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriveTimeDeformLimitNegZ; }   // h:145
+        const f32&     DriveTimeDeformLimitPosZ() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriveTimeDeformLimitPosZ; }   // h:152
+        const f32&     DriveTimeDeformLimitX() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DriveTimeDeformLimitX; }   // h:159
+        const f32&     DrivingMass() const                         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DrivingMass; }   // h:166
+        const f32&     FrontLatGripCurveDriftPeakSlipRatio() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLatGripCurveDriftPeakSlipRatio; }   // h:173
+        const f32&     FrontLatGripCurveFallCoefficient() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLatGripCurveFallCoefficient; }   // h:180
+        const f32&     FrontLatGripCurveFloorSlipRatio() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLatGripCurveFloorSlipRatio; }   // h:187
+        const f32&     FrontLatGripCurvePeakCoefficient() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLatGripCurvePeakCoefficient; }   // h:194
+        const f32&     FrontLatGripCurvePeakSlipRatio() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLatGripCurvePeakSlipRatio; }   // h:201
+        const f32&     FrontLongGripCurveFallCoefficient() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLongGripCurveFallCoefficient; }   // h:208
+        const f32&     FrontLongGripCurveFloorSlipRatio() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLongGripCurveFloorSlipRatio; }   // h:215
+        const f32&     FrontLongGripCurvePeakCoefficient() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLongGripCurvePeakCoefficient; }   // h:222
+        const f32&     FrontLongGripCurvePeakSlipRatio() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontLongGripCurvePeakSlipRatio; }   // h:229
+        const Vector3& FrontRightWheelPosition() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontRightWheelPosition; }   // h:236
+        const f32&     FrontTireAdhesiveLimit() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontTireAdhesiveLimit; }   // h:243
+        const f32&     FrontTireDynamicFrictionCoefficient() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontTireDynamicFrictionCoefficient; }   // h:250
+        const f32&     FrontTireLongForceBias() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontTireLongForceBias; }   // h:257
+        const f32&     FrontTireStaticFrictionCoefficient() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontTireStaticFrictionCoefficient; }   // h:264
+        const f32&     FrontWheelMass() const                      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FrontWheelMass; }   // h:271
+        const f32&     HighSpeedAngularDamping() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->HighSpeedAngularDamping; }   // h:278
+        const f32&     LinearDrag() const                          { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LinearDrag; }   // h:285
+        const f32&     LockBrakeScale() const                      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LockBrakeScale; }   // h:292
+        const f32&     LowSpeedDrivingSpeed() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LowSpeedDrivingSpeed; }   // h:299
+        const f32&     LowSpeedThrottleTractionControl() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LowSpeedThrottleTractionControl; }   // h:306
+        const f32&     LowSpeedTyreFrictionTractionControl() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LowSpeedTyreFrictionTractionControl; }   // h:313
+        const f32&     MagicBrakeFactorStraightLine() const        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MagicBrakeFactorStraightLine; }   // h:320
+        const f32&     MagicBrakeFactorTurning() const             { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MagicBrakeFactorTurning; }   // h:327
+        const f32&     MaxSpeed() const                            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxSpeed; }   // h:334
+        const f32&     PitchDampingOnTakeOff() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchDampingOnTakeOff; }   // h:341
+        const f32&     PowerToFront() const                        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PowerToFront; }   // h:348
+        const f32&     PowerToRear() const                         { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PowerToRear; }   // h:355
+        const f32&     RearLatGripCurveDriftPeakSlipRatio() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLatGripCurveDriftPeakSlipRatio; }   // h:362
+        const f32&     RearLatGripCurveFallCoefficient() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLatGripCurveFallCoefficient; }   // h:369
+        const f32&     RearLatGripCurveFloorSlipRatio() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLatGripCurveFloorSlipRatio; }   // h:376
+        const f32&     RearLatGripCurvePeakCoefficient() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLatGripCurvePeakCoefficient; }   // h:383
+        const f32&     RearLatGripCurvePeakSlipRatio() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLatGripCurvePeakSlipRatio; }   // h:390
+        const f32&     RearLongGripCurveFallCoefficient() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLongGripCurveFallCoefficient; }   // h:397
+        const f32&     RearLongGripCurveFloorSlipRatio() const     { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLongGripCurveFloorSlipRatio; }   // h:404
+        const f32&     RearLongGripCurvePeakCoefficient() const    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLongGripCurvePeakCoefficient; }   // h:411
+        const f32&     RearLongGripCurvePeakSlipRatio() const      { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearLongGripCurvePeakSlipRatio; }   // h:418
+        const Vector3& RearRightWheelPosition() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearRightWheelPosition; }   // h:425
+        const f32&     RearTireAdhesiveLimit() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearTireAdhesiveLimit; }   // h:432
+        const f32&     RearTireDynamicFrictionCoefficient() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearTireDynamicFrictionCoefficient; }   // h:439
+        const f32&     RearTireLongForceBias() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearTireLongForceBias; }   // h:446
+        const f32&     RearTireStaticFrictionCoefficient() const   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearTireStaticFrictionCoefficient; }   // h:453
+        const f32&     RearWheelMass() const                       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RearWheelMass; }   // h:460
+        const f32&     RollDampingOnTakeOff() const                { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollDampingOnTakeOff; }   // h:467
+        const f32&     RollLimitOnTakeOff() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollLimitOnTakeOff; }   // h:474
+        const f32&     SurfaceDragFactor() const                   { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SurfaceDragFactor; }   // h:481
+        const f32&     SurfaceFrontGripFactor() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SurfaceFrontGripFactor; }   // h:488
+        const f32&     SurfaceRearGripFactor() const               { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SurfaceRearGripFactor; }   // h:495
+        const f32&     SurfaceRoughnessFactor() const              { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SurfaceRoughnessFactor; }   // h:502
+        const f32&     TimeForFullBrake() const                    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TimeForFullBrake; }   // h:509
+        const f32&     TractionLineLength() const                  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TractionLineLength; }   // h:516
+        const f32&     YawDampingOnTakeOff() const                 { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->YawDampingOnTakeOff; }   // h:523
 
         // Re-exposed from the private Instance base (attribs-setup wave, 2026-08-09): the X360
         // consumers (SimpleVehicleAttribs::SetupAttribs @0x825E6778, the tire scatters) read the
         // record through `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehiclebaseattribs::_LayoutStruct) == 0x140),

@@ -712,18 +712,18 @@ bool EffectsModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllo
         {
             mParticleModule.UpdateSparkParams(static_cast<BrnParticle::Native::ESparkArrayID>(lnCount),
                                               mSparkParams[lnCount].GravityStrength(),
-                                              mSparkParams[lnCount].BounceStrength(),
+                                              mSparkParams[lnCount].Bounciness(),
                                               mSparkParams[lnCount].MotionBlurTime(),
-                                              mSparkParams[lnCount].SparkRadius(),
+                                              mSparkParams[lnCount].Radius(),
                                               mSparkParams[lnCount].DragDuration(),
                                               mSparkParams[lnCount].DragInitialVelocityScale(),
                                               mSparkParams[lnCount].DragTerminalVelocityScale(),
-                                              mSparkParams[lnCount].Colour(3),   // the last colour first, as ARTIST copies them
-                                              mSparkParams[lnCount].Colour(2),
-                                              mSparkParams[lnCount].Colour(1),
-                                              mSparkParams[lnCount].Colour(0),
-                                              mSparkParams[lnCount].Lifetimes(),
-                                              mSparkParams[lnCount].SparkTextureName());
+                                              mSparkParams[lnCount].SparkRandomColour1(),   // +0x30 first, as ARTIST copies them
+                                              mSparkParams[lnCount].SparkRandomColour2(),
+                                              mSparkParams[lnCount].SparkRandomColour3(),
+                                              mSparkParams[lnCount].SparkRandomColour4(),
+                                              mSparkParams[lnCount].SparkLifetimes(),
+                                              mSparkParams[lnCount].TextureName());
         }
 
         Attrib::SetEditNotifier(&EffectsModule::OnAttribEdit);
@@ -1142,18 +1142,18 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
     {
         mParticleModule.UpdateSparkParams(static_cast<BrnParticle::Native::ESparkArrayID>(lnCount),
                                           mSparkParams[lnCount].GravityStrength(),
-                                          mSparkParams[lnCount].BounceStrength(),
+                                          mSparkParams[lnCount].Bounciness(),
                                           mSparkParams[lnCount].MotionBlurTime(),
-                                          mSparkParams[lnCount].SparkRadius(),
+                                          mSparkParams[lnCount].Radius(),
                                           mSparkParams[lnCount].DragDuration(),
                                           mSparkParams[lnCount].DragInitialVelocityScale(),
                                           mSparkParams[lnCount].DragTerminalVelocityScale(),
-                                          mSparkParams[lnCount].Colour(3),   // the last colour first, as ARTIST copies them
-                                          mSparkParams[lnCount].Colour(2),
-                                          mSparkParams[lnCount].Colour(1),
-                                          mSparkParams[lnCount].Colour(0),
-                                          mSparkParams[lnCount].Lifetimes(),
-                                          mSparkParams[lnCount].SparkTextureName());
+                                          mSparkParams[lnCount].SparkRandomColour1(),   // +0x30 first, as ARTIST copies them
+                                          mSparkParams[lnCount].SparkRandomColour2(),
+                                          mSparkParams[lnCount].SparkRandomColour3(),
+                                          mSparkParams[lnCount].SparkRandomColour4(),
+                                          mSparkParams[lnCount].SparkLifetimes(),
+                                          mSparkParams[lnCount].TextureName());
     }
 
     if (mEffectsSerialiser.GetStaticLayout() == 0)
@@ -1497,9 +1497,9 @@ void EffectsModule::HandleSparkContacts(const BrnPhysics::ContactSpy::BaseContac
                   CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1579);
 
     lvNormalisedFrictionStress = Normalize(lContact.mFrictionStress);
-    lvSpawnVector = lvNormalisedFrictionStress * VecFloat(mRandom.RandomFloat(lpSparkData->SparkLineLengthMin(), lpSparkData->SparkLineLengthMax()));
+    lvSpawnVector = lvNormalisedFrictionStress * VecFloat(mRandom.RandomFloat(lpSparkData->SpawnLineLengthMin(), lpSparkData->SpawnLineLengthMax()));
 
-    const f32 lfNumberOfSparks = mRandom.RandomFloat(lpSparkData->NumSparksMin(), lpSparkData->NumSparksMax());
+    const f32 lfNumberOfSparks = mRandom.RandomFloat(lpSparkData->NumParticlesPerImpactMin(), lpSparkData->NumParticlesPerImpactMax());
 
     mParticleModule.SpawnSparksAlongLine(lfCurrentTime,
                                          lContact.mPointOnA,
@@ -1509,8 +1509,8 @@ void EffectsModule::HandleSparkContacts(const BrnPhysics::ContactSpy::BaseContac
                                          lfNumberOfSparks,
                                          lContact.mPointOnA.GetY() - lfGroundHeight,
                                          lbCrashingSparks,
-                                         mSparkParams[leSparkType].VelocityInheritanceMin(),
-                                         mSparkParams[leSparkType].VelocityInheritanceMax());
+                                         mSparkParams[leSparkType].T1_VelocityInheritanceMin(),
+                                         mSparkParams[leSparkType].T1_VelocityInheritanceMax());
 }
 
 // HandleRaceCarRaceCarSparks @0x82290A48 (DWARF EffectsModule.cpp:1577). lbDisableThisEffect (0x82CDB40D, initialised .data byte 1,
@@ -1538,8 +1538,8 @@ void EffectsModule::HandleRaceCarRaceCarSparks(f32 lfCurrentTimeStep,
                                          BrnParticle::Native::eSparkArray_GrindingRaceCars,
                                          lrNumSparks,
                                          lrHeightAboveGround,
-                                         mSparkParams[BrnParticle::Native::eSparkArray_GrindingRaceCars].VelocityInheritanceMin(),
-                                         mSparkParams[BrnParticle::Native::eSparkArray_GrindingRaceCars].VelocityInheritanceMax(),
+                                         mSparkParams[BrnParticle::Native::eSparkArray_GrindingRaceCars].T1_VelocityInheritanceMin(),
+                                         mSparkParams[BrnParticle::Native::eSparkArray_GrindingRaceCars].T1_VelocityInheritanceMax(),
                                          lbIsCrashRelated);
 }
 

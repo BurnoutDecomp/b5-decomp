@@ -40,7 +40,7 @@ namespace detail
     s32 IceAnimShotData_GetAnimGuid(const void* lpShotData)
     {
         Attrib::Gen::iceanim lIceAnim(*static_cast<const Attrib::RefSpec*>(lpShotData), 0);
-        return lIceAnim.GetAnimGuid();
+        return lIceAnim.Guid();
     }
 }
 }

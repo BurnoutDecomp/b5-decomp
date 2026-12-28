@@ -35,13 +35,23 @@ namespace Gen
         // it was declaration-only, which is what kept BehaviourIceAnim's decode wrong.
         iceanim(const Attrib::RefSpec& lrRefSpec, void* lpOwner);
 
+        // DWARF iceanim.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            u32          SuitableFor;                     // +0x00
+            u32          ShotProperties;                  // +0x04
+            s32          LastTimeUsed;                    // +0x08
+            s32          Guid;                            // +0x0C
+        };
+
         // ADDITIVE GROW (ShotSelector::GetCrashShot @0x822398F0..F8): the generated
         // per-attribute reads on the resolved layout block -- SuitableFor (the shot's
         // event-flag mask, layout +0x00) and ShotProperties (the property mask, layout
         // +0x04). DWARF spells both as generated accessors (iceanim.h:199/:193);
         // modelled as plain u32 reads per the minimal-recon convention.
-        u32 SuitableFor() const     { return reinterpret_cast<const u32*>(GetLayoutPointer())[0]; }
-        u32 ShotProperties() const  { return reinterpret_cast<const u32*>(GetLayoutPointer())[1]; }
+        const u32& SuitableFor() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SuitableFor; }
+        const u32& ShotProperties() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ShotProperties; }
 
         // The ICE take guid this shot names.
         //
@@ -66,7 +76,7 @@ namespace Gen
         // @0x8220F5C0 does, so this accessor is now only ever called on a REAL instance
         // whose mpAttributeData is the resolved layout block.
         // Header-inline like its siblings: ARTIST SetParameters reads it in place (0x8220F64C/54).
-        s32 GetAnimGuid() const     { return reinterpret_cast<const s32*>(GetLayoutPointer())[3]; } // layout +0x0C
+        const s32& Guid() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Guid; } // layout +0x0C
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::iceanim

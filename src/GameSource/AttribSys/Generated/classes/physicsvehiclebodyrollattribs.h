@@ -38,27 +38,22 @@ namespace Gen
             f32      FactorOfWeightX;            // +0x24
         };
 
-        const f32&     FactorOfWeightX() const            { return Layout().FactorOfWeightX; }   // h:75
-        const f32&     FactorOfWeightZ() const            { return Layout().FactorOfWeightZ; }   // h:82
-        const f32&     PitchSpringDampening() const       { return Layout().PitchSpringDampening; }   // h:89
-        const f32&     PitchSpringStiffness() const       { return Layout().PitchSpringStiffness; }   // h:96
-        const f32&     RollSpringDampening() const        { return Layout().RollSpringDampening; }   // h:103
-        const f32&     RollSpringStiffness() const        { return Layout().RollSpringStiffness; }   // h:110
-        const f32&     WeightTransferDecayX() const       { return Layout().WeightTransferDecayX; }   // h:117
-        const f32&     WeightTransferDecayZ() const       { return Layout().WeightTransferDecayZ; }   // h:124
-        const f32&     WheelLatForceHeightOffset() const  { return Layout().WheelLatForceHeightOffset; }   // h:131
-        const f32&     WheelLongForceHeightOffset() const { return Layout().WheelLongForceHeightOffset; }   // h:138
+        const f32&     FactorOfWeightX() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FactorOfWeightX; }   // h:75
+        const f32&     FactorOfWeightZ() const            { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FactorOfWeightZ; }   // h:82
+        const f32&     PitchSpringDampening() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchSpringDampening; }   // h:89
+        const f32&     PitchSpringStiffness() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchSpringStiffness; }   // h:96
+        const f32&     RollSpringDampening() const        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollSpringDampening; }   // h:103
+        const f32&     RollSpringStiffness() const        { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollSpringStiffness; }   // h:110
+        const f32&     WeightTransferDecayX() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->WeightTransferDecayX; }   // h:117
+        const f32&     WeightTransferDecayZ() const       { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->WeightTransferDecayZ; }   // h:124
+        const f32&     WheelLatForceHeightOffset() const  { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->WheelLatForceHeightOffset; }   // h:131
+        const f32&     WheelLongForceHeightOffset() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->WheelLongForceHeightOffset; }   // h:138
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
         // `lwz +4` == mpAttributeData, which is what GetLayoutPointer returns.
         using Instance::GetLayoutPointer;
 
-    private:
-        const _LayoutStruct& Layout() const
-        {
-            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
-        }
     };
 
     CGS_STATIC_ASSERT((sizeof(physicsvehiclebodyrollattribs::_LayoutStruct) == 0x28),

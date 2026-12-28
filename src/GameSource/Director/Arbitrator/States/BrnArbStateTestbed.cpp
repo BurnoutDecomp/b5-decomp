@@ -384,7 +384,7 @@ namespace BrnDirector
             }
 
             const Attrib::Gen::iceanim lIceAnim(lpShotgroup->ShotList(luLoop), 0);
-            const ICE::ICETakeData* lpTakeData = lResourceManager.GetKeyAnimFromGuid(lIceAnim.GetAnimGuid());
+            const ICE::ICETakeData* lpTakeData = lResourceManager.GetKeyAnimFromGuid(lIceAnim.Guid());
             if (lpTakeData == NULL)
             {
                 CgsDev::Assert::BeginAssert();

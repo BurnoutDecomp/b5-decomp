@@ -55,21 +55,35 @@ namespace Gen
         // Additive re-export.
         const void* GetAttributeData() const { return GetLayoutPointer(); }
 
+        // DWARF visualfxsurface.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute, at the offsets ARTIST reads.
+        struct _LayoutStruct
+        {
+            rw::math::vpu::Vector4 SkidMarkStartColour;             // +0x00
+            rw::math::vpu::Vector4 SkidMarkEndColour;               // +0x10
+            u8 mau8Unlisted20[0x28];
+            f32          SkidMarkSkidStartThreshold;      // +0x48
+            bool         IsSkidSmokeEffectEnabled;        // +0x4C
+            bool         IsSkidSmokeEffect2Enabled;       // +0x4D
+            bool         IsSkidMarkEffectEnabled;         // +0x4E
+            bool         IsGrindingEffectEnabled;         // +0x4F
+            f32          GrindingRaceGrindingRateFactor;  // +0x50
+            f32          GrindingCrashGrindingRateFactor; // +0x54
+            s16          SkidMarkTypeID;                  // +0x58
+        };
+
         // The attributes DecFIGS visualfxsurface.h names, at the offsets ARTIST reads: the two skid mark colours, then the four-byte
         // attributes in reverse alphabetical order (as class debrisparams) up to the four flags at +0x4C and the two factors at +0x50.
-        const rw::math::vpu::Vector4& SkidMarkStartColour() const { return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(0x00u)); }
-        const rw::math::vpu::Vector4& SkidMarkEndColour() const { return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(0x10u)); }
-        const f32& SkidMarkSkidStartThreshold() const { return *static_cast<const f32*>(SlotAt(0x48u)); }        // EffectsModule::HandleWheels
-        const bool& IsSkidSmokeEffectEnabled() const { return *static_cast<const bool*>(SlotAt(0x4Cu)); }        // WheelStateMachine::Update
-        const bool& IsSkidSmokeEffect2Enabled() const { return *static_cast<const bool*>(SlotAt(0x4Du)); }
-        const bool& IsSkidMarkEffectEnabled() const { return *static_cast<const bool*>(SlotAt(0x4Eu)); }         // EffectsModule::HandleWheels
-        const bool& IsGrindingEffectEnabled() const { return *static_cast<const bool*>(SlotAt(0x4Fu)); }         // EffectsModule::ProcessRaceCarContacts
-        const f32& GrindingRaceGrindingRateFactor() const { return *static_cast<const f32*>(SlotAt(0x50u)); }    // EffectsModule::ProcessRaceCarContacts
-        const f32& GrindingCrashGrindingRateFactor() const { return *static_cast<const f32*>(SlotAt(0x54u)); }   // EffectsModule::ProcessHingedPartContacts 0x822935E8
-        const s16& SkidMarkTypeID() const { return *static_cast<const s16*>(SlotAt(0x58u)); }                    // EffectsModule::HandleWheels
+        const rw::math::vpu::Vector4& SkidMarkStartColour() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SkidMarkStartColour; }
+        const rw::math::vpu::Vector4& SkidMarkEndColour() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SkidMarkEndColour; }
+        const f32& SkidMarkSkidStartThreshold() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SkidMarkSkidStartThreshold; }        // EffectsModule::HandleWheels
+        const bool& IsSkidSmokeEffectEnabled() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->IsSkidSmokeEffectEnabled; }        // WheelStateMachine::Update
+        const bool& IsSkidSmokeEffect2Enabled() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->IsSkidSmokeEffect2Enabled; }
+        const bool& IsSkidMarkEffectEnabled() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->IsSkidMarkEffectEnabled; }         // EffectsModule::HandleWheels
+        const bool& IsGrindingEffectEnabled() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->IsGrindingEffectEnabled; }         // EffectsModule::ProcessRaceCarContacts
+        const f32& GrindingRaceGrindingRateFactor() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GrindingRaceGrindingRateFactor; }    // EffectsModule::ProcessRaceCarContacts
+        const f32& GrindingCrashGrindingRateFactor() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->GrindingCrashGrindingRateFactor; }   // EffectsModule::ProcessHingedPartContacts 0x822935E8
+        const s16& SkidMarkTypeID() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SkidMarkTypeID; }                    // EffectsModule::HandleWheels
 
-    private:
-        const void* SlotAt(u32 luOffset) const { return static_cast<const u8*>(GetLayoutPointer()) + luOffset; }
     };
 
     // Chain the Instance ctor (the RefSpec overload @0x8280A248, which resolves + AddRefs +

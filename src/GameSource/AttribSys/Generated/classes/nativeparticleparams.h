@@ -52,33 +52,65 @@ namespace Gen
         static const u64 KU_NATIVEPARTICLEPARAMS_CLASS_KEY = 0x43DA904BE836238AULL;
         static const u32 KU_LAYOUT_SIZE = 0x90;
 
+        // DWARF nativeparticleparams.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute, at the offsets ARTIST reads.
+        struct _LayoutStruct
+        {
+            rw::math::vpu::Vector4 StartColour;                     // +0x00
+            rw::math::vpu::Vector4 MidColour;                       // +0x10
+            rw::math::vpu::Vector4 EndColour;                       // +0x20
+            const char*  TextureName;                     // +0x30
+            bool         UseDrag;                         // +0x34
+            u8 mau8Unlisted35[0x3];
+            f32          StartSize;                       // +0x38
+            f32          RotationalSpeedMin;              // +0x3C
+            f32          RotationalSpeedMax;              // +0x40
+            u32          ParticleBlend;                   // +0x44
+            u32          NumberOfUVTilesWide;             // +0x48
+            u32          NumberOfUVTilesHigh;             // +0x4C
+            f32          NearFade;                        // +0x50
+            f32          NearClip;                        // +0x54
+            f32          MidTime;                         // +0x58
+            f32          MidSize;                         // +0x5C
+            f32          MaxScreenSize;                   // +0x60
+            f32          LightingMin;                     // +0x64
+            f32          LightingMax;                     // +0x68
+            f32          LifeTime;                        // +0x6C
+            f32          Gravity;                         // +0x70
+            f32          FarFade;                         // +0x74
+            f32          FarClip;                         // +0x78
+            f32          EndSize;                         // +0x7C
+            f32          DragTerminalVelocityScale;       // +0x80
+            f32          DragInitialVelocityScale;        // +0x84
+            f32          DragDuration;                    // +0x88
+        };
+
         // UpdateParams converts the colours straight out of the layout, lane by lane (ARTIST 0x8228C704..0x8228C83C).
-        const rw::math::vpu::Vector4& StartColour() const { return VectorAt(0x00u); }
-        const rw::math::vpu::Vector4& MidColour()   const { return VectorAt(0x10u); }
-        const rw::math::vpu::Vector4& EndColour()   const { return VectorAt(0x20u); }
-        const char* TextureName()                const { return TextAt(0x30u); }
-        bool UseDrag()                           const { return *static_cast<const bool*>(SlotAt(0x34u)); }   // lbz / stb, 0x8228C858
-        f32  StartSize()                         const { return FloatAt(0x38u); }
-        f32  RotationSpeedMin()                  const { return FloatAt(0x3Cu); }
-        f32  RotationSpeedMax()                  const { return FloatAt(0x40u); }
-        u32  BlendMode()                         const { return WordAt(0x44u); }
-        u32  TilesWide()                         const { return WordAt(0x48u); }
-        u32  TilesHigh()                         const { return WordAt(0x4Cu); }
-        f32  NearFade()                          const { return FloatAt(0x50u); }
-        f32  NearClip()                          const { return FloatAt(0x54u); }
-        f32  MidTime()                           const { return FloatAt(0x58u); }
-        f32  MidSize()                           const { return FloatAt(0x5Cu); }
-        f32  MaxScreenSize()                     const { return FloatAt(0x60u); }
-        f32  LightingMin()                       const { return FloatAt(0x64u); }
-        f32  LightingMax()                       const { return FloatAt(0x68u); }
-        f32  LifeTime()                          const { return FloatAt(0x6Cu); }
-        f32  Gravity()                           const { return FloatAt(0x70u); }
-        f32  FarFade()                           const { return FloatAt(0x74u); }
-        f32  FarClip()                           const { return FloatAt(0x78u); }
-        f32  EndSize()                           const { return FloatAt(0x7Cu); }
-        f32  DragTerminalVelocityScale()         const { return FloatAt(0x80u); }
-        f32  DragInitialVelocityScale()          const { return FloatAt(0x84u); }
-        f32  DragDuration()                      const { return FloatAt(0x88u); }
+        const rw::math::vpu::Vector4& StartColour() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StartColour; }
+        const rw::math::vpu::Vector4& MidColour() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MidColour; }
+        const rw::math::vpu::Vector4& EndColour() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EndColour; }
+        const char* const& TextureName() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->TextureName; }
+        const bool& UseDrag() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->UseDrag; }   // lbz / stb, 0x8228C858
+        const f32& StartSize() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StartSize; }
+        const f32& RotationalSpeedMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RotationalSpeedMin; }
+        const f32& RotationalSpeedMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RotationalSpeedMax; }
+        const u32& ParticleBlend() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ParticleBlend; }
+        const u32& NumberOfUVTilesWide() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumberOfUVTilesWide; }
+        const u32& NumberOfUVTilesHigh() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumberOfUVTilesHigh; }
+        const f32& NearFade() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NearFade; }
+        const f32& NearClip() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NearClip; }
+        const f32& MidTime() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MidTime; }
+        const f32& MidSize() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MidSize; }
+        const f32& MaxScreenSize() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MaxScreenSize; }
+        const f32& LightingMin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LightingMin; }
+        const f32& LightingMax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LightingMax; }
+        const f32& LifeTime() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LifeTime; }
+        const f32& Gravity() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Gravity; }
+        const f32& FarFade() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FarFade; }
+        const f32& FarClip() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->FarClip; }
+        const f32& EndSize() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EndSize; }
+        const f32& DragTerminalVelocityScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DragTerminalVelocityScale; }
+        const f32& DragInitialVelocityScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DragInitialVelocityScale; }
+        const f32& DragDuration() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DragDuration; }
 
         using Instance::IsValid;
 
@@ -91,20 +123,6 @@ namespace Gen
                 mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
         }
 
-    private:
-        // The layout block is a packed array of 4-byte attribute slots; the console offsets ARE
-        // the host offsets (sparkeffect.h records the same reasoning for its own SlotAt).
-        const void* SlotAt(u32 luOffset) const
-        {
-            return static_cast<const u8*>(GetLayoutPointer()) + luOffset;
-        }
-        f32 FloatAt(u32 luOffset) const { return *static_cast<const f32*>(SlotAt(luOffset)); }
-        u32 WordAt(u32 luOffset)  const { return *static_cast<const u32*>(SlotAt(luOffset)); }
-        const rw::math::vpu::Vector4& VectorAt(u32 luOffset) const
-        {
-            return *static_cast<const rw::math::vpu::Vector4*>(SlotAt(luOffset));
-        }
-        const char* TextAt(u32 luOffset) const { return *static_cast<const char* const*>(SlotAt(luOffset)); }   // 0x8228C848
     };
 }
 }

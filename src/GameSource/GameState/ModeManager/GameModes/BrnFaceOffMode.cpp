@@ -97,7 +97,7 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->muJunctionID        = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
     lpGameModeParams->muEventJunctionID   = lpStartGameModeParams->GetEventJunctionId();
-    lpGameModeParams->SetNumRivals(KI_NUM_RIVALS_IN_FACE_OFF);
+    lpGameModeParams->miNumRivals = KI_NUM_RIVALS_IN_FACE_OFF;
     lpGameModeParams->mfTrafficDensityScale = KF_OFFLINE_RACE_TRAFFIC_DENSITY_SCALE;   // 0.75, 0x82020E88
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(1));
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));

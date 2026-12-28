@@ -81,19 +81,19 @@ void RaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     lpGameModeParams->mfTrafficDensityScale = 
         lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityRace();
-    lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
+    lpGameModeParams->mfLargeVehicleProbability = lpProgressionRankData->GetLargeVehicleProbability();
 
     // The event's start-rival count, clamped to the rank's race-rival number (an unsigned compare, 0x82330334).
     if (static_cast<u32>(lpEventData->GetStartRivalCount()) < lpProgressionRankData->GetRaceRivalsNumber())
     {
-        lpGameModeParams->SetNumRivals(lpEventData->GetStartRivalCount());
+        lpGameModeParams->miNumRivals = lpEventData->GetStartRivalCount();
     }
     else
     {
-        lpGameModeParams->SetNumRivals(lpProgressionRankData->GetRaceRivalsNumber());
+        lpGameModeParams->miNumRivals = lpProgressionRankData->GetRaceRivalsNumber();
     }
 
-    lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
+    lpGameModeParams->mfProgressionRankAsRatio = lpStartGameModeParams->GetProgressionRankAsRatio();
     lpProgressionRankData->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);
 
     // 0x823303B0 / 0x823303B8: the word is 0x000000082080E803 with bit 35 set through `li r12,8 ; sldi`.
@@ -112,7 +112,7 @@ void RaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetAIAggresiveCarCount(2);
     lpGameModeParams->meStartMechanism = lpStartGameModeParams->GetStartMechanism();
-    lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
+    lpGameModeParams->mTrafficLightTriggerId = lpStartGameModeParams->GetTrafficLightTriggerId();
 
     mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->miNumRivals + 1, false);
 

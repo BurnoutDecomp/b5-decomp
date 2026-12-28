@@ -48,15 +48,28 @@ namespace Gen
 
         static u64 ClassKey() { return KU_PROCEDURALSHAKE_CLASS_KEY; }
 
+        // DWARF proceduralshake.h: the accessors read the class layout block, a _LayoutStruct with one member per attribute (largest first, then in
+        // reverse-alphabetical order).
+        struct _LayoutStruct
+        {
+            f32          YawScale;                        // +0x00
+            f32          YawFrequency;                    // +0x04
+            s32          ShakeMethod;                     // +0x08
+            f32          RollScale;                       // +0x0C
+            f32          RollFrequency;                   // +0x10
+            f32          PitchScale;                      // +0x14
+            f32          PitchFrequency;                  // +0x18
+        };
+
         // DWARF proceduralshake.h:153..:159 names the seven attributes; the layout offsets are those of
         // KeyAnimShakeController::Update's reads (0x8223D960..0x8223D984).
-        const f32& YawScale() const       { return reinterpret_cast<const f32*>(GetLayoutPointer())[0]; }
-        const f32& YawFrequency() const   { return reinterpret_cast<const f32*>(GetLayoutPointer())[1]; }
-        const s32& ShakeMethod() const    { return reinterpret_cast<const s32*>(GetLayoutPointer())[2]; }
-        const f32& RollScale() const      { return reinterpret_cast<const f32*>(GetLayoutPointer())[3]; }
-        const f32& RollFrequency() const  { return reinterpret_cast<const f32*>(GetLayoutPointer())[4]; }
-        const f32& PitchScale() const     { return reinterpret_cast<const f32*>(GetLayoutPointer())[5]; }
-        const f32& PitchFrequency() const { return reinterpret_cast<const f32*>(GetLayoutPointer())[6]; }
+        const f32& YawScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->YawScale; }
+        const f32& YawFrequency() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->YawFrequency; }
+        const s32& ShakeMethod() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->ShakeMethod; }
+        const f32& RollScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollScale; }
+        const f32& RollFrequency() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->RollFrequency; }
+        const f32& PitchScale() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchScale; }
+        const f32& PitchFrequency() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PitchFrequency; }
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::proceduralshake
