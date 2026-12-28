@@ -231,15 +231,10 @@ namespace CgsDev
             const f32 lfMaxX = mMetrics.mfScreenWidth - mMetrics.mfScreenBorderRight;
             const f32 lfMaxY = mMetrics.mfScreenHeight - mMetrics.mfScreenBorderBottom;
 
-            // ARTIST 0x8282293C..0x8282297C: a four-entry jump table whose top edge and default both lead to the block 0x82822A04. The PS3
-            // lines put the four arms twelve lines apart (:944, :956, :968 and :980 are lfStartX) and leave :938..:941 before the top
-            // edge's label: the default stands there, with a block of its own that makes no code in either build, and falls through.
+            // ARTIST 0x8282293C..0x8282297C: a four-entry jump table, so the top edge has its own label beside the default;
+            // both arms hold the same values and share the block 0x82822A04, after the right edge's.
             switch (leDockEdge)
             {
-            default:
-                {
-                    // No other value exists; it docks like the top edge.
-                }
             case E_DOCKEDGE_TOP:
                 lfStartX = mMetrics.mfScreenBorderLeft;
                 lfStartY = mMetrics.mfScreenBorderTop;
@@ -275,6 +270,15 @@ namespace CgsDev
                 lfAlignX = 1.0f;
                 lfAlignY = 0.0f;
                 lfStepSign = -1.0f;
+                break;
+            default:
+                lfStartX = mMetrics.mfScreenBorderLeft;
+                lfStartY = mMetrics.mfScreenBorderTop;
+                lfDx = 1.0f;
+                lfDy = 0.0f;
+                lfAlignX = 0.0f;
+                lfAlignY = 0.0f;
+                lfStepSign = 1.0f;
                 break;
             }
 
