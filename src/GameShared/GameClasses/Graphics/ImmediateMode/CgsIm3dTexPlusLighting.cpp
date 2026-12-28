@@ -36,13 +36,11 @@ void ImRenderer<V>::BeginRendering()
         "mgpActiveRenderer == NULL", KAC_IM_RENDERER_ASSERT_FILE, 590);
     mgpActiveRenderer = this;
     shadow::Device::ResetShadowing();
-    const renderengine::ProgramBufferData* const lpVertex =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-    const renderengine::ProgramBufferData* const lpPixel =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[0]);
     mi8CurrentProgram = 0;
-    shadow::Device::SetVertexProgram(lpVertex);
-    shadow::Device::SetPixelProgram(lpPixel);
+    // The two-program SetState of DWARF CgsImRenderer.h:117 holds both programs: ARTIST loads them before the store (0x827EF4F4).
+    this->SetState(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]),
+        reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[0]));
     shadow::Device::SetVertexDescriptor(
         reinterpret_cast<const renderengine::VertexDescriptorData*>(mpVertexDescriptor));
 }

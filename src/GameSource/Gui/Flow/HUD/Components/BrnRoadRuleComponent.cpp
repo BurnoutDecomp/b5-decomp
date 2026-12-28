@@ -1234,15 +1234,15 @@ void RoadRuleComponent::RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::ER
     CGS_ASSERT_AT(mUpcomingRoadData.maiTurningRoadIndices[leSignSide] < KI_MAX_ROAD_INDEX,
                "mUpcomingRoadData.maiTurningRoadIndices[leSignSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 2201);
 
-    const char* lpcLabel =
-        KAAC_ROADSIGN_SIZE_FRAME_LABELS[KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.maiTurningRoadIndices[leSignSide]]];
+    ERoadSignSizes leNewSignSize = KAE_ROAD_SIGN_SIZES[mUpcomingRoadData.maiTurningRoadIndices[leSignSide]];
+    const char* lpcNewSignSizeFrame = KAAC_ROADSIGN_SIZE_FRAME_LABELS[leNewSignSize];
     if (leSignSide == GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT)
     {
-        mLeftSignAlignmentsMC.GotoAndStopLabel(lpcLabel);
+        mLeftSignAlignmentsMC.GotoAndStopLabel(lpcNewSignSizeFrame);
     }
     else
     {
-        mRightSignAlignmentsMC.GotoAndStopLabel(lpcLabel);
+        mRightSignAlignmentsMC.GotoAndStopLabel(lpcNewSignSizeFrame);
     }
 }
 
@@ -1251,35 +1251,37 @@ void RoadRuleComponent::RepositionUpcomingSign(GuiEventRoadRuleUpcomingRoads::ER
 // the suggested/normal frame table off the road state. A SUGGESTED road
 // transitioning IN also posts GuiEventRequestTraining(9) -- the "follow the
 // suggested road" training message (X360 AddEvent {4, 572, 12, 9} on ch40).
-void RoadRuleComponent::SetUpcomingRoadAnimation(GuiEventRoadRuleUpcomingRoads::ERoadState leState,
-                                                RoadRulesAnimator* lpAnimator,
-                                                EUpcomingRoadAnimState leAnimState)
+void RoadRuleComponent::SetUpcomingRoadAnimation(GuiEventRoadRuleUpcomingRoads::ERoadState leNavigationState,
+                                                RoadRulesAnimator* lpSignAnimator,
+                                                EUpcomingRoadAnimState leNewAnim)
 {
-    CGS_ASSERT_AT(leState >= 0 && leState < GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_COUNT,
+    // The conditions as the asserts print them: with the operands the other way round ShowUpcomingRoads expands the calls with
+    // INVISIBLE, which ARTIST makes (0x8243FB10, 0x8243FB24).
+    CGS_ASSERT_AT((0 <= leNavigationState) && (GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_COUNT > leNavigationState),
                "(0 <= leNavigationState) && (GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_COUNT > leNavigationState)", CGS_ARTIST_FILE, 2160);   // :2160 (non-gating)
-    CGS_ASSERT_AT(leAnimState >= 0 && leAnimState < E_UPCOMING_ROAD_ANIM_COUNT,
+    CGS_ASSERT_AT((0 <= leNewAnim) && (E_UPCOMING_ROAD_ANIM_COUNT > leNewAnim),
                "(0 <= leNewAnim) && (E_UPCOMING_ROAD_ANIM_COUNT > leNewAnim)", CGS_ARTIST_FILE, 2161);   // :2161 (non-gating)
-    CGS_ASSERT_AT(lpAnimator != 0, "NULL != lpSignAnimator", CGS_ARTIST_FILE, 2162);   // :2162 (non-gating)
+    CGS_ASSERT_AT(NULL != lpSignAnimator, "NULL != lpSignAnimator", CGS_ARTIST_FILE, 2162);   // :2162 (non-gating)
 
-    const char* const* lppcFrames;
-    if (leState == GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_SUGGESTED)
+    const char* const* lppcActiveAnimationSet;
+    if (leNavigationState == GuiEventRoadRuleUpcomingRoads::E_ROADSTATE_SUGGESTED)
     {
-        lppcFrames = KAPC_UPCOMING_SUGGESTED_ROAD_ANIMATIONS;
-        if (leAnimState == E_UPCOMING_ROAD_ANIM_TRANS_IN)
+        lppcActiveAnimationSet = KAPC_UPCOMING_SUGGESTED_ROAD_ANIMATIONS;
+        if (leNewAnim == E_UPCOMING_ROAD_ANIM_TRANS_IN)
         {
-            GuiEventRequestTraining lTraining;
-            lTraining.meTrainingType = 9;
+            GuiEventRequestTraining lRequestTraining;
+            lRequestTraining.meTrainingType = 9;
             // The inlined OutputGuiEvent<GuiEventRequestTraining>: a GuiEventOut
             // {4, 572, 12} + the payload word, 16 bytes on channel 40.
-            mpStateInterface->OutputGuiEvent(lTraining);
+            mpStateInterface->OutputGuiEvent(lRequestTraining);
 
         }
     }
     else
     {
-        lppcFrames = KAPC_UPCOMING_ROAD_ANIMATIONS;
+        lppcActiveAnimationSet = KAPC_UPCOMING_ROAD_ANIMATIONS;
     }
-    lpAnimator->Run(lppcFrames[leAnimState]);
+    lpSignAnimator->Run(lppcActiveAnimationSet[leNewAnim]);
 }
 
 

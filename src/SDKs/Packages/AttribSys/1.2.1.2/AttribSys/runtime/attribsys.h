@@ -42,18 +42,17 @@ namespace Attrib
         // DWARF attribsys.h:649 / :650 (header-inline: ARTIST holds a standalone copy 0x828021A0 and inlines the
         // body, assert included, into the export policies and the Vault sites).
         // Get: the installed database; asserts (attribsys.h:649, ARTIST 0x828021C8) and re-reads the pointer when
-        // uninitialised.
+        // uninitialised. DWARF lists no local here; one makes the export policies keep the database instead of the address of
+        // its mPrivates (ARTIST 0x8280CDD4, 0x8280CB78).
         static Database& Get()
         {
-            Database* lpDatabase = sThis;
-            if (!lpDatabase)
+            if (!sThis)
             {
                 CGS_FAIL_AT("Attribute database not initialized.",
                     "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h",
                     649 /* ARTIST 0x828021C8 */);
-                lpDatabase = sThis;
             }
-            return *lpDatabase;
+            return *sThis;
         }
         // IsInitialized: true once a Database has been constructed.
         static bool IsInitialized() { return sThis != 0; }

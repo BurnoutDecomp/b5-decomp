@@ -8,7 +8,8 @@ namespace CgsMemory
     struct DataStreamResultReader;
 
     // DecFIGS RelocatorCommon.h:94; ARTIST 82AD2A08..28 copies these four words.
-    struct RelocationTestParams
+    // Aligned like its two records: ARTIST copies it by doublewords (0x82AD2A08..0x82AD2A28).
+    struct CGS_ALIGN(16) RelocationTestParams
     {
         struct CGS_ALIGN(16) Command
         {

@@ -242,7 +242,9 @@ namespace Assert
 
     void Manager::DrawLine(const char* lpcMessage)
     {
-        if (*lpcMessage)
+        // Both tests stand on one line in the PS3 build (:634); for a local buffer the first folds away and ARTIST expands the
+        // call (0x82820060), where the character's test alone leaves it.
+        if (lpcMessage && *lpcMessage)
         {
             DrawText(40, miDrawPositionY, lpcMessage);
             miDrawPositionY = static_cast<s16>(miDrawPositionY + 14);

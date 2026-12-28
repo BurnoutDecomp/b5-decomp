@@ -359,7 +359,8 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
     f32     lfMapOrientation = mRenderSatNavEvent.mfCarOrientation;   // cpp:512
     f32     lfCarSpeedMph    = mRenderSatNavEvent.mfCarSpeedMph;      // cpp:513
 
-    mfZoomLevel = (rw::math::fpu::Clamp<f32>(lfCarSpeedMph * 0.0083333338f, 0.0f, 1.0f) + 1.0f) * 700.0f;   // 0x82056EDC, 0x8205820C
+    // The speed is read from the event here: with the local ARTIST's instruction order is lost from 0x82465FC0 on (one temporary).
+    mfZoomLevel = (rw::math::fpu::Clamp<f32>(mRenderSatNavEvent.mfCarSpeedMph * 0.0083333338f, 0.0f, 1.0f) + 1.0f) * 700.0f;   // 0x82056EDC, 0x8205820C
 
     Vector3 lv3WorldPos[4];   // cpp:518
     SatNavComponent::GetZoomedCarWorldRect(lv3WorldPos, lv3CarPosition, lfCarSpeedMph, lfMapOrientation, mRenderSatNavEvent.mbRotateMap,

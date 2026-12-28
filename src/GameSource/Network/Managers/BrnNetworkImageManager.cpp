@@ -1563,12 +1563,13 @@ namespace BrnNetwork
             "lpLocalMugshotData->mPicture.GetTexture() != NULL",
             CGS_ARTIST_FILE, 2154 /* ARTIST 0x8256FCA4 */);
 
-        if ( leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT ||
-             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT ||
-             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT ||
-             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT ||
-             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT ||
-             leMugshotType == BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT )
+        // The constants stand first: the other way round HandleRoundResults expands its call, which ARTIST makes (0x82573928).
+        if ( BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT == leMugshotType ||
+             BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT == leMugshotType ||
+             BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT == leMugshotType ||
+             BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT == leMugshotType ||
+             BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT == leMugshotType ||
+             BrnGameState::GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT == leMugshotType )
         {
             CGS_ASSERT_AT(mpNetworkModule,
                 "mpNetworkModule",

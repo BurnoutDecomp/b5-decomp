@@ -95,8 +95,8 @@ static s32 CommTCPEventExclusive(CommTCPRef* ref,u32 tick)
     while (ref->state==OPEN && (ref->rcvwid+ref->rcvinp)%ref->rcvlen!=ref->rcvout) {
         packet=reinterpret_cast<RawTCPPacketT*>(ref->rcvbuf+ref->rcvinp);
         buffer=reinterpret_cast<char*>(&packet->body)+ref->rcvoff;
-        len=sizeof(packet->body.len);
-        if (ref->rcvoff>=2) len+=packet->body.len;
+        len=2;
+        if (ref->rcvoff>=2) len=packet->body.len+2;
         len-=ref->rcvoff;
         len=SocketRecvfrom(ref->socket,buffer,len,0,0,0);
         if (!len) break;

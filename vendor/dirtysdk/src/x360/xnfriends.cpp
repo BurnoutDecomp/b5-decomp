@@ -132,11 +132,11 @@ static void _compareFriendsAndCB(XnFriendsRef* pRef, XnFriendsSnapshot* pOld,
         s32 iOld = FindFriendByXuid(pOld, pFriend->xuid);
         if (iOld == -1)
         {
-            AddChange('A', *pFriend, pFriend->dwFriendState, pChanges, &iChanges);
+            AddChange('A', pNew->aFriends[i], pFriend->dwFriendState, pChanges, &iChanges);
         }
         else if (pOld->aFriends[iOld].dwFriendState != pFriend->dwFriendState)
         {
-            AddChange('C', *pFriend, pFriend->dwFriendState ^ pOld->aFriends[iOld].dwFriendState,
+            AddChange('C', pNew->aFriends[i], pFriend->dwFriendState ^ pOld->aFriends[iOld].dwFriendState,
                       pChanges, &iChanges);
         }
         if (iChanges >= 25)
@@ -150,7 +150,7 @@ static void _compareFriendsAndCB(XnFriendsRef* pRef, XnFriendsSnapshot* pOld,
         XONLINE_FRIEND* pFriend = &pOld->aFriends[i];
         if (FindFriendByXuid(pNew, pFriend->xuid) == -1)
         {
-            AddChange('D', *pFriend, pFriend->dwFriendState, pChanges, &iChanges);
+            AddChange('D', pOld->aFriends[i], pFriend->dwFriendState, pChanges, &iChanges);
         }
         if (iChanges >= 25)
         {

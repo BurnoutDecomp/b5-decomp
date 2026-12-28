@@ -291,14 +291,14 @@ namespace BrnGameState
         s32 liWheelIndex;
         s32 liCarCount = 0;
         s32 liCarIndex;
-        const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
+        const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->mpVehicleList;
         const BrnResource::WheelList*   lpWheelList   = mpGameStateModule->mpWheelList;
 
         // The wheel scan re-evaluates the selected car's entry on every pass (ARTIST 0x82376FC4..0x82377004: the
         // header-inline GetVehicleData(CgsID), GetVehicleIndex then the entry or NULL below 0, sits inside the loop).
         for (liWheelIndex = 0; liWheelIndex < lpWheelList->GetWheelCount(); ++liWheelIndex)
         {
-            if (::_stricmp(lpWheelList->GetWheelData(liWheelIndex)->macName,
+            if (::_stricmp(lpWheelList->GetWheelData(liWheelIndex)->GetWheelName(),
                            lpVehicleList->GetVehicleData(maCarIds[miCurrentCarIndex])->GetDefaultWheelName()) == 0)
             {
                 miCurrentWheelIndex = liWheelIndex;
@@ -310,7 +310,7 @@ namespace BrnGameState
 
         for (liCarIndex = 0; liCarIndex < lpVehicleList->GetVehicleCount() && liCarCount < KI_MAX_CAR_VERSION_NAME_COUNT; ++liCarIndex)
         {
-            const BrnResource::VehicleListEntry* lpVehicleData = mpGameStateModule->GetVehicleList()->GetVehicleData(liCarIndex);
+            const BrnResource::VehicleListEntry* lpVehicleData = mpGameStateModule->mpVehicleList->GetVehicleData(liCarIndex);
             CgsID lParentCarId = maCarIds[miCurrentCarIndex];
 
             if (lParentCarId == lpVehicleData->GetParentId() || lParentCarId == lpVehicleData->GetId())

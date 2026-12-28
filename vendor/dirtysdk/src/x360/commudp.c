@@ -1204,5 +1204,9 @@ s32 CommUDPSend(CommRef* common, const void* buffer, s32 length, u32 flags)
         }
         NetCritLeave(&g_crit);
     }
-    return (pos > 0) ? pos : 1;
+    if (pos > 0)
+    {
+        return pos;
+    }
+    return 1;
 }

@@ -684,7 +684,6 @@ char* ConvertfToARecurse(char*& lpcDst, double ldValue, s32 liCarry, s32 liPreci
 // ARTIST 0x82BC7CC8.
 char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision)
 {
-    char* lpcStart = lpcDst;
     // reinterpret_cast: the bits of the double (stfd / ld, 0x82BC7CE8 / 0x82BC7CEC). Everything the test of GetExpValue
     // finds except the two infinities.
     const f64 ldBits = ldValue;
@@ -709,7 +708,6 @@ char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision)
         ldValue = -ldValue;
         *lpcDst = '-';
         ++lpcDst;
-        lpcStart = lpcDst;
     }
 
     double ldScale = 1.0;
@@ -723,6 +721,7 @@ char* ConvertfToA(char* lpcDst, double ldValue, s32 liPrecision)
         liCarry = 1;
 
     s32 liDepth = 0;
+    char* lpcStart = lpcDst;
     lpcDst = ConvertfToARecurse(lpcDst, ldValue, liCarry, liPrecision, liDepth);
     if (liDepth > 45)
     {
@@ -1060,11 +1059,16 @@ char* WriteStringRight(char* lpcDst, const char* lpcSrc, u32& luSize, s32& liCou
         if (luSize != 0)
         {
             --luSize;
-            char lcPad = '0';
-            if (!lbZeroPad)
-                lcPad = ' ';
-            *lpcDst = lcPad;
-            ++lpcDst;
+            if (lbZeroPad)
+            {
+                *lpcDst = '0';
+                ++lpcDst;
+            }
+            else
+            {
+                *lpcDst = ' ';
+                ++lpcDst;
+            }
         }
         ++liCount;
     }

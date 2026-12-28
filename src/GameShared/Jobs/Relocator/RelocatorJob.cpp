@@ -62,15 +62,12 @@ void RelocatorJob::ExecuteTestHijacks(CgsMemory::RelocationTestParams* lpParams,
             CgsMemory::RelocationTestParams::Command& command = mCommands[i];
             CgsMemory::RelocationTestParams::Result& result = mResults[i];
             result.muGetCommandUS = 0;
-            result.muExecuteCommandUS = 0;
             result.muAddResultUS = 0;
+            result.muExecuteCommandUS = 0;
             result.miNumber = command.miNumber;
             for (s32 j = 0; j < mTestParams.miCounter; ++j)
             {
-                const char* lpSource = command.macString;
-                char* lpDest = result.macInputSting;
-                char lcValue;
-                do { lcValue = *lpSource++; *lpDest++ = lcValue; } while (lcValue != 0);
+                strcpy(result.macInputSting, command.macString);
                 result.miJobId = static_cast<s32>(luJobId);
             }
         }
