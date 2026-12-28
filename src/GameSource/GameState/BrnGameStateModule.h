@@ -680,9 +680,7 @@ inline bool GameStateModule::IsShowtimeGameMode()
 {
     CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
                          CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 1019);
-    const GameStateModuleIO::EGameModeType leGameModeType = mModeManager.GetCurrentGameModeType();
-    return leGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME
-        || leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
+    return mModeManager.IsShowtimeGameMode();
 }
 
 // The two range asserts are plain-string forms on lines 1038 / 1039 (strings 0x82015010 / 0x82014FE0), after the streamed

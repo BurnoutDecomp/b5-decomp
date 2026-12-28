@@ -259,8 +259,8 @@ bool EngineControl::ShouldTurnOnClutch(f32 /*afTargetRpm*/) const
 f32 EngineControl::GetTargetRPM()
 {
     // ARTIST 0x82699568: no null tests (PC-era guards removed).
-    return mpWheelControl->GetAudioRPM() +
-           mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent();
+    const f32 lfCurrentRpm = mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent();
+    return lfCurrentRpm + mpWheelControl->GetAudioRPM();
 }
 
 void EngineControl::UpdateRPM(f32 lfTimeStep)

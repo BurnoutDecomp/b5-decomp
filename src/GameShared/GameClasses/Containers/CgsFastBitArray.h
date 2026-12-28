@@ -417,7 +417,8 @@ __forceinline const bool
 FastBitArray<NUMBITS>::IsBitSet( const Iterator& lrIterator ) const
 {
     CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 415);
-    int32_t liMaskIndex = lrIterator.GetIndex() >> 6;
+    int32_t liIndex = lrIterator.GetIndex();
+    int32_t liMaskIndex = liIndex >> 6;
     if( (maxBits[liMaskIndex] & lrIterator.GetMask()) != 0 )
     {
         return true;

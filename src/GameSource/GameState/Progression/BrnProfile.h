@@ -1692,9 +1692,8 @@ inline void Profile::RecordPropHit(s32 liZoneIndex, s32 liPropIndex)
     CGS_ASSERT_STREAM_AT(liPropIndex < 600, "Zone Index: " << liZoneIndex << " Prop index: " << liPropIndex << "\n",
                          CGS_ARTIST_FILE_BRNPROFILE, 3138);
 
-    const u32 luBitIndex = static_cast<u32>(600 * liZoneIndex + liPropIndex);
-    HitPropsBitArray& lrHitProps = mabHitPropBitArray;
-    lrHitProps.SetBit(luBitIndex);
+    u32 muPropId = static_cast<u32>(600 * liZoneIndex + liPropIndex);
+    mabHitPropBitArray.SetBit(muPropId);
 }
 
 inline bool Profile::GetSeenAllEventTypeWonMessage(RaceEventData::EModeType leModeType) const

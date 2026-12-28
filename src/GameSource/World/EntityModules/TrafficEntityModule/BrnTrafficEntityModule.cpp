@@ -3984,13 +3984,16 @@ void TrafficEntityModule::ProcessDeformationData(
             if ( lpVehicle->IsPhysical() )
             {
                 s32 liPhysicalIndex = lpVehicle->GetPhysicalPartsIndex();
+                DetachedPartRenderEvent lRenderEvent;   // DWARF :3289. The PS3 appends it to an event queue (:3292), ARTIST packs it into the record (0x8271EA94)
                 u32 luSlot          = maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.muNumParts;
                 CGS_ASSERT_AT( luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE,
                                "luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3258 );
                 CGS_ASSERT_AT( lEvent.miPartIndex <= 0xff, "lEvent.miPartIndex <= 0xff", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3259 );
 
-                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.mau8PartIndex[ luSlot ] = static_cast<u8>( lEvent.miPartIndex );
-                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.maTransforms[ luSlot ]  = lEvent.mTransform;
+                lRenderEvent.miPartIndex = lEvent.miPartIndex;
+                lRenderEvent.mTransform  = lEvent.mTransform;
+                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.mau8PartIndex[ luSlot ] = static_cast<u8>( lRenderEvent.miPartIndex );
+                maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.maTransforms[ luSlot ]  = lRenderEvent.mTransform;
                 ++maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue.muNumParts;
             }
         }

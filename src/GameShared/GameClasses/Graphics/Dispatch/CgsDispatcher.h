@@ -384,6 +384,16 @@ CGS_STATIC_ASSERT((__alignof(DispatchFrame) == 0x80), "ARTIST dispatch frame ali
 #endif
 
 namespace CgsGraphics {
+// Make room for luNumQwords more quad-words. AllocateCommand, AllocateMemoryFast and BeginAllocateMemory call it: the PS3 table has
+// this header's :426 / :429 inside each of them (DrawRenderable::AddToBin: :476, :477, :426, :479, :494).
+inline void DispatchBin::Reserve(u32 luNumQwords)
+{
+    if (static_cast<u32>(m_pNextWord - m_pBin) + luNumQwords >= m_uSize)
+    {
+        HandleMemoryOverflow(luNumQwords);
+    }
+}
+
 // @ 0x827F9168
 // Reserve (luNumExtraQwords + 1) quad-words for a command at the current write
 // head, returning the command and recording it as the packet's last command.
@@ -394,22 +404,18 @@ inline DispatchCommand* DispatchBin::AllocateCommand(u32 luNumExtraQwords)
     CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock == NULL,
         "m_pActiveAllocateMemoryBlock == NULL", CGS_ARTIST_CGSDISPATCHER_H_FILE, 477);
 
-    const u32 luNumQwords = luNumExtraQwords + 1;
-    if (static_cast<u32>(m_pNextWord - m_pBin) + luNumQwords >= m_uSize)
-    {
-        HandleMemoryOverflow(luNumQwords);
-    }
+    Reserve(luNumExtraQwords + 1);
 
     CGS_ASSERT_AT(m_pLastCommandInPacket == NULL
                    || m_pLastCommandInPacket->GetPacketLength() == m_uSizeUsedLastTime,
         "m_pLastCommandInPacket->GetPacketLength() == m_uLastAllocationSize",
             CGS_ARTIST_CGSDISPATCHER_H_FILE, 489);
 
-    DispatchCommand* lpCommand = m_pNextWord;
+    DispatchCommand* pAllocated = m_pNextWord;
     m_uSizeUsedLastTime = luNumExtraQwords;
-    m_pLastCommandInPacket = lpCommand;
-    m_pNextWord = lpCommand + (luNumExtraQwords + 1);
-    return lpCommand;
+    m_pLastCommandInPacket = pAllocated;
+    m_pNextWord = pAllocated + (luNumExtraQwords + 1);
+    return pAllocated;
 }
 
 // @ 0x822A0620
@@ -422,23 +428,11 @@ inline void* DispatchBin::AllocateMemoryFast(u32 luQwords)
             "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h", 437 /* ARTIST 0x822A0650 */);
 
 
-    if (static_cast<u32>(m_pNextWord - m_pBin) + luQwords >= m_uSize)
-    {
-        HandleMemoryOverflow(luQwords);
-    }
+    Reserve(luQwords);
 
     DispatchCommand* lpResult = m_pNextWord;
     m_pNextWord = lpResult + luQwords;
     return lpResult;
-}
-
-// Make room for luNumQwords more quad-words.
-inline void DispatchBin::Reserve(u32 luNumQwords)
-{
-    if (static_cast<u32>(m_pNextWord - m_pBin) + luNumQwords >= m_uSize)
-    {
-        HandleMemoryOverflow(luNumQwords);
-    }
 }
 
 // @ 0x827F9260
@@ -446,10 +440,7 @@ inline void DispatchBin::Reserve(u32 luNumQwords)
 // and mark the active block at the current write head.
 inline void* DispatchBin::BeginAllocateMemory(u32 luMaxQwords)
 {
-    if (static_cast<u32>(m_pNextWord - m_pBin) + luMaxQwords >= m_uSize)
-    {
-        HandleMemoryOverflow(luMaxQwords);
-    }
+    Reserve(luMaxQwords);
 
     CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock == NULL,
         "m_pActiveAllocateMemoryBlock == NULL",
@@ -545,13 +536,13 @@ inline void DispatchList::Submit(u64 lu64SortKey, DispatchCommand* lpPacket)
     // already scales by sizeof(DispatchCommand) == 16 == the PPC `>> 4`).
     const s32 liPacketLocalOffset = lpPacket - m_pBinBase;
 
-    const u64 luKey =
+    const u64 luKeyWhole =
         (lu64SortKey << SortKey::KU_SHIFT_KEY)
         | (static_cast<u64>(liPacketLocalOffset) & SortKey::KU_MASK_OFFSET);
 
     // Store the record first, then range-check the offset (matches the asm order).
-    SortKeyBlock* lpTail = mpBlockListTail;
-    lpTail->mpKeyArray[lpTail->muKeyCount].mu64Whole = luKey;
+    const u32 luNextSlot = mpBlockListTail->muKeyCount;
+    mpBlockListTail->mpKeyArray[luNextSlot].mu64Whole = luKeyWhole;
 
     CGS_ASSERT_AT(static_cast<u32>(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET,
                   "uint32_t(liPacketLocalOffset) <= SortKey::KU_MASK_OFFSET",

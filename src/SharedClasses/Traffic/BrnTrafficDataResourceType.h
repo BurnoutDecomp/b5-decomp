@@ -303,7 +303,8 @@ namespace BrnTraffic
         const JunctionLogicBox* lpJunction = lpHull->GetJunctionForLightTrigger(luLightTrigger);
         CGS_ASSERT_AT(lpJunction != 0, "lpJunction", CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 278);
 
-        return lpHull->GetLightTriggerStartDataForJunction(lpJunction, lbOnline);
+        const LightTriggerStartData* lpStartData = lpHull->GetLightTriggerStartDataForJunction(lpJunction, lbOnline);
+        return lpStartData;
     }
 
     // =========================================================================================

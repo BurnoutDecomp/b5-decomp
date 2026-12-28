@@ -93,8 +93,7 @@ namespace BrnGui {
     {
         CGS_ASSERT_STREAM_AT(GetSelectable(liIndex) != 0, "Invalid selectable specified", CGS_ARTIST_BRNMENUCOMPONENT_H_FILE, 138);
         CGS_ASSERT_STREAM_AT(lpacText != 0, "Invalid text specified", CGS_ARTIST_BRNMENUCOMPONENT_H_FILE, 139);
-        MenuItem* lpItem = GetSelectable(liIndex);
-        lpItem->SetText(lpacText);
+        GetSelectable(liIndex)->SetText(lpacText);
     }
 
     // @0x8240FE20 -- bounds-check [0,16), return the row pointer.

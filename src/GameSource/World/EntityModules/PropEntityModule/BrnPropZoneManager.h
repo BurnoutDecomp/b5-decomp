@@ -711,13 +711,11 @@ namespace BrnWorld
             "luInstanceId < mauNumberOfPropsInZone[luZoneId]",
                 CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 559 /* ARTIST 0x822A4240 */);
 
-        const u32 luPoolIndex = lu16StartIndex + luPropIndex;
-        CGS_ASSERT_AT(luPoolIndex < KU_MAX_LOADED_PROP_INSTANCES,
+        CGS_ASSERT_AT(lu16StartIndex + luPropIndex < KU_MAX_LOADED_PROP_INSTANCES,
             "luStartIndex + luInstanceId < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
                 CGS_ARTIST_BRNPROPZONEMANAGER_H_FILE, 560 /* ARTIST 0x822A4268 */);
 
-        PropEntityInstance* lpProp = &maProps[luPoolIndex];
-        return lpProp;
+        return &maProps[lu16StartIndex + luPropIndex];
     }
 
     // ========================================================================

@@ -173,10 +173,9 @@ namespace CgsSceneManager
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
                 "SpatialPartitionModule/CgsCoarseQueryResultBuffer.h", 246 /* ARTIST 0x828ADA44 */);
 
-        const u16 lu16Count = static_cast<u16>(miNumResultsAttemptedThisBatch & 0xFFFF);
         mbInABatch = false;
         ++muNumBatches;
-        mau16Buffer[miCurrentResultsStartPosition - 1] = static_cast<u16>(lu16Count | 0x8000);
+        mau16Buffer[miCurrentResultsStartPosition - 1] = static_cast<u16>(miNumResultsAttemptedThisBatch | 0x8000);
     }
 
     // X360 0x828ADAC0. Push a single 16-bit result (capping at KU_MaxResults).

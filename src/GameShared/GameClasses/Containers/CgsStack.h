@@ -112,9 +112,7 @@ Stack<Type, Length>::Grow()
     CGS_ASSERT_AT(miLength != KI_STACK_UNCONSTRUCTED, "Stack used before Construct/Clear was called", CGS_ARTIST_CGSSTACK_FILE, 110);
     CGS_ASSERT_AT(!IsFull(), "!IsFull()", CGS_ARTIST_CGSSTACK_FILE, 111);
 
-    Type* lpEntry = &maData[miLength];
-    ++miLength;
-    return lpEntry;
+    return &maData[miLength++];
 }
 template <class Type, s32 Length>
 inline void

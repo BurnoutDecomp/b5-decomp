@@ -246,14 +246,11 @@ namespace CgsMemory {
         CGS_ASSERT_STREAM_AT(!mpParent->mbIsStreaming, "Parent is streaming\n",
                              CGS_ARTIST_CGSSIMPLEDATASTREAMPRODUCER_H_FILE, 288);
 
-        SimpleDataStreamProducer* const lpParent = mpParent;
-        const s32 liNumAddedCommands = lpParent->miNumAddedCommands;
+        if (miResultIndex < mpParent->miNumAddedCommands)
+            return reinterpret_cast<const char*>(mpParent->mpResultBuffer)
+                 + mpParent->miAlignedResultSize * miResultIndex;
 
-        if (miResultIndex < liNumAddedCommands)
-            return reinterpret_cast<const char*>(lpParent->mpResultBuffer)
-                 + lpParent->miAlignedResultSize * miResultIndex;
-
-        miResultIndex = liNumAddedCommands;
+        miResultIndex = mpParent->miNumAddedCommands;
         return 0;
     }
 }

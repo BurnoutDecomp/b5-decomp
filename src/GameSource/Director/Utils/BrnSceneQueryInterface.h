@@ -126,11 +126,12 @@ namespace BrnDirector {
         CGS_ASSERT_AT(mpSceneQueryInterface != 0,       "mpSceneQueryInterface != NULL", CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE, 216);        // h:216
         CGS_ASSERT_AT(mpLineTestNearestPostOffice != 0, "mpLineTestNearestPostOffice != NULL", CGS_ARTIST_BRNSCENEQUERYINTERFACE_H_FILE, 217);  // h:217
 
-        CgsSceneManager::SceneQueryId lQueryId;
-        lQueryId.Set(KU_DIRECTOR_QUERY_OWNER, mpLineTestNearestPostOffice->AddPostBox(lrPostBox));
+        CgsSceneManager::SceneQueryId lSceneQueryID;
+        const LineTestNearestPostOffice::PostBoxIDIntType lPostBoxID = mpLineTestNearestPostOffice->AddPostBox(lrPostBox);
+        lSceneQueryID.Set(KU_DIRECTOR_QUERY_OWNER, lPostBoxID);
 
         mpSceneQueryInterface->LineTestNearest(
-            lQueryId, lx32EntityTypeFlags, lxVolumeTypeFlags, lLineStart, lLineEnd, lExcludeEntityId,
+            lSceneQueryID, lx32EntityTypeFlags, lxVolumeTypeFlags, lLineStart, lLineEnd, lExcludeEntityId,
             leExclusionMode);
     }
 

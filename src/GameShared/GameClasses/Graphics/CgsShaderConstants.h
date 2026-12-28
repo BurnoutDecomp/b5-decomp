@@ -477,7 +477,7 @@ inline void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
 {
     CGS_ASSERT_AT(luNumQw > 0, "luNumConstants > 0", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 233);
 
-    u32 luGroups = (luNumQw + 7) >> 3;
+    u32 lnNumIterations = (luNumQw + 7) >> 3;
     switch (luNumQw & 7)
     {
     case 0:
@@ -499,7 +499,7 @@ inline void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
         case 1:
             *lpDest++ = *lpSrc++;
         }
-        while (--luGroups);
+        while (--lnNumIterations);
     }
 }
 
@@ -529,9 +529,9 @@ inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const r
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
     Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
-    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
+    for (u32 luCount = 0; luCount < maConstants[luIndex].GetNumEntries(); ++luCount)
     {
-        lpDestMatrix[luIndexInArray] = lpaValues[luIndexInArray];
+        lpDestMatrix[luCount] = lpaValues[luCount];
     }
 }
 
@@ -555,9 +555,9 @@ inline void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const r
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
     Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
-    for (u32 luIndexInArray = 0; luIndexInArray < maConstants[luIndex].GetNumEntries(); ++luIndexInArray)
+    for (u32 luCount = 0; luCount < maConstants[luIndex].GetNumEntries(); ++luCount)
     {
-        SetMatrixFromAffine(lpDestMatrix[luIndexInArray], lpaValues[luIndexInArray]);
+        SetMatrixFromAffine(lpDestMatrix[luCount], lpaValues[luCount]);
     }
 }
 

@@ -551,9 +551,7 @@ inline const CheckpointData* RaceEventData::GetCheckpointData(s32 liCheckpointIn
                   BRN_RACE_EVENT_DATA_ASSERT_FILE, 953 /* ARTIST 0x8230F840 */);
 
     // The table slot is the SERIALISED 32-bit offset, rebased by ProgressionData's relocation.
-    const CheckpointData* lpaCheckpoints =
-        reinterpret_cast<const CheckpointData*>(static_cast<uintptr_t>(muaCheckpointsOffset));
-    return lpaCheckpoints + liCheckpointIndex;
+    return &reinterpret_cast<const CheckpointData*>(static_cast<uintptr_t>(muaCheckpointsOffset))[liCheckpointIndex];
 }
 
 // BrnRaceEventData.h:847, inlined in SetupPathfinding at ARTIST 0x823292DC..0x82329304.

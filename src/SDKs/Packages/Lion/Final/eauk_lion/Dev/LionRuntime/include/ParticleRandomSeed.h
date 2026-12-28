@@ -119,13 +119,9 @@ inline void cParticleRandomSeed::Init()
 
 inline f32 cParticleRandomSeed::Build(f32 afBase, f32 afVariance)
 {
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    const f32 lfT = mCgsRandom.RandomFloat();
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-
-    return ((afBase + afVariance) - afBase) * lfT + afBase;
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);   // dword_82FAB68C, loaded once
+    f32 lfValue = mCgsRandom.RandomFloat(afBase, afBase + afVariance);
+    return lfValue;
 }
 
 inline rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 lvBase,
@@ -137,12 +133,9 @@ inline rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vect
 
 inline s32 cParticleRandomSeed::Build(s32 aiBase, s32 aiVariance)
 {
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    const s32 liValue = mCgsRandom.RandomInt(aiBase, aiBase + aiVariance);
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-    return liValue;
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);   // dword_82FAB68C, loaded once
+    s32 lnValue = mCgsRandom.RandomInt(aiBase, aiBase + aiVariance);
+    return lnValue;
 }
 
 inline void cParticleRandomSeed::Build(rw::math::vpu::Vector3& lvDest, rw::math::vpu::Vector3 lvBase,
