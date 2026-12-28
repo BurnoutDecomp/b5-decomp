@@ -47,7 +47,13 @@ namespace vpu
             return Lerp(v0temp, quat2, t);
         }
         VecFloat theta = ACos(dp);
-        return Add(Mult(v0temp, Sin((GetVecFloat_One() - t) * theta) / Sin(theta)), Mult(quat2, Sin(t * theta) / Sin(theta)));
+        // The weight is a variable of its own, used twice: ARTIST finishes the first product (0x8223F5DC) before it starts the second
+        // reciprocal (0x8223F5E0). DecFIGS lists v0temp, dp and theta; this header is the PS3's own platform file (its Lerp has other
+        // locals and another test too), so the name of this fourth one is ours.
+        VecFloat weight = Sin((GetVecFloat_One() - t) * theta) / Sin(theta);
+        v0temp = Mult(v0temp, weight);
+        weight = Sin(t * theta) / Sin(theta);
+        return Add(v0temp, Mult(quat2, weight));
     }
 
     // quaternion_operation_platform_inline.h:99: the interpolation without the shortest-arc and near-parallel tests of

@@ -9,7 +9,6 @@
 #include <cstring>
 
 // The native constructor calls the XDK libcMT memset provider at 82C0B180.
-#pragma function(memset)
 
 namespace renderengine
 {

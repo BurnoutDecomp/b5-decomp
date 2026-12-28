@@ -16,7 +16,6 @@
 #include <cstring>
 
 // ARTIST 82B618B4 and 82B63BE8 call the XDK CRT providers.
-#pragma function(memcpy, memset)
 
 D3DDevice* gpD3DDevice = 0;
 
@@ -137,23 +136,17 @@ namespace renderengine
 
         if (size > GPU_EDRAM_TILES)
         {
-            u32 tileCount = 1;
+            gDeviceTileCount83271620 = 1;
             do
             {
-                ++tileCount;
-                tileHeight = height / tileCount;
-                switch (multiSampleType)
-                {
-                case D3DMULTISAMPLE_2_SAMPLES:
+                ++gDeviceTileCount83271620;
+                tileHeight = height / gDeviceTileCount83271620;
+                if (multiSampleType == D3DMULTISAMPLE_2_SAMPLES)
                     tileHeight = (tileHeight + GPU_EDRAM_TILE_HEIGHT_2X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_2X - 1);
-                    break;
-                case D3DMULTISAMPLE_4_SAMPLES:
+                else if (multiSampleType == D3DMULTISAMPLE_4_SAMPLES)
                     tileHeight = (tileHeight + GPU_EDRAM_TILE_HEIGHT_4X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_4X - 1);
-                    break;
-                default:
+                else
                     tileHeight = (tileHeight + GPU_EDRAM_TILE_HEIGHT_1X - 1) & ~(GPU_EDRAM_TILE_HEIGHT_1X - 1);
-                    break;
-                }
                 tileHeight = (tileHeight + 31) & ~31u;
                 size = XGSurfaceSize(width, tileHeight, static_cast<D3DFORMAT>(colorFormat), multiSampleType);
                 if (createDepthStencil)
@@ -161,20 +154,19 @@ namespace renderengine
             }
             while (size > GPU_EDRAM_TILES);
 
-            gDeviceTileCount83271620 = tileCount;
             gDeviceTileRects83271628[0].x1 = 0;
             gDeviceTileRects83271628[0].y1 = 0;
             gDeviceTileRects83271628[0].x2 = width;
             gDeviceTileRects83271628[0].y2 = tileHeight;
-            for (u32 tile = 1; tile < tileCount; ++tile)
+            for (u32 tile = 1; tile < gDeviceTileCount83271620; ++tile)
             {
                 gDeviceTileRects83271628[tile].x1 = 0;
                 gDeviceTileRects83271628[tile].x2 = width;
                 gDeviceTileRects83271628[tile].y1 = gDeviceTileRects83271628[tile - 1].y2;
                 gDeviceTileRects83271628[tile].y2 = gDeviceTileRects83271628[tile].y1 + tileHeight;
             }
-            if (static_cast<u32>(gDeviceTileRects83271628[tileCount - 1].y2) > height)
-                gDeviceTileRects83271628[tileCount - 1].y2 = height;
+            if (static_cast<u32>(gDeviceTileRects83271628[gDeviceTileCount83271620 - 1].y2) > height)
+                gDeviceTileRects83271628[gDeviceTileCount83271620 - 1].y2 = height;
         }
         else
         {
@@ -182,34 +174,30 @@ namespace renderengine
         }
 
         {
-            PixelBuffer::Parameters color;
-            color.SetType(PixelBuffer::TYPE_RENDERTARGET);
-            color.SetFlags(0);
-            color.SetWidth(width);
-            color.SetHeight(tileHeight);
-            color.SetFormat(colorFormat);
-            color.SetMultiSampleType(multiSampleType);
-            void* colorMemory = &gOriginalColorBuffer;
-            const rw::Resource colorResource(colorMemory);
-            gpDeviceColorBuffer = PixelBuffer::Initialize(colorResource, color);
-        }
+            PixelBuffer::Parameters parameters;
+            parameters.SetFlags(0);
+            parameters.SetType(PixelBuffer::TYPE_RENDERTARGET);
+            parameters.SetWidth(width);
+            parameters.SetHeight(tileHeight);
+            parameters.SetFormat(colorFormat);
+            parameters.SetMultiSampleType(multiSampleType);
+            parameters.colorExpBias = 0;
+            gpDeviceColorBuffer = PixelBuffer::Initialize(rw::Resource(&gOriginalColorBuffer), parameters);
 
-        if (createDepthStencil)
-        {
-            PixelBuffer::Parameters depth;
-            depth.SetType(PixelBuffer::TYPE_DEPTHSTENCIL);
-            depth.SetFlags(0);
-            depth.SetWidth(width);
-            depth.SetHeight(tileHeight);
-            depth.SetFormat(m_parameterCopy.depthStencilFormat);
-            depth.SetMultiSampleType(m_parameterCopy.multiSampleType);
-            void* depthMemory = &gOriginalDepthStencilBuffer;
-            const rw::Resource depthResource(depthMemory);
-            gpDeviceDepthBuffer = PixelBuffer::Initialize(depthResource, depth);
-        }
-        else
-        {
-            gpDeviceDepthBuffer = 0;
+            if (createDepthStencil)
+            {
+                parameters.SetType(PixelBuffer::TYPE_DEPTHSTENCIL);
+                parameters.SetWidth(width);
+                parameters.SetHeight(tileHeight);
+                parameters.SetFormat(m_parameterCopy.depthStencilFormat);
+                parameters.SetMultiSampleType(m_parameterCopy.multiSampleType);
+                parameters.colorExpBias = 0;
+                gpDeviceDepthBuffer = PixelBuffer::Initialize(rw::Resource(&gOriginalDepthStencilBuffer), parameters);
+            }
+            else
+            {
+                gpDeviceDepthBuffer = 0;
+            }
         }
 
         Texture2D::Parameters front;

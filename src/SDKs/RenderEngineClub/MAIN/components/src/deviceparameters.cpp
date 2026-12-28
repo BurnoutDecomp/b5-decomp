@@ -7,7 +7,6 @@
 #include <cstring>
 
 // ARTIST 82B61984 and 82B61A28 call these XDK CRT providers.
-#pragma function(memset, memcpy)
 
 namespace renderengine
 {
@@ -99,7 +98,6 @@ namespace renderengine
     // ARTIST 82B61540..82B616A8. Unknown modes deliberately preserve the
     // previous dimensions/refresh, and the bool's three padding bytes survive.
     // ARTIST clears XVIDEO_MODE inline before XGetVideoMode.
-#pragma intrinsic(memset)
     void Device::Parameters::Initialize(u32 videoMode)
     {
         backBufferFormat = static_cast<PixelFormat>(D3DFMT_A8R8G8B8);
@@ -156,8 +154,7 @@ namespace renderengine
             break;
         case 6:
             {
-                XVIDEO_MODE lVideoMode;
-                memset(&lVideoMode, 0, sizeof(lVideoMode));
+                XVIDEO_MODE lVideoMode = {};
                 CGS_STATIC_ASSERT((sizeof(XVIDEO_MODE) == 48), "ARTIST native video mode");
                 XGetVideoMode(&lVideoMode);
                 backBufferWidth = lVideoMode.dwDisplayWidth;

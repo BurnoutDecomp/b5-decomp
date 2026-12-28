@@ -52,7 +52,7 @@ sources += [REPO / 'vendor/EAThread/source' / n for n in ['eathread.cpp', 'eathr
     'pc/eathread_thread_pc.cpp', 'pc/eathread_semaphore_pc.cpp', 'pc/eathread_callstack_win64.cpp']]
 sources += [REPO / 'vendor/coreallocator/source/icoreallocator_interface.cpp', STRSTREAM_CPP,
             REPO / 'src/GameShared/GameClasses/Numeric/CgsRandom.cpp']
-sources += [REPO / job_dir / n for n in ['TrafficCommon.cpp', 'BrnUpdateVehiclesJob.cpp', 'BrnUpdateVehiclesJob_MoveToTarget.cpp']]
+sources += [REPO / job_dir / n for n in ['TrafficCommon.cpp', 'BrnUpdateVehiclesJob.cpp']]
 sources += [REPO / module_dir / n for n in ['BrnTrafficVehicle.cpp', 'BrnTrafficParam.cpp', 'BrnTrafficMiscRuntimeClasses.cpp']]
 sources += [REPO / module_dir / 'BrnTrafficPatternGenerator.cpp', REPO / 'src/GameSource/Math/BrnMathUtils.cpp']
 sources += [REPO / 'src/SharedClasses/Traffic' / n for n in ['BrnTrafficFuzzyEnvelopeSet.cpp', 'BrnTrafficHull.cpp', 'BrnTrafficSection.cpp']]

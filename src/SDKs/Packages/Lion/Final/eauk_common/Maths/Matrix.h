@@ -96,6 +96,25 @@ struct cMatrix
         wa.SetW(afW);
     }
 
+    // DWARF Matrix.h:62..:77 (matrix_ps3.inl:156 and on): one component of one axis. Xenon writes the whole row, the other three from
+    // their own getters: cQuat::ToMatrix 0x8290A9D8 writes all four words of the rows y, z and w at every call (0x8290AA6C..0x8290AB94).
+    void SetXaxisX(const f32 aX) { xa.Set(aX, xa.GetY(), xa.GetZ(), xa.GetW()); }
+    void SetXaxisY(const f32 aY) { xa.Set(xa.GetX(), aY, xa.GetZ(), xa.GetW()); }
+    void SetXaxisZ(const f32 aZ) { xa.Set(xa.GetX(), xa.GetY(), aZ, xa.GetW()); }
+    void SetXaxisW(const f32 aW) { xa.Set(xa.GetX(), xa.GetY(), xa.GetZ(), aW); }
+    void SetYaxisX(const f32 aX) { ya.Set(aX, ya.GetY(), ya.GetZ(), ya.GetW()); }
+    void SetYaxisY(const f32 aY) { ya.Set(ya.GetX(), aY, ya.GetZ(), ya.GetW()); }
+    void SetYaxisZ(const f32 aZ) { ya.Set(ya.GetX(), ya.GetY(), aZ, ya.GetW()); }
+    void SetYaxisW(const f32 aW) { ya.Set(ya.GetX(), ya.GetY(), ya.GetZ(), aW); }
+    void SetZaxisX(const f32 aX) { za.Set(aX, za.GetY(), za.GetZ(), za.GetW()); }
+    void SetZaxisY(const f32 aY) { za.Set(za.GetX(), aY, za.GetZ(), za.GetW()); }
+    void SetZaxisZ(const f32 aZ) { za.Set(za.GetX(), za.GetY(), aZ, za.GetW()); }
+    void SetZaxisW(const f32 aW) { za.Set(za.GetX(), za.GetY(), za.GetZ(), aW); }
+    void SetWaxisX(const f32 aX) { wa.Set(aX, wa.GetY(), wa.GetZ(), wa.GetW()); }
+    void SetWaxisY(const f32 aY) { wa.Set(wa.GetX(), aY, wa.GetZ(), wa.GetW()); }
+    void SetWaxisZ(const f32 aZ) { wa.Set(wa.GetX(), wa.GetY(), aZ, wa.GetW()); }
+    void SetWaxisW(const f32 aW) { wa.Set(wa.GetX(), wa.GetY(), wa.GetZ(), aW); }
+
     // ---- the four methods cParticleEmitter::InitialiseParticle @0x829116A8 reaches -------
     // Every one of these is INLINED at its X360 call site (none has an out-of-line body in
     // the image), so the arithmetic below is read out of that call site and de-inlined back

@@ -2,7 +2,6 @@ target_sources(${PROJECT_NAME}
     PRIVATE
         BrnTrafficJob.cpp
         BrnUpdateVehiclesJob.cpp
-        BrnUpdateVehiclesJob_MoveToTarget.cpp
         Traffic.cpp
         TrafficCommon.cpp
         TrafficJob.cpp

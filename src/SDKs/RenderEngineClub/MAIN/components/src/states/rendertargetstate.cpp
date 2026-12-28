@@ -2,7 +2,6 @@
 #include <cstring>
 
 // ARTIST 82B62770 calls the XDK libcMT memset provider.
-#pragma function(memset)
 
 namespace renderengine
 {

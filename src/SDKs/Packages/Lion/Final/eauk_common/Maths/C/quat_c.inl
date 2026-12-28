@@ -1,4 +1,7 @@
-#include "GameSource/Math/CgsQuat.h"
+#pragma once
+
+// DWARF eauk_common/Maths/C/quat_c.inl, included at the end of the class's header: cParticleLocator::GetMat 0x8290E288
+// has ARTIST's bytes only where it sees ToMatrix, and Update 0x829098D0 only while FromMatrix is inline.
 
 #include <math.h>   // sqrtf
 
@@ -29,7 +32,7 @@
 // dominant component to sqrt(cand*4)*0.25 and the other three from the off-diagonal
 // sums/differences * s. The off-diagonal terms are read by their exact byte offsets:
 //   idx1=xAxis.y idx2=xAxis.z idx4=yAxis.x idx6=yAxis.z idx8=zAxis.x idx9=zAxis.y.
-void cQuat::FromMatrix(const cMatrix& aMat)
+inline void cQuat::FromMatrix(const cMatrix& aMat)
 {
     f32 lMax;
 
@@ -99,15 +102,9 @@ void cQuat::FromMatrix(const cMatrix& aMat)
 //   xAxis.y (idx1) <- 2xy - 2wz      xAxis.z (idx2) <- 2xz + 2wy
 // which is the row-major R (v' = R*v); the remaining diagonal/off-diagonal terms follow.
 //
-// FLAG (optimizer de-obfuscation): the X360 store stream (0x8290AA78..0x8290AB94) is
-// heavily register-shuffled -- the same matrix offsets are written several times with
-// fmr-renamed temporaries, and the matrix memory is round-tripped as scratch. Those are
-// strength-reduced compiler artifacts; the dataflow resolves to exactly the canonical
-// quaternion->rotation-matrix assignment below (each computed term -- 1-2y2-2z2, 2xy-2wz,
-// 2xz+2wy, 2xy+2wz, 1-2x2-2z2, 2yz-2wx, 2xz-2wy, 2yz+2wx, 1-2x2-2y2 -- is present in the
-// asm and matched to its destination lane). The translation row/column are cleared to the
-// identity affine (idx3/7/11/12/13/14 = 0, idx15 = 1).
-void cQuat::ToMatrix(cMatrix& aMat) const
+// One component setter at a time: ARTIST stores the rows y, z and w four times each (0x8290AA6C..0x8290AB94), the other three
+// words of the row written back at each call (cMatrix::SetXaxisX and its fifteen neighbours).
+inline void cQuat::ToMatrix(cMatrix& aMat) const
 {
     f32 lx2, ly2, lz2;
     f32 lxx, lyy, lzz, lwx, lwy, lwz, lxy, lxz, lyz;
@@ -126,8 +123,20 @@ void cQuat::ToMatrix(cMatrix& aMat) const
     lxz = z * lx2;
     lyz = z * ly2;
 
-    aMat.SetAxisX(1.0f - (lyy + lzz), lxy - lwz, lxz + lwy, 0.0f);
-    aMat.SetAxisY(lxy + lwz, 1.0f - (lxx + lzz), lyz - lwx, 0.0f);
-    aMat.SetAxisZ(lxz - lwy, lyz + lwx, 1.0f - (lxx + lyy), 0.0f);
-    aMat.SetAxisW(0.0f, 0.0f, 0.0f, 1.0f);
+    aMat.SetXaxisX(1.0f - (lyy + lzz));
+    aMat.SetXaxisY(lxy - lwz);
+    aMat.SetXaxisZ(lxz + lwy);
+    aMat.SetXaxisW(0.0f);
+    aMat.SetYaxisX(lxy + lwz);
+    aMat.SetYaxisY(1.0f - (lxx + lzz));
+    aMat.SetYaxisZ(lyz - lwx);
+    aMat.SetYaxisW(0.0f);
+    aMat.SetZaxisX(lxz - lwy);
+    aMat.SetZaxisY(lyz + lwx);
+    aMat.SetZaxisZ(1.0f - (lxx + lyy));
+    aMat.SetZaxisW(0.0f);
+    aMat.SetWaxisX(0.0f);
+    aMat.SetWaxisY(0.0f);
+    aMat.SetWaxisZ(0.0f);
+    aMat.SetWaxisW(1.0f);
 }

@@ -129,7 +129,7 @@ public:
     // @0x8291A5E0 (:1283). lfSwerve arrives in v1.
     void CalcTargetPos(VecFloat lfSwerve, Vector3& lrOutTargetPos, bool lbIsSwerving) const;
 
-    // @0x8291BEE0 (:1341). Bodied on its own in BrnUpdateVehiclesJob_MoveToTarget.cpp.
+    // @0x8291BEE0 (:1341).
     // lTargetPos arrives in v1, lbPartialUpdate in r4.
     void MoveToTarget(Vector3 lTargetPos, bool lbPartialUpdate);
 

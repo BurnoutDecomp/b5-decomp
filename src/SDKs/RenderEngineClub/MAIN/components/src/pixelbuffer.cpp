@@ -32,9 +32,9 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
     {
         const UINT size = XGSurfaceSize(parameters.width, parameters.height,
             static_cast<D3DFORMAT>(parameters.format), parameters.multiSampleType);
-        u32 base = nextEDRAM;
-        if (base + size > 0x800) base = 0;
-        nextEDRAM = base + size;
+        if (nextEDRAM + size > GPU_EDRAM_TILES) nextEDRAM = 0;
+        const u32 base = nextEDRAM;
+        nextEDRAM += size;
         sdkParameters.Base = base;
         if (parameters.type == TYPE_DEPTHSTENCIL)
         {
@@ -46,10 +46,10 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
             hierarchicalZSize = tiles;
             if (tiles <= 0xE10)
             {
-                u32 zBase = nextHierarchicalZ;
-                if (zBase + tiles > 0xE10) zBase = 0;
-                nextHierarchicalZ = zBase + tiles;
-                sdkParameters.HierarchicalZBase = zBase;
+                if (nextHierarchicalZ + tiles > 0xE10) nextHierarchicalZ = 0;
+                const u32 base = nextHierarchicalZ;
+                nextHierarchicalZ += tiles;
+                sdkParameters.HierarchicalZBase = base;
             }
             else
                 sdkParameters.HierarchicalZBase = ~0u;
@@ -86,19 +86,19 @@ bool PixelBuffer::Xbox2ResolveTo(Texture* texture, u32 flags, u32 x, u32 y,
     u32 destLevel, u32 destSlice, const D3DVECTOR4* clearColor, float clearZ, u32 clearStencil)
 {
     D3DDevice* const device = ::gpD3DDevice;
-    PixelBuffer* original;
+    bool original;
     if (m_type == TYPE_DEPTHSTENCIL)
     {
         D3DDevice_SetDepthStencilSurface(device, this);
         flags |= 4;
-        original = &gOriginalDepthStencilBuffer;
+        original = this == &gOriginalDepthStencilBuffer;
     }
     else
     {
         D3DDevice_SetRenderTarget(device, 0, this);
-        original = &gOriginalColorBuffer;
+        original = this == &gOriginalColorBuffer;
     }
-    if (this == original && guTilingEnabled)
+    if (original && guTilingEnabled)
         D3DDevice_EndTiling(device, flags, 0, texture, clearColor, clearZ, clearStencil, 0);
     else
     {

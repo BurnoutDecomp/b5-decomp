@@ -39,3 +39,5 @@ struct cQuat
     // @ 0x8290A9D8 (DWARF quat_c.inl:103)
     void ToMatrix(cMatrix& arMatrix) const;
 };
+
+#include "SDKs/Packages/Lion/Final/eauk_common/Maths/C/quat_c.inl"   // the bodies, where the DWARF has them
