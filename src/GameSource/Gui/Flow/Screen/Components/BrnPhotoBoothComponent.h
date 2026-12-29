@@ -33,6 +33,7 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"  // CgsGui::sResourceTuple
 #include "GameShared/GameClasses/Network/Texture/CgsNetworkTexture.h"           // CgsNetwork::NetworkTexture (mCachedPicture)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                      // CGS_ASSERT_AT (SetProfilePointer's inlined assert)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                     // CGS_FAIL_STREAM_AT's stream (SetVisualStyle)
 
 // The header's path as ARTIST's assert strings spell it (0x82066CD8): SetProfilePointer is a header inline whose
 // assert every caller carries.
@@ -150,8 +151,14 @@ namespace BrnGui
                 mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV_UPGRADE;
                 break;
             case E_PHOTOBOOTH_STYLE_BASIC:
-            default:
                 mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC;
+                break;
+            default:
+                // THE WORDING IS OURS, the assert is not: the PS3's three arms store at :305, :311 and :317 and leave room for a fourth
+                // at :323, and Intro::HandleIncomingEvents 0x824C1F68 hoists its strings as only a streamed assert here makes it.
+                // Every caller passes a constant, so no build keeps the text; this one follows the class's other switches (Select, Cancel).
+                CGS_FAIL_STREAM_AT("Unhandled photoboothstyle " << static_cast<s32>(leStyle) << " in PhotoBoothComponent::SetVisualStyle()\n",
+                                   CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE, 323);
                 break;
             }
         }
