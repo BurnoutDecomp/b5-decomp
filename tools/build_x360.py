@@ -229,8 +229,15 @@ PATH_FLAGS = {
 #   among 602 of build 6502, and the folder has 38 sources. With 2909 and the same flags 52 more of its functions are exact
 #   (14,040 B) and none leaves; e.g. the loop tests on cr0 (`cmplwi r11,0`) where 6502 writes cr6. In 420 sources of the other
 #   libraries 2909 loses 1,059 exact functions and gains two, so no other folder was built with it.
+# src/SDKs/EATech/include/NFSMix/ and Nicotine/: cl 14.00.6251 (XDK 2.0.6274; the header counts 22 C++ objects of that build). ARTIST
+#   divides by a constant with `mulhw` (GetQ15FromHundredthsdB 0x82B44ED0, GetPitchMultFromCents 0x82B44F30), where 6502 writes
+#   `divw` under every switch. With 6251 the first is exact, the second goes from 40 to 95, and none of the 124 exact ones leaves.
+# Only the compiler is the other release's. The headers stay the main XDK's: the results are the same with 2920's own, and
+# NFSLiveLink.cpp includes rw/math, which needs the newer ones.
 PATH_COMPILERS = {
     "src/SDKs/Packages/MassiveAd/": "14.00.2909",
+    "src/SDKs/EATech/include/NFSMix/": "14.00.6251",
+    "src/SDKs/EATech/include/Nicotine/": "14.00.6251",
 }
 
 
@@ -322,7 +329,7 @@ def main():
         env.pop(name, None)
     includes = [ROOT / name for name in INCLUDES if (ROOT / name).is_dir()]
     tail = ["/I" + str(path) for path in includes + [sdk / "include/xbox"]] + args.compiler_arg
-    # {folder prefix: (compiler, environment, include and extra arguments)} of the folders with a compiler of their own.
+    # {folder prefix: (compiler, environment)} of the folders with a compiler of their own.
     others = {}
     for prefix, version in PATH_COMPILERS.items():
         if not any(source.as_posix().startswith(prefix) for source in sources):
@@ -332,10 +339,8 @@ def main():
             print("NOTE: %s was built with cl %s, which this machine lacks (set [x360].xdk_%s in build.config.toml); using %s, so "
                   "some of its functions will not match" % (prefix, version, version.rsplit(".", 1)[1], sdk), file=sys.stderr, flush=True)
             continue
-        folders = [root / "include/xbox", root / "include/win32"]      # XDK 2920 keeps xdk.h, which xtl.h includes, in win32
-        own = dict(env, XEDK=str(root), INCLUDE=os.pathsep.join(map(str, folders)), LIB=str(root / "lib/xbox"),
-                   PATH=str(root / "bin/win32") + os.pathsep + str(Path(os.environ["SystemRoot"]) / "System32"))
-        others[prefix] = (root / "bin/win32/cl.exe", own, ["/I" + str(path) for path in includes + folders] + args.compiler_arg)
+        own = dict(env, PATH=str(root / "bin/win32") + os.pathsep + str(Path(os.environ["SystemRoot"]) / "System32"))
+        others[prefix] = (root / "bin/win32/cl.exe", own)
     report = {"stage": "compile-only", "state": "running", "target": "xbox360-ppc-be",
               "sdk": str(sdk), "requested": len(sources), "results": []}
     report_path = output / "compile-results.json"
@@ -347,9 +352,8 @@ def main():
         listing.unlink(missing_ok=True)
         extra = [flag for prefix, folder_flags in PATH_FLAGS.items()
                  if source.as_posix().startswith(prefix) for flag in folder_flags]
-        cl, environment, rest = next((other for prefix, other in others.items() if source.as_posix().startswith(prefix)),
-                                     (compiler, env, tail))
-        command = [str(cl)] + FLAGS + extra + rest + ["/Fo" + str(obj), "/Fa" + str(listing), str(source)]
+        cl, environment = next((other for prefix, other in others.items() if source.as_posix().startswith(prefix)), (compiler, env))
+        command = [str(cl)] + FLAGS + extra + tail + ["/Fo" + str(obj), "/Fa" + str(listing), str(source)]
         try:
             result = subprocess.run(command, cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, errors="replace",
