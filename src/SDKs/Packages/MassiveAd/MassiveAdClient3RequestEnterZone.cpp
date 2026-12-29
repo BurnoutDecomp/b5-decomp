@@ -148,10 +148,9 @@ void CRequestEnterZone::GetMAOs(CMassiveList* pMAOList, CMassiveZoneManager* pZo
 // composite.
 CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
 {
-    unsigned char lnRequiredFields = 0;
     CLog::Log(5, GetBaseObjectName(), "Reading Inventory Element Block...");
 
-    CMassiveAdObject* lpAdObject = 0;
+    unsigned char lnRequiredFields = 0;
     int lnIEID = 0;
     unsigned short luAssetCount = 0;
     unsigned int* lpAssetIDs = 0;
@@ -162,6 +161,7 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
     float lfAngleThreshold = KF_DEFAULT_ANGLE_THRESHOLD;
     float lfDistanceThreshold = KF_DEFAULT_IE_DISTANCE;
     unsigned short luSizeThreshold = KU_DEFAULT_SIZE_THRESHOLD;
+    CMassiveAdObject* lpAdObject = 0;
 
     unsigned int luBlockLength = ReadU32();
     CLog::Log(5, GetBaseObjectName(), "Block Length: %d", luBlockLength);

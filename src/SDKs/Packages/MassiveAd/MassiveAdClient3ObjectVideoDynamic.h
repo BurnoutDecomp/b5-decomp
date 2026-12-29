@@ -14,7 +14,9 @@ class CMassiveAdObjectVideoDynamic : public CMassiveAdObjectVideo
 public:
     // The console passes the size / angle thresholds from the not-yet-initialised members (they
     // keep whatever the allocation held); only the distance comes from the caller.
-    CMassiveAdObjectVideoDynamic(const char* pcName, int nInvElementID, float fMaxDistance, int nRotationType,
+    // __forceinline: ARTIST expands its only call (0x82BDB4E0 in ReadIEBlock) and keeps no copy, while the copies of the
+    // audio and model composites' constructors stand at 0x82BDAC48 and 0x82BDAD58; a plain inline leaves a call.
+    __forceinline CMassiveAdObjectVideoDynamic(const char* pcName, int nInvElementID, float fMaxDistance, int nRotationType,
                                  CMassiveZoneManager* pZone)
         : CMassiveAdObjectVideo(pcName, nInvElementID, muMinSize, mfMinAngle, fMaxDistance, nRotationType, pZone)
         , mnCurrentAssetID(0)

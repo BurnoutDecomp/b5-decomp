@@ -17,8 +17,13 @@ class CMassiveAdObjectModelDynamic : public CMassiveAdObjectModel
 public:
     // uMinSize is not used: the console passes the leaf threshold from the not-yet-initialised
     // member (it keeps whatever the allocation held).
-    CMassiveAdObjectModelDynamic(const char* pcName, int nInvElementID, unsigned short uMinSize,
-                                 int nRotationType, CMassiveZoneManager* pZone);
+    CMassiveAdObjectModelDynamic(const char* pcName, int nInvElementID, unsigned short /*uMinSize*/,
+                                 int nRotationType, CMassiveZoneManager* pZone)
+        : CMassiveAdObjectModel(pcName, nInvElementID, static_cast<unsigned short>(muMinSize), nRotationType, pZone)
+        , mnCurrentAssetID(0)
+        , muActiveAssetCount(0)
+    {
+    }
     virtual ~CMassiveAdObjectModelDynamic();
 
     int Tick() ;

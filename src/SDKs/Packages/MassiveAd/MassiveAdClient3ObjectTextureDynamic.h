@@ -14,7 +14,9 @@ class CMassiveAdObjectTextureDynamic : public CMassiveAdObjectTexture
 public:
     // The console passes the leaf thresholds from the not-yet-initialised members (they keep
     // whatever the allocation held); the composite never scores impressions itself.
-    CMassiveAdObjectTextureDynamic(const char* pcName, int nInvElementID, int nRotationType,
+    // __forceinline: ARTIST expands its only call (0x82BDB438 in ReadIEBlock) and keeps no copy, while the copies of the
+    // audio and model composites' constructors stand at 0x82BDAC48 and 0x82BDAD58; a plain inline leaves a call.
+    __forceinline CMassiveAdObjectTextureDynamic(const char* pcName, int nInvElementID, int nRotationType,
                                    CMassiveZoneManager* pZone)
         : CMassiveAdObjectTexture(pcName, nInvElementID, muMinSize, mfMinAngle, nRotationType, pZone)
         , mnCurrentAssetID(0)

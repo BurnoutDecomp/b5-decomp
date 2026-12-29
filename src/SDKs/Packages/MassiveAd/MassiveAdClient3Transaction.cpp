@@ -312,72 +312,59 @@ void CTransactionHTTP::Reset()
 // ---------------------------------------------------------------------------
 int CTransactionHTTP::ForwardChunkedToRequest(char* pData, int nLength)
 {
-    const char* lpData = pData;
     int lnOffset = 0;
 
-    if (nLength > 0)
+    while (lnOffset < nLength)
     {
-        do
+        if (m_i32HTTPExpectedChunkLength == 0 || m_i32HTTPCurrentChunkLength == m_i32HTTPExpectedChunkLength)
         {
-            int lnChunkLen = m_i32HTTPExpectedChunkLength;
-            if (lnChunkLen == 0 || m_i32HTTPCurrentChunkLength == lnChunkLen)
+            // A new chunk starts with its length in hexadecimal.
+            if (sscanf(pData + lnOffset, "%x\r\n", &m_i32HTTPExpectedChunkLength) == -1)
             {
-                // Start of a new chunk: read its hex length line.
-                if (sscanf(lpData + lnOffset, "%x\r\n", &m_i32HTTPExpectedChunkLength) == -1)
-                {
-                    CLog::Log(1, GetBaseObjectName(), "Could not get chunk length.");
-                    break;
-                }
+                CLog::Log(1, GetBaseObjectName(), "Could not get chunk length.");
+                return 0;
+            }
 
-                // Skip past the end of the chunk-size line (up to and over the LF).
-                for (int lcByte = lpData[lnOffset];
-                     lcByte != 10 && lnOffset < nLength;
-                     lcByte = lpData[lnOffset])
-                    ++lnOffset;
-                if (++lnOffset > nLength)
+            while (pData[lnOffset] != '\n' && lnOffset < nLength)
+                ++lnOffset;
+            ++lnOffset;
+            if (lnOffset > nLength)
+            {
+                CLog::Log(1, GetBaseObjectName(), "Buffer overrun while processing chunked data");
+                return 0;
+            }
+
+            m_i32HTTPCurrentChunkLength = 0;
+            m_i32HTTPExpectedContentLength += m_i32HTTPExpectedChunkLength;
+            if (m_i32HTTPExpectedChunkLength == 0)
+            {
+                // The chunk of length zero ends the response.
+                m_pRequest->Complete();
+                Reset();
+                m_pRequest = 0;
+                return 1;
+            }
+        }
+        else
+        {
+            int lnAvailable = m_i32HTTPExpectedChunkLength - m_i32HTTPCurrentChunkLength;
+            if (lnAvailable > nLength - lnOffset)
+                lnAvailable = nLength - lnOffset;
+
+            m_pRequest->AppendToRequestBuffer(pData + lnOffset, lnAvailable);
+            lnOffset += lnAvailable;
+            m_i32HTTPCurrentChunkLength += lnAvailable;
+            if (m_i32HTTPCurrentChunkLength == m_i32HTTPExpectedChunkLength)
+            {
+                // The line end behind the chunk.
+                lnOffset += 2;
+                if (lnOffset > nLength)
                 {
                     CLog::Log(1, GetBaseObjectName(), "Buffer overrun while processing chunked data");
-                    break;
-                }
-
-                int lnThisChunk = m_i32HTTPExpectedChunkLength;
-                m_i32HTTPCurrentChunkLength = 0;
-                m_i32HTTPExpectedContentLength += lnThisChunk;
-                if (lnThisChunk == 0)
-                {
-                    // The terminating zero-length chunk: the response is complete.
-                    m_pRequest->Complete();
-                    Reset();
-                    m_pRequest = 0;
-                    return 1;
-                }
-            }
-            else
-            {
-                // Continue the current chunk: append as much as is available.
-                int lnAvailable = lnChunkLen - m_i32HTTPCurrentChunkLength;
-                if (lnAvailable > nLength - lnOffset)
-                    lnAvailable = nLength - lnOffset;
-
-                m_pRequest->AppendToRequestBuffer(lpData + lnOffset, lnAvailable);
-                lnOffset += lnAvailable;
-
-                int lnReceived = m_i32HTTPCurrentChunkLength + lnAvailable;
-                bool lbChunkDone = (lnReceived == m_i32HTTPExpectedChunkLength);
-                m_i32HTTPCurrentChunkLength = lnReceived;
-                if (lbChunkDone)
-                {
-                    // Step over the chunk's trailing CRLF.
-                    lnOffset += 2;
-                    if (lnOffset > nLength)
-                    {
-                        CLog::Log(1, GetBaseObjectName(), "Buffer overrun while processing chunked data");
-                        break;
-                    }
+                    return 0;
                 }
             }
         }
-        while (lnOffset < nLength);
     }
 
     return 0;
@@ -410,79 +397,57 @@ int CTransactionHTTP::ForwardToHTTPData(char* pData, int nLength)
 {
     int lnResult = 0;
 
-    if (!pData
-        || nLength < 0
-        || ((m_i32HTTPDataLength + nLength > m_i32HTTPDataBufferLength)
-            && ReallocateHTTPDataBuff(m_i32HTTPDataLength + nLength) != 0)
-        || m_pHTTPDataReadWritePos == 0)
-    {
+    if (!pData || nLength < 0)
         return 1;
-    }
+    if (m_i32HTTPDataLength + nLength > m_i32HTTPDataBufferLength
+        && ReallocateHTTPDataBuff(m_i32HTTPDataLength + nLength) != 0)
+        return 1;
+    if (!m_pHTTPDataReadWritePos)
+        return 1;
 
     memcpy(m_pHTTPDataReadWritePos, pData, nLength);
     m_pHTTPDataReadWritePos += nLength;
     m_i32HTTPDataLength += nLength;
-    if (m_i32HTTPDataLength <= 0)
-        return lnResult;
 
-    // Scan for the "\r\n\r\n" header terminator (ARTIST 0x82BD9310..0x82BD9398: one compare chain over
-    // the four states, each arm setting the next state or 0, the index and length re-read per pass).
+    // Looks for the empty line behind the headers: CR, LF, CR, LF.
     unsigned int lnState = 0;
-    int          lnIndex;
-    for (lnIndex = 0; lnIndex < m_i32HTTPDataLength; ++lnIndex)
+    for (int lnIndex = 0; lnIndex < m_i32HTTPDataLength; ++lnIndex)
     {
-        if (lnState == 0)
+        if (lnState == 0 && m_pHTTPData[lnIndex] == '\r')
+            lnState = 1;
+        else if (lnState == 1 && m_pHTTPData[lnIndex] == '\n')
+            lnState = 2;
+        else if (lnState == 2 && m_pHTTPData[lnIndex] == '\r')
+            lnState = 3;
+        else if (lnState == 3 && m_pHTTPData[lnIndex] == '\n')
         {
-            if (m_pHTTPData[lnIndex] == 13)
-                lnState = 1;
+            const int lnHeaderEnd = lnIndex + 1;
+            const int lnBodyLength = m_i32HTTPDataLength - lnHeaderEnd;
+            m_i32HTTPDataLength = lnHeaderEnd;
+            m_bHeadersComplete = 1;
+            if (lnHeaderEnd > 0)
+                m_pHTTPData[lnHeaderEnd - 1] = 0;
+
+            if (!ParseHeaders())
+            {
+                m_pRequest->Error(6);
+                Reset();
+                m_pRequest = 0;
+                return 1;
+            }
+
+            char* lpBody = m_pHTTPData + lnHeaderEnd;
+            if (m_bIsChunked)
+                lnResult = ForwardChunkedToRequest(lpBody, lnBodyLength);
             else
-                lnState = 0;
+                lnResult = ForwardUnChunkedToRequest(lpBody, lnBodyLength);
+            break;
         }
-        else if (lnState == 1)
+        else
         {
-            if (m_pHTTPData[lnIndex] == 10)
-                lnState = 2;
-            else
-                lnState = 0;
-        }
-        else if (lnState == 2)
-        {
-            if (m_pHTTPData[lnIndex] == 13)
-                lnState = 3;
-            else
-                lnState = 0;
-        }
-        else if (lnState == 3)
-        {
-            if (m_pHTTPData[lnIndex] == 10)
-                break;
             lnState = 0;
         }
     }
-
-    if (lnIndex >= m_i32HTTPDataLength)
-        return lnResult;
-
-    int lnHeaderEnd  = lnIndex + 1;
-    int lnBodyLength = m_i32HTTPDataLength - lnHeaderEnd;
-    m_i32HTTPDataLength = lnHeaderEnd;
-    m_bHeadersComplete = 1;
-    if (lnHeaderEnd > 0)
-        m_pHTTPData[lnHeaderEnd - 1] = 0;
-
-    if (!ParseHeaders())
-    {
-        m_pRequest->Error(6);
-        Reset();
-        m_pRequest = 0;
-        return 1;
-    }
-
-    char* lpBody = m_pHTTPData + lnHeaderEnd;
-    if (m_bIsChunked)
-        lnResult = ForwardChunkedToRequest(lpBody, lnBodyLength);
-    else
-        lnResult = ForwardUnChunkedToRequest(lpBody, lnBodyLength);
     return lnResult;
 }
 

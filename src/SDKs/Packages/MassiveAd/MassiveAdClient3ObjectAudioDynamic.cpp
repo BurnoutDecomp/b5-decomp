@@ -12,15 +12,6 @@
 namespace MassiveAdClient3
 {
 
-CMassiveAdObjectAudioDynamic::CMassiveAdObjectAudioDynamic(const char* pcName, int nInvElementID,
-                                                           float /*fMaxDistance*/, int nRotationType,
-                                                           CMassiveZoneManager* pZone)
-    : CMassiveAdObjectAudio(pcName, nInvElementID, mfMaxDistance, nRotationType, pZone)
-    , mnCurrentAssetID(0)
-    , muActiveAssetCount(0)
-{
-}
-
 CMassiveAdObjectAudioDynamic::~CMassiveAdObjectAudioDynamic()
 {
     mSlaveList.GoToStart();

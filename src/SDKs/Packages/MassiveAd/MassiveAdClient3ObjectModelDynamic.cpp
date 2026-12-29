@@ -24,38 +24,6 @@ namespace MassiveAdClient3
 {
 
 // ---------------------------------------------------------------------------
-// CMassiveAdObjectModelDynamic::CMassiveAdObjectModelDynamic @ 0x82BDAD58
-//
-// asm:
-//   mr   r6, r7                          ; base ctor arg4 <- a7 (incoming r7)
-//   mr   r7, r8                          ; base ctor arg5 <- a8 (incoming r8)
-//   lwz  r30, 0x60(r31)                  ; preserve muField60 across the base call
-//   bl   CMassiveAdObject::CMassiveAdObject  ; r3=this, r4=name, r5=a3, r6=a7, r7=a8
-//   clrlwi r9, r30, 16                   ; r9 = muField60 & 0xFFFF
-//   lis/addi off_821872B4                ; install this class's vftable
-//   stw  r9,  0x60(r31)                  ; restore muField60 (masked to 16 bits)
-//   stw  off_821872B4, 0(r31)            ; vftable
-//   stw  0,   0x64(r31)                  ; mnCurrentAssetID   = 0
-//   sth  0,   0x68(r31)                  ; muActiveAssetCount = 0
-//   stw  0,   0x6C(r31) .. stw 0, 0x78(r31); mSlaveList head/tail/cursor/count = 0
-// The base ctor receives (name, a3, a7, a8) -- the incoming a6 (register r6) is
-// overwritten by a7 before the chain, so it never reaches the base and is unused
-// here. muField60 is loaded, masked to its low 16 bits, then written straight
-// back around the base call (the base does not touch +0x60): a compiler-scheduled
-// preserve of the caller-set value that is a semantic no-op for a 16-bit field,
-// so it is not initialised here. The vftable install is modelled by the virtual
-// dtor.
-// ---------------------------------------------------------------------------
-CMassiveAdObjectModelDynamic::CMassiveAdObjectModelDynamic(const char* pcName, int nInvElementID,
-                                                           unsigned short /*uMinSize*/, int nRotationType,
-                                                           CMassiveZoneManager* pZone)
-    : CMassiveAdObjectModel(pcName, nInvElementID, static_cast<unsigned short>(muMinSize), nRotationType, pZone)
-    , mnCurrentAssetID(0)
-    , muActiveAssetCount(0)
-{
-}
-
-// ---------------------------------------------------------------------------
 // CMassiveAdObjectModelDynamic::~CMassiveAdObjectModelDynamic @ 0x82BDE7B8
 //   (the scalar deleting destructor @ 0x82BDADD0 wraps this)
 //

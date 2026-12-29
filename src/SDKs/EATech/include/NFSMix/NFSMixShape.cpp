@@ -53,7 +53,7 @@ float g_fPitchCentTable[100] = {
 float GetPitchMultFromCents(int liCents)
 {
     float lfOctave = 1.0f;
-    const bool lbPositive = (liCents >= 0);
+    const bool lbNegative = (liCents < 0);
 
     while (liCents >= 1200)
     {
@@ -66,7 +66,7 @@ float GetPitchMultFromCents(int liCents)
         liCents += 1200;
     }
 
-    if (lbPositive)
+    if (!lbNegative)
         return g_fPitchCentTable[liCents % 100] * g_fPitchSemitoneTable[liCents / 100] * lfOctave;
 
     liCents = -liCents;                                   // [0,1200)
@@ -196,25 +196,6 @@ int GetdBFromQ15(int liQ15)
     }
     return -10000;
 }
-
-// ---------------------------------------------------------------------------
-// GetQ15FromHundredthsdB @0x82B44ED0 -- dB (hundredths) -> Q15 gain. >=0 dB clamps to
-// full scale; else the octave count liQ comes from the 0xE4C8B7B5 signed-mulhi magic,
-// the antilog table is read at [601 + liQ*602 + hdB] (601 == word_82F8677A) and shifted
-// down liQ octaves, then floored to 0 below ~50.
-// ---------------------------------------------------------------------------
-int GetQ15FromHundredthsdB(int liHundredthsDb)
-{
-    if (liHundredthsDb < 0)
-    {
-        const int liOctaves = liHundredthsDb / -602;
-        const short lnQ15 = g_dBToQ15XForm[601 + liOctaves * 602 + liHundredthsDb];
-        const int liR = lnQ15 >> static_cast<short>(liOctaves);
-        return liR & ((50 - liR) >> 31);
-    }
-    return 0x7FFF;
-}
-
 
 // word_82F86B80 -- descending equal-power crossfade curve = round(0x7FFF*cos(idx/512 * pi/2)),
 // 513 entries (idx 0..512; [512]=0). Indexed by pos>>6 with sub-step interpolation.

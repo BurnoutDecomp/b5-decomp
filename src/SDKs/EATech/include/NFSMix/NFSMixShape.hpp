@@ -26,8 +26,25 @@ namespace NFSMixShape
 
     // Amplitude (Q15) -> dB in hundredths (<=0). @0x82B45060
     int   GetdBFromQ15(int liQ15);
-    // dB (hundredths) -> Q15 gain (>=0 dB clamps to 0x7FFF). @0x82B44ED0
-    int   GetQ15FromHundredthsdB(int liHundredthsDb);
+    // Within-octave antilog table, 0x82F862C8. The last entry is the octave's full scale.
+    extern short g_dBToQ15XForm[602];
+
+    // dB (hundredths) -> Q15 gain. @0x82B44ED0
+    //   0 dB and above clamp to full scale. Below, the octaves (602 hundredths each) are taken off, the table is read
+    //   from its end and shifted down again; gains under 50 become 0.
+    //   ARTIST expands it in CreateMixCtls, CreateEvtMixCtls and UpdateMasterChannels and calls it in
+    //   NFSLiveLink::ReadMixControlVolumes 0x82B45B60, so its body stands in this header.
+    inline int GetQ15FromHundredthsdB(int liHundredthsDb)
+    {
+        if (liHundredthsDb < 0)
+        {
+            const int liOctaves = liHundredthsDb / -602;
+            const short lnQ15 = g_dBToQ15XForm[601 + liOctaves * 602 + liHundredthsDb];
+            const int liR = lnQ15 >> static_cast<short>(liOctaves);
+            return liR & ((50 - liR) >> 31);
+        }
+        return 0x7FFF;
+    }
 
     // eMIXTABLEID curve shapes (0..9) for GetCurveOutput.
     enum eMixTableId

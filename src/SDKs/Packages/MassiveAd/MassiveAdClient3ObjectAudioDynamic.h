@@ -14,8 +14,13 @@ class CMassiveAdObjectAudioDynamic : public CMassiveAdObjectAudio
 public:
     // fMaxDistance is not used: the console passes the leaf threshold from the not-yet-initialised
     // member (it keeps whatever the allocation held).
-    CMassiveAdObjectAudioDynamic(const char* pcName, int nInvElementID, float fMaxDistance, int nRotationType,
-                                 CMassiveZoneManager* pZone);
+    CMassiveAdObjectAudioDynamic(const char* pcName, int nInvElementID, float /*fMaxDistance*/, int nRotationType,
+                                 CMassiveZoneManager* pZone)
+        : CMassiveAdObjectAudio(pcName, nInvElementID, mfMaxDistance, nRotationType, pZone)
+        , mnCurrentAssetID(0)
+        , muActiveAssetCount(0)
+    {
+    }
     virtual ~CMassiveAdObjectAudioDynamic();
 
     void Initialize() ;
