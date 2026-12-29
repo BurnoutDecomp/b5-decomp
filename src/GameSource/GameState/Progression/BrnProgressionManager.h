@@ -1448,6 +1448,7 @@ public:
     // GameStateModule::ProcessGameEvents @0x823A0A18.
     u32 GetRacesAtLandmark(Race* lpaRacesOut, u32 luMaxRaces,
                            BrnGameState::LandmarkIndex lLandmarkIndex, bool lbIncludeCustomRaces) const;
+    s32 GetCustomRaceCountAtLandmark(BrnGameState::LandmarkIndex lLandmarkIndex) const;   // DWARF h:300
 
     // X360 0x8236F928. True as soon as ONE preset race starts at lLandmarkIndex. Caller:
     // ModeManager::PlayerTriggersLandmark @0x82311A68.

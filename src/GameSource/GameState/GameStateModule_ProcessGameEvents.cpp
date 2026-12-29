@@ -1101,8 +1101,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             const BrnProgression::Profile* lpProfile;   // const: the livery lookup below fetches the profile again
 
             GetListOfPlayerSelectableVehicles(lAction.maCars);
-            lAction.mHasBeenDrivenBitArray.UnSetAll();
-            lAction.mWreckedArray.UnSetAll();
+            lAction.mHasBeenDrivenBitArray.Construct();   // PS3 :2940 / :2941
+            lAction.mWreckedArray.Construct();
             lAction.miMaxAvailableCars = mProgressionManager.GetMaxCarCount();
             lpProfile = mProgressionManager.GetProfile();
 
@@ -1162,7 +1162,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CGS_ASSERT_AT(mProgressionManager.GetRacesAtLandmark(&lRace, 1, lpLandmarkInfoRequestEvent->mLandmarkIndex, false) == 1,
                        "mProgressionManager.GetRacesAtLandmark( &lRace, 1, lpLandmarkInfoRequestEvent->mLandmarkIndex, false ) == 1", CGS_ARTIST_FILE, 3144);
 
-            lAction.mLandmarkVariableInfo.Construct(&lRace, 0);
+            lAction.mLandmarkVariableInfo.Construct(
+                &lRace, mProgressionManager.GetCustomRaceCountAtLandmark(lpLandmarkInfoRequestEvent->mLandmarkIndex));   // PS3 :3014
 
             lpOutputActionQueue->AddGameAction(lAction);
             break;

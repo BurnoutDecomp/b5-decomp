@@ -176,6 +176,8 @@ void ReplayCredits::Update()
 
     case E_INTERNALSTATE_WFINIT:
         meInternalState = E_INTERNALSTATE_WFINIT;
+        if (!UpdateWFInit())
+            break;
         /* fallthrough */
 
     case E_INTERNALSTATE_RUNNING:
@@ -208,6 +210,13 @@ bool ReplayCredits::UpdateLoadResources()
         return true;
     }
     return false;
+}
+
+// X360-only state, so the name is its sister's: Credits::UpdateWFInit (DWARF BrnCredits.h:69) is `return true` on the PS3
+// (BrnCredits.cpp:212, 0x4C4808). ARTIST keeps UpdateRunning a call behind the folded test (0x824DBA14).
+bool ReplayCredits::UpdateWFInit()
+{
+    return true;
 }
 
 void ReplayCredits::UpdateRunning()

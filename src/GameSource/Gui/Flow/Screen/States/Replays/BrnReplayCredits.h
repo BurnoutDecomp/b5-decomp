@@ -42,6 +42,7 @@ namespace BrnGui
 
     private:
         bool UpdateLoadResources();
+        bool UpdateWFInit();
         void UpdateRunning();
 
         // ---- statics (.rdata) ----

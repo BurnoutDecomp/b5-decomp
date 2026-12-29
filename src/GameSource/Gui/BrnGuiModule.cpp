@@ -434,14 +434,20 @@ namespace BrnGui
     {
         switch (muPrepare2State)
         {
-        // One tail for "prepared" (ARTIST 0x82519558): state 1 falls into state 2.
-        // OPEN 91.5: ARTIST tells 0 from 1 (0x825194D4..0x825194DC) before both go to 0x82519520, so case 0 held a statement that
-        // left no code; no build shows which.
+        // ARTIST tells 0 from 1 (0x825194D4..0x825194DC) before both go to 0x82519520: each has its own copy of the same
+        // statements, which the compiler joined. A failed step returns by itself (0x82519540), not through the last `return false`.
         case 0:
+            muPrepare2State = 1;
+            if (!mWorldDataController.Prepare2(lpGameDataInput))
+                return false;
+            muPrepare2State = 2;
+            return true;
         case 1:
             muPrepare2State = 1;
             if (!mWorldDataController.Prepare2(lpGameDataInput))
-                break;
+                return false;
+            muPrepare2State = 2;
+            return true;
         case 2:
             muPrepare2State = 2;
             return true;

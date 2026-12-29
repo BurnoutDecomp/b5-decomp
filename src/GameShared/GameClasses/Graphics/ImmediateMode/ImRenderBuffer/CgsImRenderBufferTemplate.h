@@ -712,12 +712,13 @@ namespace CgsGraphics
         if (luNewWritePos > muVertexBufferSize)
             return NULL;
 
-        __dcbz128(128, mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
-        // DecFIGS h:1334 gives uintptr_t; ARTIST 0x8281B53C adds the byte offset.
-        const uintptr_t luAddress = reinterpret_cast<uintptr_t>(mpWriteBuffer->mpu8VertexBuffer)
-            + mpWriteBuffer->muVertexBufferWritePos;
-        // ARTIST 0x8281B544 saves that address for the vertex pointer and copy.
-        V* lpVertexPtr = reinterpret_cast<V*>(luAddress);
+        {
+            // DWARF h:1334: the address local belongs to the cache line clear, in a scope of its own.
+            const uintptr_t luAddress = reinterpret_cast<uintptr_t>(mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
+            __dcbz128(128, reinterpret_cast<void*>(luAddress));
+        }
+        // DWARF h:1335; ARTIST 0x827EF5C8..0x827EF5DC reads the buffer again.
+        V* lpVertexPtr = reinterpret_cast<V*>(mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
         mpWriteBuffer->muVertexBufferWritePos = luNewWritePos;
         return lpVertexPtr;
     }

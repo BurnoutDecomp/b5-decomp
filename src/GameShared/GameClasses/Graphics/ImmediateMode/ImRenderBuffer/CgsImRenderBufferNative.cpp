@@ -103,7 +103,10 @@ template<class V> V* ImRenderBuffer<V>::RenderStart(u32 luNumVertices)
     V* lpAllocatedVerts = AllocVertices(luNumVertices);
     if (lpAllocatedVerts == NULL)
     {
-        CGS_ASSERT_STREAM_AT(mbFailGracefully, "Failed to allocate " << luNumVertices << " in ImRenderBuffer", kFile, 765);
+        if (!mbFailGracefully)   // PS3 :763 tests the flag, :765 only fires
+        {
+            CGS_ASSERT_STREAM_AT(false, "Failed to allocate " << luNumVertices << " in ImRenderBuffer", kFile, 765);
+        }
         --miNumRendersStarted;
         return NULL;
     }

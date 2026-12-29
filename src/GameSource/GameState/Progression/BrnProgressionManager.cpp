@@ -3365,6 +3365,13 @@ u32 ProgressionManager::GetRacesAtLandmark(Race* lpRaces, u32 luMaxRaces,
     return luRaceCount;
 }
 
+// DWARF BrnProgressionManager.cpp:1172. There are no custom races: the PS3 body returns 0, and ARTIST folds it into
+// ProcessGameEvents.
+s32 ProgressionManager::GetCustomRaceCountAtLandmark(BrnGameState::LandmarkIndex lLandmarkIndex) const
+{
+    return 0;
+}
+
 // --------------------------------------------------------------------------------------------
 // ProgressionManager::LandmarkHasAvailableRaces  (X360 0x8236F928)
 // The same walk, returning 1 at the first hit and 0 if the list runs out (an empty preset-race
