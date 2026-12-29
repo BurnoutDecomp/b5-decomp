@@ -808,19 +808,18 @@ void ConvertgToA(char* lpcDst, double ldValue, s32 liPrecision, bool lbCapital)
     }
 
     lpcDst = RemoveLeadingZeros(ConvertfToA(lpcDst, ldMantissa, liPrecision));
-    char* lpcExponent = lpcDst + 1;
-    char lcExponent = 'E';
-    if (!lbCapital)
-        lcExponent = 'e';
-    *lpcDst = lcExponent;
+    if (lbCapital)
+        *lpcDst++ = 'E';
+    else
+        *lpcDst++ = 'e';
     if (liExponent == 999)
     {
-        lpcExponent[0] = '?';
-        lpcExponent[1] = '?';
-        lpcExponent[2] = 0;
+        *lpcDst++ = '?';
+        *lpcDst++ = '?';
+        *lpcDst = 0;
         return;
     }
-    ConvertIToA(liExponent, lpcExponent, 10);
+    ConvertIToA(liExponent, lpcDst, 10);
 }
 
 // ARTIST 0x82BC7FC8: unsigned 64-bit, base 10.
@@ -1207,11 +1206,10 @@ char* WriteStringRight(char* lpcDst, const char* lpcSrc, s32& liCount, s32 liWid
     const s32 liPadding = liWidth - liLength;
     for (s32 liIndex = 0; liIndex < liPadding; ++liIndex)
     {
-        char lcPad = '0';
-        if (!lbZeroPad)
-            lcPad = ' ';
-        *lpcDst = lcPad;
-        ++lpcDst;
+        if (lbZeroPad)
+            *lpcDst++ = '0';
+        else
+            *lpcDst++ = ' ';
         ++liCount;
     }
 

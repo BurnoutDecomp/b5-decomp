@@ -262,7 +262,9 @@ void CollectionHashMap::Clear()
     {
         if (mTable[luIndex].IsValid())
         {
-            delete mTable[luIndex].Get();
+            // Folded, but the condition keeps the deleting destructor a call (0x8280DC10).
+            if (KB_DELETE_VALUES)
+                delete mTable[luIndex].Get();
             --mNumEntries;
         }
     }

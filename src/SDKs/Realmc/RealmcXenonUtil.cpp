@@ -731,8 +731,10 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 // ---------------------------------------------------------------------------
 int XenonUtil::ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 {
-    FileHeader lHeader;       // the on-disk 28-byte "MC02" record
     DWORD luBytesRead = 0;
+    FileHeader lHeader;       // the on-disk 28-byte "MC02" record
+    // ARTIST keeps the call that is given this zero (0x82B541C0..0x82B541C8); a literal 0 folds it away. The name is ours.
+    u32 luExpectedSize = 0;
 
     DWORD luFileSize = GetFileSize(lHandle, 0);
 
@@ -753,11 +755,11 @@ int XenonUtil::ReadFileLayer2(HANDLE lHandle, const LoadEntryInfo* lpEntry)
     if (liResult != 0)
         return liResult;
 
-    if (luBytesRead != lHeader.muDataSize)
+    if (lHeader.muDataSize != luBytesRead)
         return 8;
 
     u32 luDataCrc = RealmcCore::Crc32(lpEntry->mData.mpData, lpEntry->mData.muSize);
-    return VerifyDataIntegrity(reinterpret_cast<const u32*>(&lHeader), 0, luDataCrc);
+    return VerifyDataIntegrity(reinterpret_cast<const u32*>(&lHeader), luExpectedSize, luDataCrc);
 }
 
 // ---------------------------------------------------------------------------

@@ -60,5 +60,6 @@ s32 AptIntervalTimer::GenerateId()
 {
     static EA::Thread::AtomicInt32 snId(0);   // PS3 names it; 0x8324E8F0, its guard 0x8324E8F4
     ++snId;
-    return snId;
+    const s32 nId = snId;   // the name is ours: 0x82ADF174 keeps the guard in r9, which needs the value in a local
+    return nId;
 }

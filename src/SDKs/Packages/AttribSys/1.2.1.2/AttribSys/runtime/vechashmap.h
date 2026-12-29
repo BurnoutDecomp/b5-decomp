@@ -213,6 +213,9 @@ namespace Attrib
 
         // The template worst-collision rebuild threshold (the 96u instantiation param).
         static const u16 KU_WORST_COLLISION_LIMIT = 96;
+        // The template's fourth argument (DWARF: VecHashMap<Key, Collection, TablePolicy, true, 96u>, false for the Class
+        // table): Clear deletes the values. The name is ours.
+        static const bool KB_DELETE_VALUES = true;
 
         // One open-addressing bucket. 16 bytes; stride confirmed by the X360 asm.
         struct Node
