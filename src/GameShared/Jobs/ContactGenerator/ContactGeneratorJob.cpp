@@ -165,8 +165,9 @@ namespace
 // -------------------------------------------------------------------------------------------
 void* ContactGeneratorJob::AllocateMemory(s32 liNumBytes, s32 liAlignment)
 {
-    liNumBytes = (liNumBytes + liAlignment - 1) & ~(liAlignment - 1);
-    if (((miAllocCursor + liAlignment - 1) & ~(liAlignment - 1)) + liNumBytes >= KI_ARENA_BYTES)
+    // The aligned size and cursor are written out in each statement, as in the unoptimised PolygonSoupTesterJob::AllocateMemory
+    // (ARTIST 0x82916BC0..0x82916BFC, 0x82916C70 and after).
+    if (!((((miAllocCursor + (liAlignment - 1)) & ~(liAlignment - 1)) + ((liNumBytes + (liAlignment - 1)) & ~(liAlignment - 1))) < KI_ARENA_BYTES))
     {
         CGS_JOB_ASSERT_LOG(CGS_ARTIST_CONTACT_JOB_FILE, 1720, "Trying to use too much memory");
         CGS_JOB_ASSERT_BREAK();
@@ -174,9 +175,9 @@ void* ContactGeneratorJob::AllocateMemory(s32 liNumBytes, s32 liAlignment)
         CGS_JOB_ASSERT_BREAK();
     }
 
-    miAllocCursor = (miAllocCursor + liAlignment - 1) & ~(liAlignment - 1);
-    void* lpMemory = &maArena[miAllocCursor];
-    miAllocCursor += liNumBytes;
+    miAllocCursor = (miAllocCursor + (liAlignment - 1)) & ~(liAlignment - 1);
+    void* lpMemory = maArena + miAllocCursor;
+    miAllocCursor = miAllocCursor + ((liNumBytes + (liAlignment - 1)) & ~(liAlignment - 1));
     return lpMemory;
 }
 

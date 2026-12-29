@@ -543,15 +543,15 @@ namespace CgsSceneManager
             LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];
             LooseOctreeNodeEntityInfo* lpChildrenEntityInfo = &mpNodesEntityInfo[luFirstChildIndex];
 
-            for (s32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
             {
                 LooseOctreeNode* lpChildNode = &lpChildren[luI];
+                LooseOctreeNodeEntityInfo* lpChildNodeEntityInfo = &lpChildrenEntityInfo[luI];
                 if ((lpChildNode->muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
                 {
                     UpdateRecursive(static_cast<u16>(luFirstChildIndex + luI));
                 }
 
-                LooseOctreeNodeEntityInfo* lpChildNodeEntityInfo = &lpChildrenEntityInfo[luI];
                 lpNode->SetMaxEntityRadius(Max(lpChildNode->GetMaxEntityRadius(), lpNode->GetMaxEntityRadius()));
                 lpNode->SetMinY(Min(lpNode->GetMinY(), lpChildNode->GetMinY()));
                 lpNode->SetMaxY(Max(lpNode->GetMaxY(), lpChildNode->GetMaxY()));
