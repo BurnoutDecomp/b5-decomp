@@ -21,18 +21,16 @@ void RelocatorJob::Execute(void* lpvJobData, u32 luJobId)
     for (s32 liOp = 0; liOp < lpData->mParams.miNumOps; ++liOp)
     {
         const CgsMemory::RelocateOp& lrOp = lpData->mParams.mpOps[liOp];
-        char* lpcSource = static_cast<char*>(lrOp.mpSource);
-        const u32 luSource = static_cast<u32>(reinterpret_cast<uintptr_t>(lpcSource));
-        const u32 luDest = static_cast<u32>(reinterpret_cast<uintptr_t>(lrOp.mpDest));
-        const u32 luSize = lrOp.muSize;
-        if (static_cast<s32>(luDest + luSize - 1u) <= static_cast<s32>(luSource) ||
-            static_cast<s32>(luDest) >= static_cast<s32>(luSource + luSize - 1u))
+        // Both ends of both ranges are taken before the test: 82AD2C40..5C loads the size once for them,
+        // and each arm loads it again (82AD2C6C, 82AD2CC0).
+        const s32 liDestStart = static_cast<s32>(reinterpret_cast<uintptr_t>(lrOp.mpDest));
+        const s32 liSourceStart = static_cast<s32>(reinterpret_cast<uintptr_t>(lrOp.mpSource));
+        const s32 liDestEnd = liDestStart + lrOp.muSize - 1;
+        const s32 liSourceEnd = liSourceStart + lrOp.muSize - 1;
+        if (liDestEnd > liSourceStart && liDestStart < liSourceEnd)
         {
-            XMemCpy(lrOp.mpDest, lpcSource, luSize);
-        }
-        else
-        {
-            s32 liRemaining = static_cast<s32>(luSize);
+            char* lpcSource = static_cast<char*>(lrOp.mpSource);
+            s32 liRemaining = static_cast<s32>(lrOp.muSize);
             while (liRemaining > 0)
             {
                 s32 liChunk = lpData->mParams.miBounceBufferSize;
@@ -43,6 +41,10 @@ void RelocatorJob::Execute(void* lpvJobData, u32 luJobId)
                 liRemaining -= liChunk;
                 lpcSource += liChunk;
             }
+        }
+        else
+        {
+            XMemCpy(lrOp.mpDest, lrOp.mpSource, lrOp.muSize);
         }
     }
 }

@@ -105,46 +105,24 @@ void DecodeColourBlock(DecodedPixel* lpDst, s32 liPitch, const u8* lpSrc, s32 lb
     // One byte of 2-bit indices per row, the first pixel in the low bits; a swapped block is written right to left.
     if (lbSwapped == 0)
     {
-        lpDst[0] = lauPalette[lpSrc[4] & 3];
-        lpDst[1] = lauPalette[(lpSrc[4] >> 2) & 3];
-        lpDst[2] = lauPalette[(lpSrc[4] >> 4) & 3];
-        lpDst[3] = lauPalette[lpSrc[4] >> 6];
-        lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
-        lpDst[0] = lauPalette[lpSrc[5] & 3];
-        lpDst[1] = lauPalette[(lpSrc[5] >> 2) & 3];
-        lpDst[2] = lauPalette[(lpSrc[5] >> 4) & 3];
-        lpDst[3] = lauPalette[lpSrc[5] >> 6];
-        lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
-        lpDst[0] = lauPalette[lpSrc[6] & 3];
-        lpDst[1] = lauPalette[(lpSrc[6] >> 2) & 3];
-        lpDst[2] = lauPalette[(lpSrc[6] >> 4) & 3];
-        lpDst[3] = lauPalette[lpSrc[6] >> 6];
-        lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
-        lpDst[0] = lauPalette[lpSrc[7] & 3];
-        lpDst[1] = lauPalette[(lpSrc[7] >> 2) & 3];
-        lpDst[2] = lauPalette[(lpSrc[7] >> 4) & 3];
-        lpDst[3] = lauPalette[lpSrc[7] >> 6];
+        for (s32 liRow = 0; liRow < 4; ++liRow)
+        {
+            lpDst[0] = lauPalette[lpSrc[4 + liRow] & 3];
+            lpDst[1] = lauPalette[(lpSrc[4 + liRow] >> 2) & 3];
+            lpDst[2] = lauPalette[(lpSrc[4 + liRow] >> 4) & 3];
+            lpDst[3] = lauPalette[lpSrc[4 + liRow] >> 6];
+            lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
+        }
     }
     else
     {
-        lpDst[3] = lauPalette[lpSrc[4] & 3];
-        lpDst[2] = lauPalette[(lpSrc[4] >> 2) & 3];
-        lpDst[1] = lauPalette[(lpSrc[4] >> 4) & 3];
-        lpDst[0] = lauPalette[lpSrc[4] >> 6];
-        lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
-        lpDst[3] = lauPalette[lpSrc[5] & 3];
-        lpDst[2] = lauPalette[(lpSrc[5] >> 2) & 3];
-        lpDst[1] = lauPalette[(lpSrc[5] >> 4) & 3];
-        lpDst[0] = lauPalette[lpSrc[5] >> 6];
-        lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
-        lpDst[3] = lauPalette[lpSrc[6] & 3];
-        lpDst[2] = lauPalette[(lpSrc[6] >> 2) & 3];
-        lpDst[1] = lauPalette[(lpSrc[6] >> 4) & 3];
-        lpDst[0] = lauPalette[lpSrc[6] >> 6];
-        lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
-        lpDst[3] = lauPalette[lpSrc[7] & 3];
-        lpDst[2] = lauPalette[(lpSrc[7] >> 2) & 3];
-        lpDst[1] = lauPalette[(lpSrc[7] >> 4) & 3];
-        lpDst[0] = lauPalette[lpSrc[7] >> 6];
+        for (s32 liRow = 0; liRow < 4; ++liRow)
+        {
+            lpDst[3] = lauPalette[lpSrc[4 + liRow] & 3];
+            lpDst[2] = lauPalette[(lpSrc[4 + liRow] >> 2) & 3];
+            lpDst[1] = lauPalette[(lpSrc[4 + liRow] >> 4) & 3];
+            lpDst[0] = lauPalette[lpSrc[4 + liRow] >> 6];
+            lpDst = reinterpret_cast<DecodedPixel*>(reinterpret_cast<u8*>(lpDst) + liPitch);
+        }
     }
 }

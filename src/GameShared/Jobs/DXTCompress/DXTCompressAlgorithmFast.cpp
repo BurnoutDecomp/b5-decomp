@@ -238,21 +238,21 @@ namespace
             lpRow += liPitch;
         }
 
-        const u32 luRow0 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
-        lpBlock += liPitch;
-        const u32 luRow1 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
-        lpBlock += liPitch;
-        const u32 luRow2 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
-        lpBlock += liPitch;
-        const u32 luRow3 = InterpolatedAlphaRow(lpBlock, luMax, luMin);
+        // Twelve bits of codes per row.
+        u32 lauRows[4];
+        for (s32 liRow = 0; liRow < 4; ++liRow)
+        {
+            lauRows[liRow] = InterpolatedAlphaRow(lpBlock, luMax, luMin);
+            lpBlock += liPitch;
+        }
 
         lpDst[0] = static_cast<u8>(luMax);
         lpDst[1] = static_cast<u8>(luMin);
         // The code bytes have their own pointer (0x82AD0564).
         u8* lpCodes = lpDst + 2;
-        StoreU16(lpCodes, static_cast<u16>(luRow1 << 12) | luRow0);
-        StoreU16(lpCodes + 2, static_cast<u16>(luRow2 << 8) | (luRow1 >> 4));
-        StoreU16(lpCodes + 4, (luRow3 << 4) | (luRow2 >> 8));
+        StoreU16(lpCodes, ((lauRows[1] & 0xF) << 12) | lauRows[0]);
+        StoreU16(lpCodes + 2, ((lauRows[2] & 0xFF) << 8) | (lauRows[1] >> 4));
+        StoreU16(lpCodes + 4, (lauRows[3] << 4) | (lauRows[2] >> 8));
     }
 }
 
@@ -552,12 +552,56 @@ namespace
 #define DXT_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define DXT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-    // Search the endpoints of a packed block from its colour bounds; it leaves as soon as a pair is good enough
-    // (0x82AD1590, 0x82AD1620, 0x82AD1A50, 0x82AD1B00 and 0x82AD1C6C all branch to the caller's last step, 0x82AD1D30).
-    // PROVISIONAL NAME: ARTIST expands it at its only call and keeps no copy, no build names it.
-    __forceinline u32 SearchColourEndpoints(u32* lauCache, const u32* lauPixels, const PixelBytes& lMin, const PixelBytes& lMax,
-                                            u32& luColour0, u32& luColour1, s32 liQuality)
+    // ARTIST 0x82AD1338. Choose the colour endpoints for one block (see the TU banner). Returns the winning pair's
+    // score; *lpuColour0 / *lpuColour1 receive the 5:6:5 endpoints.
+    u32 FindColourEndpoints(const u8* lpBlock, s32 liPitch, u32* lpuColour0, u32* lpuColour1,
+                            s32 liAlphaMode, s32 liQuality)
     {
+        PixelBytes lMin = { 0xFF, 0xFF, 0xFF, 0xFF };
+        PixelBytes lMax = { 0, 0, 0, 0 };
+
+        // The block repacked as sixteen consecutive pixels.
+        u32 lauPixels[16];
+
+        // Endpoint pairs already scored: [0] = count, then up to 256 keys.
+        u32 lauCache[1 + 256];
+
+        u32* lpPackedRow = lauPixels;
+        for (s32 liRow = 0; 4 > liRow; ++liRow)
+        {
+            PixelBytes* lpPacked = reinterpret_cast<PixelBytes*>(lpPackedRow);
+            const u8* lpPixel = lpBlock;
+            lpPackedRow += 4;
+            for (s32 liPixel = 0; 4 > liPixel; ++liPixel)
+            {
+                const u32 luPixel = *reinterpret_cast<const u32*>(lpPixel);
+                const PixelBytes& lrPixel = reinterpret_cast<const PixelBytes&>(luPixel);
+                *lpPacked++ = *reinterpret_cast<const PixelBytes*>(lpPixel);
+                if (lMin.a >= lrPixel.a)
+                    lMin.a = lrPixel.a;
+                if (lMin.r >= lrPixel.r)
+                    lMin.r = lrPixel.r;
+                if (lMin.g >= lrPixel.g)
+                    lMin.g = lrPixel.g;
+                if (lMin.b >= lrPixel.b)
+                    lMin.b = lrPixel.b;
+                if (lMax.a <= lrPixel.a)
+                    lMax.a = lrPixel.a;
+                if (lMax.r <= lrPixel.r)
+                    lMax.r = lrPixel.r;
+                if (lMax.g <= lrPixel.g)
+                    lMax.g = lrPixel.g;
+                if (lMax.b <= lrPixel.b)
+                    lMax.b = lrPixel.b;
+                lpPixel += 4;
+            }
+            lpBlock += liPitch;
+        }
+
+        lauCache[0] = 0;
+
+        // Search the endpoints from the block's colour bounds. The search ends as soon as a pair is good enough: 0x82AD1590,
+        // 0x82AD1620, 0x82AD1A50, 0x82AD1B00 and 0x82AD1C6C, two to six loops deep, all branch to 0x82AD1D30.
         // A candidate within this error ends the search.
         u32 luGoodEnough = 4;
         if (liQuality >= 40)
@@ -571,8 +615,8 @@ namespace
         const u32 luMinColour = ToColour565(reinterpret_cast<const u32&>(lMin));
 
         u32 luBest    = KU_WORST_ERROR;
-        luColour0 = luMaxColour;
-        luColour1 = luMinColour;
+        u32 luColour0 = luMaxColour;
+        u32 luColour1 = luMinColour;
 
         // Stage 1: the bounding box, its reverse (quality 5), or every ordered pair of the block's own colours.
         if (liQuality >= 5)
@@ -589,7 +633,7 @@ namespace
                         luColour0 = luMinColour;
                         luColour1 = luMaxColour;
                         if (luError <= luGoodEnough)
-                            return luBest;
+                            goto Done;
                     }
                 }
                 else if (liQuality >= 10)
@@ -609,7 +653,7 @@ namespace
                                     luColour0 = luFirst;
                                     luColour1 = luSecond;
                                     if (luError <= luGoodEnough)
-                                        return luBest;
+                                        goto Done;
                                 }
                             }
                         }
@@ -692,7 +736,7 @@ namespace
                                     luBest    = luError;
                                     luColour0 = luCandidate;
                                     if (luError <= luGoodEnough)
-                                        return luBest;
+                                        goto Done;
                                 }
                             }
                         }
@@ -718,7 +762,7 @@ namespace
                                     luBest    = luError;
                                     luColour1 = luCandidate;
                                     if (luError <= luGoodEnough)
-                                        return luBest;
+                                        goto Done;
                                 }
                             }
                         }
@@ -764,7 +808,7 @@ namespace
                                                             luColour0 = luCandidate0;
                                                             luColour1 = luCandidate1;
                                                             if (luError <= luGoodEnough)
-                                                                return luBest;
+                                                                goto Done;
                                                         }
                                                         else if (luError - luBest > 0x10)
                                                         {
@@ -791,61 +835,7 @@ namespace
             }
         }
 
-        return luBest;
-    }
-
-    // ARTIST 0x82AD1338. Choose the colour endpoints for one block (see the TU banner). Returns the winning pair's
-    // score; *lpuColour0 / *lpuColour1 receive the 5:6:5 endpoints.
-    u32 FindColourEndpoints(const u8* lpBlock, s32 liPitch, u32* lpuColour0, u32* lpuColour1,
-                            s32 liAlphaMode, s32 liQuality)
-    {
-        PixelBytes lMin = { 0xFF, 0xFF, 0xFF, 0xFF };
-        PixelBytes lMax = { 0, 0, 0, 0 };
-
-        // The block repacked as sixteen consecutive pixels.
-        u32 lauPixels[16];
-
-        // Endpoint pairs already scored: [0] = count, then up to 256 keys.
-        u32 lauCache[1 + 256];
-
-        u32* lpPackedRow = lauPixels;
-        for (s32 liRow = 0; 4 > liRow; ++liRow)
-        {
-            PixelBytes* lpPacked = reinterpret_cast<PixelBytes*>(lpPackedRow);
-            const u8* lpPixel = lpBlock;
-            lpPackedRow += 4;
-            for (s32 liPixel = 0; 4 > liPixel; ++liPixel)
-            {
-                const u32 luPixel = *reinterpret_cast<const u32*>(lpPixel);
-                const PixelBytes& lrPixel = reinterpret_cast<const PixelBytes&>(luPixel);
-                *lpPacked++ = *reinterpret_cast<const PixelBytes*>(lpPixel);
-                if (lMin.a >= lrPixel.a)
-                    lMin.a = lrPixel.a;
-                if (lMin.r >= lrPixel.r)
-                    lMin.r = lrPixel.r;
-                if (lMin.g >= lrPixel.g)
-                    lMin.g = lrPixel.g;
-                if (lMin.b >= lrPixel.b)
-                    lMin.b = lrPixel.b;
-                if (lMax.a <= lrPixel.a)
-                    lMax.a = lrPixel.a;
-                if (lMax.r <= lrPixel.r)
-                    lMax.r = lrPixel.r;
-                if (lMax.g <= lrPixel.g)
-                    lMax.g = lrPixel.g;
-                if (lMax.b <= lrPixel.b)
-                    lMax.b = lrPixel.b;
-                lpPixel += 4;
-            }
-            lpBlock += liPitch;
-        }
-
-        lauCache[0] = 0;
-
-        u32 luColour0;
-        u32 luColour1;
-        const u32 luBest = SearchColourEndpoints(lauCache, lauPixels, lMin, lMax, luColour0, luColour1, liQuality);
-
+    Done:
         // Without an alpha block, a block holding any pixel under half alpha is written in three-colour order so its
         // transparent-black entry is available.
         if (liAlphaMode == 0 && lMin.a < 0x80 && luColour0 > luColour1)

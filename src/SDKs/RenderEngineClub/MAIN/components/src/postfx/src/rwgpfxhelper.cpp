@@ -551,18 +551,16 @@ namespace postfx
             lpBlurWeights[idx++] = offset * ca * invWidth;
             lpBlurWeights[idx++] = offset * sa * invHeight;
             f32 dist = offset / lfRadius;
-            f32 weight = (1.0f - dist * dist) / lfRadius + 0.05f;
+            f32 weight = (1.0f - (dist * dist)) / lfRadius + 0.05f;
             lpBlurWeights[idx++] = weight;
             ++idx;
             totalWeight += weight;
         }
 
-        idx = 0;
         for (s32 i = 0; i < 9; ++i)
         {
-            idx += 2;
-            lpBlurWeights[idx] = (lpBlurWeights[idx] / totalWeight) * lfWeightFactor;
-            idx += 2;
+            idx = i * 4 + 2;
+            lpBlurWeights[idx] = lpBlurWeights[idx] * (1.0f / totalWeight) * lfWeightFactor;
         }
     }
 
