@@ -138,9 +138,15 @@ struct DriveJacobian : public Jacobian
 // UnitQuaternionToMatrix.
 inline Jacobian_RQD* Jacobian_RQD::Create(const Quaternion* lpA, const Quaternion* lpB)
 {
-    const f32 a0 = lpA->x, a1 = lpA->y, a2 = lpA->z, a3 = lpA->w;
-    const f32 b0 = lpB->x, b1 = lpB->y, b2 = lpB->z, b3 = lpB->w;
-
+    // This order of the copies gives ARTIST's sixteen sums term by term: the compiler sorts the terms by it.
+    const f32 b0 = lpB->x;
+    const f32 b1 = lpB->y;
+    const f32 b3 = lpB->w;
+    const f32 b2 = lpB->z;
+    const f32 a0 = lpA->x;
+    const f32 a3 = lpA->w;
+    const f32 a2 = lpA->z;
+    const f32 a1 = lpA->y;
     mData[2] = b0 * a2 + b2 * a0 - b1 * a3 - b3 * a1;
     mData[3] = b0 * a3 - b3 * a0 + b1 * a2 - b2 * a1;
     mData[0] = b0 * a0 + b3 * a3 - b1 * a1 - b2 * a2;

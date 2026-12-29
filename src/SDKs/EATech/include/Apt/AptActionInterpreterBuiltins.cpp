@@ -111,7 +111,7 @@ bool _isNaN(AptValue* pValue)
         for (int liIndex = 1; liIndex < static_cast<int>(lsText.GetLength()); ++liIndex)
         {
             const char lcCurrent = lsText.GetBuffer()[liIndex];
-            if (lcCurrent == '.' && !lbDecimalPoint)
+            if (lsText.GetBuffer()[liIndex] == '.' && !lbDecimalPoint)
             {
                 lbDecimalPoint = true;
             }
@@ -124,8 +124,7 @@ bool _isNaN(AptValue* pValue)
             {
                 if (liIndex == 2)
                 {
-                    const char lcSign = lsText.GetBuffer()[0];
-                    if (lcSign == '+' || lcSign == '-')
+                    if (lsText.GetBuffer()[0] == '+' || lsText.GetBuffer()[0] == '-')
                         return true;
                 }
                 if (liIndex + 1 < static_cast<int>(lsText.GetLength()))

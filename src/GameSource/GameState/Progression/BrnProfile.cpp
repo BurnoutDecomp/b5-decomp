@@ -1646,7 +1646,9 @@ void Profile::Deserialise(const BrnGuiSaveLoad::Profile* lpProfile,
     ByteCopy(mi8PowerParkingBetweenOtherPlayersBestRating, lpProfile->mi8PowerParkingBetweenOtherPlayersBestRating);
     ByteCopy(muBestNewBurnoutChainScore, lpProfile->muBestNewBurnoutChainScore);
 
-    for (s32 liIndex = 0; liIndex < 17; ++liIndex)
+    // The game modes and the cars below share one counter: the operands of the livery loop (0x8237E58C) show it.
+    s32 liIndex;
+    for (liIndex = 0; liIndex < 17; ++liIndex)
     {
         ByteCopy(maGameModeTypeAmount[liIndex], lpProfile->maGameModeTypeAmount[liIndex]);
         ByteCopy(maGameModeTypeAmountDiscovered[liIndex], lpProfile->maGameModeTypeAmountDiscovered[liIndex]);
@@ -1752,7 +1754,7 @@ void Profile::Deserialise(const BrnGuiSaveLoad::Profile* lpProfile,
         mSpawnWheelId = 0;
 
         const s32 liFirstCar = miCarCount;
-        for (s32 liIndex = 0; liIndex < lpProfileDLC1->miCarCount; ++liIndex)
+        for (liIndex = 0; liIndex < lpProfileDLC1->miCarCount; ++liIndex)
         {
             ByteCopy(maCars[liFirstCar + liIndex], lpProfileDLC1->maCars[liIndex]);
         }
