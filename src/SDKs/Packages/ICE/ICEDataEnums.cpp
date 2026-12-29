@@ -86,7 +86,7 @@ void ICEChannel::EnforceSpacing(u16 lu16Interval, f32 lfMinSpacing)
 // (DWARF :402): DecFIGS lists it with the header-defined ICEChannel/ICEValue accessors at the tail
 // of its BrnICEUnity.cpp (_compile line 1682), so ARTIST's 0x82531810 is the out-of-line copy of a
 // header-inline function. It takes only `this` (0x82531810 reads `lhz r11, 4(r3)`, its caller
-// ICETake::SetParameter passes r3 alone at 0x825341F0); the GetIntervalStart(u16) sibling (:403)
-// has no X360 body and no caller, so it stays declaration-only.
+// ICETake::SetParameter passes r3 alone at 0x825341F0) and forwards to the GetIntervalStart(u16) sibling
+// (:403), which DecFIGS lists right behind it (_compile line 1686).
 
 } // namespace ICE

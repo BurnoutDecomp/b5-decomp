@@ -42,7 +42,7 @@ namespace fpu
     template <class T>
     inline Vector2Template<T> operator+(const Vector2Template<T>& a, const Vector2Template<T>& b)
     {
-        Vector2Template<T> r(a.x + b.x, a.y + b.y);
+        Vector2Template<T> r(a.X() + b.X(), a.Y() + b.Y());
         return r;
     }
 

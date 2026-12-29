@@ -1044,7 +1044,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         case E_EVENT_PLAYER_INFO_REQUEST:
         {
             PlayerInfoResponseAction lAction;
-            BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
+            const BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
             lAction.mPlayerInfo.Construct(lpProfile->GetName(), GetCurrentCarId(), 0, 0,
                                                             lpProfile->GetCarCount(), 0, 0);
             if (lpProfile->FindCar(GetCurrentCarId()) == 0)
@@ -1078,10 +1078,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
             // Every unlocked member, and online every base car of the family as well.
             UnlockedLiveryResponseAction lAction;
-            lAction.maCars.Clear();
+            lAction.maCars.Construct();
             for (u32 luLiveryCarIndex = 0; luLiveryCarIndex < lDerivedCarArray.GetLength(); ++luLiveryCarIndex)
             {
-                const CgsID lCarId = lDerivedCarArray.GetItem(luLiveryCarIndex);
+                const CgsID lCarId = lDerivedCarArray[luLiveryCarIndex];
                 if (mProgressionManager.IsCarUnlocked(lCarId) ||
                     (mOnlineCarSelectManager.IsInOnlineCarSelect() &&
                      mpVehicleList->GetVehicleData(lCarId)->GetParentId() == 0))

@@ -1383,7 +1383,8 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
         return false;
     }
 
-    const Vector2 lJunctionMiddle = BrnMath::Flatten(lpJunctionSection->GetMiddle());
+    Vector2 lJunctionMiddle;
+    lJunctionMiddle = BrnMath::Flatten(lpJunctionSection->GetMiddle());
 
     ++liResetNodeIndex;
     if (liResetNodeIndex >= lpRoute->GetNodeCount())
@@ -1393,7 +1394,8 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
 
     const s32 liNextSectionIndex = lpRoute->GetNode(liResetNodeIndex)->GetSectionIndex();
     const AISection* lpSectionAfterJunction = mpAISectionData->GetAISection(liNextSectionIndex);
-    const Vector2 lSectionAfterJunctionMiddle = BrnMath::Flatten(lpSectionAfterJunction->GetMiddle());
+    Vector2 lSectionAfterJunctionMiddle;
+    lSectionAfterJunctionMiddle = BrnMath::Flatten(lpSectionAfterJunction->GetMiddle());
 
     Vector2 lfRouteDirection = lSectionAfterJunctionMiddle - lJunctionMiddle;
     if (rw::math::vpu::IsZero(lfRouteDirection))
@@ -1423,7 +1425,8 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
             continue;
         }
 
-        const Vector2 lNeighboutMiddle = BrnMath::Flatten(lpNeighbourAISection->GetMiddle());
+        Vector2 lNeighboutMiddle;
+        lNeighboutMiddle = BrnMath::Flatten(lpNeighbourAISection->GetMiddle());
         Vector2 lExitDirection = lJunctionMiddle - lNeighboutMiddle;
         if (rw::math::vpu::IsZero(lExitDirection))
         {
@@ -1471,7 +1474,8 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
 
             if (lpNeighbourAISection != lpJunctionSection)
             {
-                const Vector2 lNeighbourMiddle = BrnMath::Flatten(lpNeighbourAISection->GetMiddle());
+                Vector2 lNeighbourMiddle;
+                lNeighbourMiddle = BrnMath::Flatten(lpNeighbourAISection->GetMiddle());
                 const f32 lfDistanceToJunction = rw::math::vpu::Magnitude(lNeighbourMiddle - lJunctionMiddle);
 
                 if (lfDistanceToJunction > lfBestDistanceToMiddle)
@@ -1514,7 +1518,8 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
     }
 
     f32 lfAheadness;
-    Vector3 lRelativePosition = lpResetData->mPosition - lpPlayerAICar->GetPosition();
+    Vector3 lRelativePosition;
+    lRelativePosition = lpResetData->mPosition - lpPlayerAICar->GetPosition();
     const f32 lfSeparation = rw::math::vpu::Magnitude(lRelativePosition);
     if (!rw::math::vpu::IsZero(lRelativePosition))
     {
@@ -1541,8 +1546,8 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
         return false;
     }
 
-    lpResetData->mpAISection = lpNextSideRouteSection;
     lpResetData->mDirection = rw::math::vpu::Normalize(lDirection3D);
+    lpResetData->mpAISection = lpNextSideRouteSection;
     return true;
 }
 

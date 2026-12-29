@@ -276,16 +276,9 @@ public:
 
     f32  GetIntervalEnd() const;
     // ARTIST 0x82531810 is its out-of-line copy (called by ICETake::SetParameter at 0x825341F8).
-    f32  GetIntervalStart() const
-    {
-        const u16 lu16Current = mu16CurrentInterval;
-        if (lu16Current < 1)
-            return 0.0f;
-        if (lu16Current >= mu16Intervals)
-            return 1.0f;
-        return mpParameters[lu16Current - 1].GetValue();
-    }
-    f32  GetIntervalStart(u16 lu16Interval) const;
+    // DWARF ICEDataEnums.hpp:402 / :403: the current interval's start is the numbered one's, and the PS3's :403 calls GetIntervalParameter.
+    f32  GetIntervalStart() const { return GetIntervalStart(mu16CurrentInterval); }
+    f32  GetIntervalStart(u16 lu16CurrentInterval) const { return GetIntervalParameter(lu16CurrentInterval); }
     f32  GetIntervalEnd(u16 lu16Interval) const;
 
     bool SetParameter(f32 lfParameter, f32* lpfStart, f32* lpfEnd);

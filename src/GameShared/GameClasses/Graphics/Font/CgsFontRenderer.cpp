@@ -475,9 +475,9 @@ namespace CgsGraphics
 
             CGS_ASSERT_AT(mapaVertices[leRenderingType] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 732);
             lpVerts = RenderBufferRenderStart(KU_NUM_VERTS_PER_CHARACTER * luLineLength, leRenderingType);
-            u32 luVertexCount = 0;
-            mauVertexCount[leRenderingType] = 0;
             mapaVertices[leRenderingType] = lpVerts;
+            u32 luVertexCount;                                   // PS3 :711, both zeros on :712
+            mauVertexCount[leRenderingType] = luVertexCount = 0;
 
             for (;;)
             {
@@ -499,8 +499,8 @@ namespace CgsGraphics
                         s32 liNumDigits = 0;
                         while (lpUtf8NumberEnd != lpUtf8StringEnd && *lpUtf8NumberEnd != '^')
                         {
-                            ++liNumDigits;
                             liNumber = liNumber * 10 + (*lpUtf8NumberEnd - '0');
+                            ++liNumDigits;
                             lpUtf8NumberEnd = CgsUnicode::IncrementUtf8Pointer(lpUtf8NumberEnd);
                         }
                         if (liNumDigits > 0)
@@ -794,9 +794,9 @@ namespace CgsGraphics
             {
                 lpVerts = NULL;
             }
-            u32 luVertexCount = 0;
             mapaVertices[EImRenderingType_Buffered] = lpVerts;
-            mauVertexCount[EImRenderingType_Buffered] = 0;
+            u32 luVertexCount;                                   // PS3 :1181, both zeros on :1182
+            mauVertexCount[EImRenderingType_Buffered] = luVertexCount = 0;
 
             for (;;)
             {
@@ -818,8 +818,8 @@ namespace CgsGraphics
                         s32 liNumDigits = 0;
                         while (lpUtf8NumberEnd != lpUtf8StringEnd && *lpUtf8NumberEnd != '^')
                         {
-                            ++liNumDigits;
                             liNumber = liNumber * 10 + (*lpUtf8NumberEnd - '0');
+                            ++liNumDigits;
                             lpUtf8NumberEnd = CgsUnicode::IncrementUtf8Pointer(lpUtf8NumberEnd);
                         }
                         if (liNumDigits > 0)
