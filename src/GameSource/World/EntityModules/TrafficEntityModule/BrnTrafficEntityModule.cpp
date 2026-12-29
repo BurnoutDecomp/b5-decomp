@@ -5843,9 +5843,11 @@ void TrafficEntityModule::GenerateCrashedVehicleEvents(
                 {
                     u32 luVolumeId = KU_HACK_BASE_VOLUME_ID + lpVehicle->GetVehicleType();
 
-                    // The raw vehicle transform, without the bbox offset UpdateCollidableVehicles applies (0x82720558).
+                    // The raw vehicle transform, without the bbox offset UpdateCollidableVehicles applies (0x82720558). ARTIST's reloads at
+                    // the end of the loop (0x827206A4) ask for one more read of the victim's index past luVehicle; no build shows at which
+                    // of the calls below the :5136 assert it stands.
                     lpOutput->GetSceneInputInterface()->AddVolumeInstance(
-                        lVictimVolume, luVolumeId, GetVehicleTransform(luVehicle));
+                        lVictimVolume, luVolumeId, GetVehicleTransform(lVictimId.GetEntityIndex()));
 
                     // Padded by the distance the car covers this frame along its own At axis.
                     lpOutput->GetSceneInputInterface()->AddForCollision(

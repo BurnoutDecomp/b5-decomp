@@ -3540,6 +3540,8 @@ namespace Deformation
         Matrix44Affine lSensorTransform;
         Vector3 lSensorPosition;
         GetTransform(lTransform);
+        Matrix44Affine lRot = lTransform;   // DWARF :3302; nothing reads it
+        lRot.SetW(Vector3(0.0f, 0.0f, 0.0f));
 
         for (s32 i = 0; i < mpDeformationSpec->GetNumDeformationSensors(); ++i)
         {

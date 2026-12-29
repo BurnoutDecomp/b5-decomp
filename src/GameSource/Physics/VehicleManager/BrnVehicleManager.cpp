@@ -4047,6 +4047,7 @@ namespace Vehicle
             }
 
             CgsPhysics::PhysicsSimulationIO::InAddRigidBody lNewBodyEvent;   // :1357
+            CgsPhysics::NewRigidBody lNewRigidBody;                          // :1358
             rw::physics::Inertia lInertia;       // :1359
             Vector3              lInertialTensor;   // :1360
             Vector3              lBoxExtent;     // :1361
@@ -4068,6 +4069,15 @@ namespace Vehicle
             lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
             lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
             lInertia.SetInverseInertia(lInertialTensor);
+
+            // PS3 :1381..:1388. Only the id of this event is read below.
+            lNewRigidBody.mAngularVelocity = lEvent.mAngularVelocity;
+            lNewRigidBody.mVelocity        = lEvent.mInitialVelocity;
+            lNewRigidBody.mTransform       = lEvent.mInitialTransform;
+            lNewRigidBody.mInertia         = lInertia;
+            lNewRigidBody.mbSpy            = true;
+            lNewBodyEvent.meState          = rw::physics::ACTIVE_BODY;
+            lNewBodyEvent.mRigidBody       = lNewRigidBody;
             lNewBodyEvent.mID.Set(lEvent.mVolumeInstanceID.GetEntityId(), 0, 0);
 
             {
@@ -4110,6 +4120,7 @@ namespace Vehicle
 
             mUsedRaceCars.SetBit(leActiveRaceCarIndex);
             maRaceCarEntityIDs[leActiveRaceCarIndex]       = lEvent.mVolumeInstanceID.GetEntityId();
+            CgsSceneManager::VolumeInstanceId lHandlingVolumeID;   // :1453, nothing reads it
             maRaceCarHandlingBodyIDs[leActiveRaceCarIndex] = lNewBodyEvent.mID;
 
             lResult.mVolumeInstanceID = lEvent.mVolumeInstanceID;
@@ -4277,7 +4288,9 @@ void VehicleManager::HandleTrafficCarTrafficCarPotentialContact(
         mPhysicalTrafficManager.SetTrafficVehicleCrashing(lPhysTrafficIdA, lPhysTrafficIdB, lpManagerOutputInterface,
                                                           lpVehicleOutputInterface, lpDeformationInterface);
     }
-    else if (static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lu16TrafficIndexA)->GetPhysicalTrafficState() != E_TRAFFIC_TYPE_PHYSICAL)
+    // Here and for car B below the index is taken from the physics id again: ARTIST keeps the two ids in better registers than the
+    // cars (0x8263EE3C r26), and the PS3 build takes A's index from the id at :6698, not at :6695 where the local stands.
+    else if (static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lPhysTrafficIdA.GetEntityIndex())->GetPhysicalTrafficState() != E_TRAFFIC_TYPE_PHYSICAL)
     {
         VecFloat lvfTrafficSpeedChange = lfClosingSpeed * lpCarB->GetPhysics()->GetMass() / lpCarA->GetPhysics()->GetMass();
         mPhysicalTrafficManager.SetTrafficVehicleSlammed(lPhysTrafficIdA, lPhysTrafficIdB, lpCarB->GetPhysics(), lpManagerOutputInterface,
@@ -4290,7 +4303,7 @@ void VehicleManager::HandleTrafficCarTrafficCarPotentialContact(
         mPhysicalTrafficManager.SetTrafficVehicleCrashing(lPhysTrafficIdB, lPhysTrafficIdA, lpManagerOutputInterface,
                                                           lpVehicleOutputInterface, lpDeformationInterface);
     }
-    else if (static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lu16TrafficIndexB)->GetPhysicalTrafficState() != E_TRAFFIC_TYPE_PHYSICAL)
+    else if (static_cast<const PhysicalTrafficManager&>(mPhysicalTrafficManager).GetTrafficVehicle(lPhysTrafficIdB.GetEntityIndex())->GetPhysicalTrafficState() != E_TRAFFIC_TYPE_PHYSICAL)
     {
         VecFloat lvfTrafficSpeedChange = lfClosingSpeed * lpCarA->GetPhysics()->GetMass() / lpCarB->GetPhysics()->GetMass();
         mPhysicalTrafficManager.SetTrafficVehicleSlammed(lPhysTrafficIdB, lPhysTrafficIdA, lpCarA->GetPhysics(), lpManagerOutputInterface,

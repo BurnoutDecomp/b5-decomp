@@ -432,7 +432,9 @@ void VehicleManager::ProcessResetEvents(
             // THE RE-SEED. Kills every force/impulse, zeroes the drift/boost/slam/shunt banks,
             // re-seats the wall-contact timers and sets mbResetCarTransform -- the flag the whole
             // game side reads as "this car was just reset, drop the run".
-            lpVehicle->Reset(lEvent.mInitialVelocity);
+            // The PS3 build forms the car's address again here and for ClearCrashing (:1716, :1720 `addi r3, r31, 0x740`),
+            // where :1694 passes lpVehicle.
+            maRaceCarVehicles[leRaceCar].Reset(lEvent.mInitialVelocity);
         }
         else
         {
@@ -449,7 +451,7 @@ void VehicleManager::ProcessResetEvents(
             // Reachable only with a crashing car -- see (P3)(b): the producer hardcodes
             // resetTransform = 1 for every non-crash reset. The callee's own
             // CGS_ASSERT(IsCrashing()) is kept verbatim as the tripwire for that invariant.
-            lpVehicle->ClearCrashing();
+            maRaceCarVehicles[leRaceCar].ClearCrashing();
         }
 
         // 0x82617E28 -- the world-side notification (no null test: 0x82617E1C loads the queue

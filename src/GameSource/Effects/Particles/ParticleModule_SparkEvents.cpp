@@ -665,7 +665,9 @@ namespace BrnParticle
                     Vector3 lvTargetPosition =
                         lpEvent->mCameraPosition + rw::math::vpu::GetVector3_YAxis() * rw::math::vpu::GetVecFloat_Half();
                     lvVelocity = lvTargetPosition - lvSpawnPosition;
-                    f32 lfDistanceToCamera = rw::math::vpu::Magnitude(lvVelocity);
+                    // The way to the camera is formed again for its length: ARTIST's stack slots need the second difference, no build
+                    // shows it either way.
+                    f32 lfDistanceToCamera = rw::math::vpu::Magnitude(lvTargetPosition - lvSpawnPosition);
                     lvVelocity = lvVelocity * (7.0f / lfDistanceToCamera)
                                - -9.81f * (0.5f * (lfDistanceToCamera / 7.0f));
                 }

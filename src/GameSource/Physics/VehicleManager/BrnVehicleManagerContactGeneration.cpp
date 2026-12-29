@@ -228,7 +228,10 @@ namespace Vehicle
                     EActiveRaceCarIndex leRaceCarB =
                         static_cast<EActiveRaceCarIndex>(lPair.muVolumeInstanceIdB.GetEntityIDEntityIndex());   // :189
 
-                    mOverlappingRaceCars.SetBit(leRaceCarA * 8 + leRaceCarB);                             // :192
+                    // Both statements read the ids of the pair again, as the PS3 build does for :193; ARTIST loads the B id a second
+                    // time for it (0x8262B7D0). leRaceCarA / leRaceCarB serve the hidden test below.
+                    mOverlappingRaceCars.SetBit(lPair.muVolumeInstanceIdA.GetEntityIDEntityIndex() * 8    // :192
+                                                + lPair.muVolumeInstanceIdB.GetEntityIDEntityIndex());
                     mOverlappingRaceCars.SetBit(lPair.muVolumeInstanceIdB.GetEntityIDEntityIndex() * 8    // :193
                                                 + lPair.muVolumeInstanceIdA.GetEntityIDEntityIndex());
 

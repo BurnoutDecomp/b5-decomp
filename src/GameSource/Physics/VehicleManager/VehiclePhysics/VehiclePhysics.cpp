@@ -820,7 +820,9 @@ namespace Vehicle
         lUpVector = GetTransform().YAxis();                             // :6462
 
         lCarAngularVelocity     = GetAngularVelocity();
-        lfCarRotationSpeedYAxis = vpu::Dot(lCarAngularVelocity, lUpVector);
+        // One of the three uses of the up axis reads the transform again: ARTIST's order of the sine tables (0x825FD338..0x825FD408)
+        // needs it, no build shows which. Up() like At() below, which DWARF's call list does not name either.
+        lfCarRotationSpeedYAxis = vpu::Dot(lCarAngularVelocity, GetTransform().Up());
         lCarAngularVelocity    -= lUpVector * lfCarRotationSpeedYAxis;
         SetAngularVelocity(lCarAngularVelocity);
 
@@ -839,13 +841,12 @@ namespace Vehicle
         maWheels[eFrontRightWheel].SetBodyVelocity(lBodyVelocity);
 
         lBodyVelocity   = GetLocalVelocity(maWheels[eRearLeftWheel].GetPosition(), rw::physics::BODY_SPACE);    // :6479
-        lfWheelVelocity = vpu::Dot(lBodyVelocity, GetTransform().At());
-        maWheels[eRearLeftWheel].SetVelocity(lfWheelVelocity);
+        // The rear pair passes the product straight on (PS3 :6480 and :6484 hold it with the call).
+        maWheels[eRearLeftWheel].SetVelocity(vpu::Dot(lBodyVelocity, GetTransform().At()));
         maWheels[eRearLeftWheel].SetBodyVelocity(lBodyVelocity);
 
         lBodyVelocity   = GetLocalVelocity(maWheels[eRearRightWheel].GetPosition(), rw::physics::BODY_SPACE);   // :6483
-        lfWheelVelocity = vpu::Dot(lBodyVelocity, GetTransform().At());
-        maWheels[eRearRightWheel].SetVelocity(lfWheelVelocity);
+        maWheels[eRearRightWheel].SetVelocity(vpu::Dot(lBodyVelocity, GetTransform().At()));
         maWheels[eRearRightWheel].SetBodyVelocity(lBodyVelocity);
 
         if (!rw::math::fpu::IsZero(mpAttribs->mBaseAttribs.GetPowerToRear()))
@@ -1652,7 +1653,8 @@ namespace Vehicle
 
         if (lpControls->mbBoost && mfSpeedMPH >= 5.0f && lbRearWheelsHaveTraction)
         {
-            bool lbReachedMaxBoostSpeed = mfSpeedMPH >= lpBoostAttribs->GetMaxBoostSpeed() * lpControls->mfBoostMaxSpeedScale;
+            // Read through mpAttribs: the PS3 build derives the address from it again at :4459 (addi r9, r10, 0x290) beside lpBoostAttribs' r29.
+            bool lbReachedMaxBoostSpeed = mfSpeedMPH >= mpAttribs->mBoostAttribs.GetMaxBoostSpeed() * lpControls->mfBoostMaxSpeedScale;
             if (!lbReachedMaxBoostSpeed)
             {
                 const f32 KF_MIN_TIME_BETWEEN_BOOST_KICK = 2.0f;   // 0x82001D9C

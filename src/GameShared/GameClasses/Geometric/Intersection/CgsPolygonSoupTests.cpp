@@ -111,7 +111,9 @@ namespace CgsGeometric
         lpTriangle4->mEdge1Cosigns = MergeFloatVectors(lpTemp->maEC1[0].mV, lpTemp->maEC1[1].mV, lpTemp->maEC1[2].mV, lpTemp->maEC1[3].mV);
         lpTriangle4->mEdge2Cosigns = MergeFloatVectors(lpTemp->maEC2[0].mV, lpTemp->maEC2[1].mV, lpTemp->maEC2[2].mV, lpTemp->maEC2[3].mV);
 
-        lpTriangle4->mSurfaceTags = lpTemp->mSurfaceTags.vector;
+        // The entry is indexed again here, as PolySoupAddToTriangleBuffer does for mValidMasks: ARTIST's registers want one address
+        // more than lpTriangle4 gives. No build shows at which statement it stands.
+        lpBuffer[liBufferEntry].mSurfaceTags = lpTemp->mSurfaceTags.vector;
     }
 
     // ARTIST 0x82844B70, DWARF :172. Returns 1 when the output buffer had no room left and its last entry was overwritten.
