@@ -3761,7 +3761,7 @@ namespace Vehicle
 
             const f32 lfGasAndBrake = lpControls->mfBrake + lpControls->mfGas;
 
-            lbStationaryWithLowGas = lfGasAndBrake > KF_UPDATE_FREEZE_GAS_BRAKE_THRESHOLD && lpControls->mfHandBrake > 0.15f;   // 0x82094574, not the named constant at 0x8208FB20
+            lbStationaryWithLowGas = lfGasAndBrake > KF_UPDATE_FREEZE_GAS_BRAKE_THRESHOLD && lpControls->mfHandBrake > KF_UPDATE_FREEZE_HANDBRAKE_THRESHOLD;   // read from the pooled 0.15 (0x82094574)
         }
         else
         {

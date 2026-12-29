@@ -347,9 +347,12 @@ namespace Vehicle
         }
         else
         {
-            const Matrix44Affine lCurrentVehicleTransform = lpVehicle->GetTransform();
-            mSlerpTransform = vpu::Mult(mCatchupTargetTransform,
-                                        vpu::InverseOfMatrixWithOrthonormal3x3(lCurrentVehicleTransform));
+            Matrix44Affine lCurrentVehicleTransform;   // :300
+            VecFloat lvfDummyAngleOut;                 // :301
+            VecFloat lvfSlerpFraction;                 // :302
+
+            lCurrentVehicleTransform = lpVehicle->GetTransform();
+            mSlerpTransform = mCatchupTargetTransform * vpu::InverseOfMatrixWithOrthonormal3x3(lCurrentVehicleTransform);
             CGS_ASSERT_AT(vpu::IsValid(mSlerpTransform), "RwMathVPU::IsValid( mSlerpTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 310);     // :310
             CGS_ASSERT_AT(vpu::IsValid(lCurrentVehicleTransform),
                        "RwMathVPU::IsValid( lCurrentVehicleTransform )", CGS_ARTIST_BRNVEHICLEDRIVER_FILE, 311);                           // :311
@@ -357,8 +360,7 @@ namespace Vehicle
             mi8NumOfInterpSteps = ki8NumNetworkSlerpSteps;
 
             // DWARF :301 / :302; GetMatrix44Affine_Identity and One / steps are its calls.
-            VecFloat lvfDummyAngleOut;
-            VecFloat lvfSlerpFraction = vpu::GetVecFloat_One() / VecFloat(static_cast<f32>(ki8NumNetworkSlerpSteps));
+            lvfSlerpFraction = vpu::GetVecFloat_One() / VecFloat(static_cast<f32>(ki8NumNetworkSlerpSteps));
             mSlerpTransform = vpu::SLerp(vpu::GetMatrix44Affine_Identity(), mSlerpTransform, lvfSlerpFraction,
                                          lvfDummyAngleOut);                                            // 0x825FF6C4
             mSlerpTransform = vpu::OrthoNormalize3x3(mSlerpTransform);                              // 0x825FF6F4

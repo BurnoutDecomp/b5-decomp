@@ -355,8 +355,9 @@ namespace Vehicle
             liCurrentGear = ku8FirstGear;
             lvbInFirstGear.SetTrue();
             lvbInReverseGear.SetFalse();
-            lvfBurnClutch = Select(CompGreaterThan(lfVehicleSpeedMPS, lvfZero), lvfOne - lfVehicleSpeedMPS * KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD, KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS);
-            lvfTorque = Select(CompGreaterThan(lfVehicleSpeedMPS, lvfZero), lvfTorque, lvfTorque * GetVecFloat_Two());
+            MaskScalar lvbGoingForwards = CompGreaterThan(lfVehicleSpeedMPS, lvfZero);   // :393
+            lvfBurnClutch = Select(lvbGoingForwards, lvfOne - lfVehicleSpeedMPS * KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD, KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS);
+            lvfTorque = Select(lvbGoingForwards, lvfTorque, lvfTorque * GetVecFloat_Two());
         }
 
         CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, 0.01f), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 400);
@@ -494,8 +495,8 @@ namespace Vehicle
         }
         else if (lvbBranchCase2.GetBool())
         {
-            lvfCurrentClutchFactor = Select(And(lvbHandbrakeZero, CompGreaterThan(lvfGearChangeRPM, CgsNumeric::GetVecFloat_Quarter() * mAttribs.GetGearUpRPM(liCurrentGear))),
-                                            lvfOne, lvfCurrentClutchFactor);
+            MaskScalar lvbPastRPM = CompGreaterThan(lvfGearChangeRPM, CgsNumeric::GetVecFloat_Quarter() * mAttribs.GetGearUpRPM(liCurrentGear));   // :666
+            lvfCurrentClutchFactor = Select(And(lvbHandbrakeZero, lvbPastRPM), lvfOne, lvfCurrentClutchFactor);
         }
         else if (lvbBranchCase3.GetBool() && liCurrentGear >= ku8FirstGear && liCurrentGear < ku8HighestGear && lbCurrentAllowToChangeUpGear)
         {

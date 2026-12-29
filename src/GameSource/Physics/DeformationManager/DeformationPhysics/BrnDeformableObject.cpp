@@ -1448,7 +1448,8 @@ namespace Deformation
                 lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
                 lVelocity += lVehicleLinearVelocity;
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
-                lDirAndMag = Vector3Plus(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                lvfLength = lvfLength * lvfHackedOneOver60;
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
                 maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
             }
 
@@ -1461,7 +1462,8 @@ namespace Deformation
                 lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
                 lVelocity += lVehicleLinearVelocity;
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
-                lDirAndMag = Vector3Plus(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength * lvfHackedOneOver60);
+                lvfLength = lvfLength * lvfHackedOneOver60;
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
                 maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
             }
         }
@@ -3486,7 +3488,8 @@ namespace Deformation
                 lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
                 lVelocity += lVehicleLinearVelocity;
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
-                lDirAndMag.Set(VecFloat(lDir.GetX()), VecFloat(lDir.GetY()), VecFloat(lDir.GetZ()), lvfLength * lvfHackedOneOver60);
+                lvfLength = lvfLength * lvfHackedOneOver60;
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
                 maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
             }
 
@@ -3499,7 +3502,8 @@ namespace Deformation
                 lVelocity = vpu::Cross(lVehicleAngularVelocity, lVelocity);
                 lVelocity += lVehicleLinearVelocity;
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
-                lDirAndMag.Set(VecFloat(lDir.GetX()), VecFloat(lDir.GetY()), VecFloat(lDir.GetZ()), lvfLength * lvfHackedOneOver60);
+                lvfLength = lvfLength * lvfHackedOneOver60;
+                lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
                 maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
             }
         }

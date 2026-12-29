@@ -56,24 +56,17 @@ namespace vpu
         return VecFloat(__vsel(negOne, result0, greaterEqualThanZeroMask));
     }
 
+    MaskScalar CompGreaterThan(VecFloat::InParam a, VecFloat::InParam b);   // DecFIGS vpu/scalar.h; body in scalar_operation_inline.h
+
     // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h: IsZero(VecFloat, VecFloat tolerance = VecFloat(EPSILON)),
-    // true when |a| is not above the tolerance in the broadcast lane. The sign bit is cleared with Abs (vspltisw -1, vslw,
-    // vandc), the lanes are compared (vcmpgtfp) and the four compare words are packed into one word by a vperm whose
-    // control {0x0004080C x4} and result share ONE 16-byte stack slot, read back as a signed int and tested against zero
-    // (stw x4, lvx128, vperm, stvx128, lwz, cmpwi): ARTIST Engine::GetMaxWheelAngularVelocity 0x825BFDB0..0x825BFE30,
-    // whose assert tests !IsZero(gearRatio * differential) against stru_8208F620 (2^-23 == EPSILON).
+    // true when |a| is not above the tolerance in the broadcast lane. The PS3's body stands in its own platform header; the Xenon
+    // one is read from ARTIST: the sign bit is cleared with Abs (vspltisw -1, vslw, vandc), CompGreaterThan compares (vcmpgtfp), and
+    // the mask becomes one word through MaskScalar::ToUInt32 (maskscalar_type_inline.h), which is tested as a signed int (cmpwi):
+    // Engine::GetMaxWheelAngularVelocity 0x825BFDB0..0x825BFE30, whose assert tests !IsZero(gearRatio * differential) against
+    // 0x8208F620 (2^-23 == EPSILON). The inliner's budget in Engine::Update 0x825CB288 counts both calls.
     inline bool IsZero(VecFloat::InParam a, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
     {
-        const VectorIntrinsic lCompare = __vcmpgtfp(Abs(a).mV, tolerance.mV);
-        // The packed register is read back in place, by its own address: ARTIST Box::Set 0x825E6B0C / 0x825E6B7C gives each of its two results a slot
-        // of its own (0x80(r1), 0x90(r1)), apart from the pattern's 0x70(r1), and tests them only when they are printed (0x825E6C44, 0x825E6C94).
-        // The control pattern and the packed result are two objects: ARTIST CgsNetwork::Message::GetAnglesFromVector reuses
-        // ONE 16-byte slot (0x60(r1)) for the pattern (0x82881A00..0x82881A18), the Magnitude's float conversion (stvx 0x82881A48,
-        // lfs 0x82881A50) and this result (0x82881A78, lwz 0x82881A7C), which the XDK pools only across separate objects
-        // with disjoint lifetimes, never inside a single array that stays live from the pattern's stores to the read-back.
-        __declspec(align(16)) int lacBuffer[4] = { 0x0004080C, 0x0004080C, 0x0004080C, 0x0004080C };
-        const VectorIntrinsic lPacked = __vperm(lCompare, lCompare, __lvx(lacBuffer, 0));
-        return *reinterpret_cast<const int*>(&lPacked) == 0;
+        return static_cast<int>(CompGreaterThan(Abs(a), tolerance).ToUInt32()) == 0;
     }
 
     // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h:14, :17, :20 `IsZero<INDEX>(VecFloatRef<INDEX>, VecFloat)`: the

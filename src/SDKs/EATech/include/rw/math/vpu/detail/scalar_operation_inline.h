@@ -273,10 +273,13 @@ inline VecFloat Select(MaskScalar::InParam mask, VecFloat::InParam trueValue, Ve
 }
 // DecFIGS scalar.h / scalar_operation_inline.h: IsValid is !IsNaN, and the platform IsNaN is
 // !_asmIsEqualV4(value, value). ARTIST 0x8270DFB8 (Vehicle::SetWheelRot's "RwMath::IsValid( lfValue
-// )").
+// )"). The PS3's IsNaN stands in its own platform header (detail/ps3/ppu/scalar_operation_platform_inline.h); the Xenon one keeps
+// the comparison in a `ret` as the SDK's other predicates do: the order of the row checks in ARTIST StartCatchupInterpolation
+// 0x825FF464..0x825FF46C and PropZoneManager::UpdateInstance 0x822F0B10..0x822F0B18.
 inline bool IsNaN(VecFloat::InParam value)
 {
-    return !_asmIsEqualV4(value.mV, value.mV);
+    bool ret = _asmIsEqualV4(value.mV, value.mV);
+    return !ret;
 }
 inline bool IsValid(VecFloat::InParam value)
 {
