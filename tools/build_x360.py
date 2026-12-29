@@ -8,9 +8,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
+import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -222,6 +224,43 @@ PATH_FLAGS = {
 }
 
 
+# Folders ARTIST holds as objects of another release of the compiler: source folder prefix -> the version cl reports.
+# src/SDKs/Packages/MassiveAd/: cl 14.00.2909 (XDK 2.0.2920). The Rich header of ARTIST's PE counts 38 C++ objects of build 2909
+#   among 602 of build 6502, and the folder has 38 sources. With 2909 and the same flags 52 more of its functions are exact
+#   (14,040 B) and none leaves; e.g. the loop tests on cr0 (`cmplwi r11,0`) where 6502 writes cr6. In 420 sources of the other
+#   libraries 2909 loses 1,059 exact functions and gains two, so no other folder was built with it.
+PATH_COMPILERS = {
+    "src/SDKs/Packages/MassiveAd/": "14.00.2909",
+}
+
+
+def compiler_version(sdk):
+    """The version the XDK's cl.exe reports, or None."""
+    try:
+        banner = subprocess.run([str(sdk / "bin/win32/cl.exe")], capture_output=True, text=True, errors="replace",
+                                stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError:
+        return None
+    found = re.search(r"Version (\S+) for PowerPC", banner.stdout + banner.stderr)
+    return found.group(1) if found else None
+
+
+def find_other_sdk(version):
+    """The root of the XDK whose compiler is VERSION: BRN_XDK_<build>, else [x360].xdk_<build> of the nearest
+    build.config.toml above the tree. None when this machine has none."""
+    build = version.rsplit(".", 1)[1]
+    roots = [os.environ.get("BRN_XDK_" + build)]
+    for folder in ROOT.parents:
+        config = folder / "build.config.toml"
+        if config.is_file():
+            roots.append(tomllib.loads(config.read_text(encoding="utf-8")).get("x360", {}).get("xdk_" + build))
+            break
+    for root in roots:
+        if root and compiler_version(Path(root)) == version:
+            return Path(root).resolve()
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", type=Path, help="XDK root containing bin/win32/cl.exe; defaults to XEDK")
@@ -282,8 +321,21 @@ def main():
     for name in ("CL", "_CL_", "LINK", "_LINK_"):
         env.pop(name, None)
     includes = [ROOT / name for name in INCLUDES if (ROOT / name).is_dir()]
-    includes.append(sdk / "include/xbox")
-    tail = ["/I" + str(path) for path in includes] + args.compiler_arg
+    tail = ["/I" + str(path) for path in includes + [sdk / "include/xbox"]] + args.compiler_arg
+    # {folder prefix: (compiler, environment, include and extra arguments)} of the folders with a compiler of their own.
+    others = {}
+    for prefix, version in PATH_COMPILERS.items():
+        if not any(source.as_posix().startswith(prefix) for source in sources):
+            continue
+        root = find_other_sdk(version)
+        if root is None:
+            print("NOTE: %s was built with cl %s, which this machine lacks (set [x360].xdk_%s in build.config.toml); using %s, so "
+                  "some of its functions will not match" % (prefix, version, version.rsplit(".", 1)[1], sdk), file=sys.stderr, flush=True)
+            continue
+        folders = [root / "include/xbox", root / "include/win32"]      # XDK 2920 keeps xdk.h, which xtl.h includes, in win32
+        own = dict(env, XEDK=str(root), INCLUDE=os.pathsep.join(map(str, folders)), LIB=str(root / "lib/xbox"),
+                   PATH=str(root / "bin/win32") + os.pathsep + str(Path(os.environ["SystemRoot"]) / "System32"))
+        others[prefix] = (root / "bin/win32/cl.exe", own, ["/I" + str(path) for path in includes + folders] + args.compiler_arg)
     report = {"stage": "compile-only", "state": "running", "target": "xbox360-ppc-be",
               "sdk": str(sdk), "requested": len(sources), "results": []}
     report_path = output / "compile-results.json"
@@ -295,9 +347,11 @@ def main():
         listing.unlink(missing_ok=True)
         extra = [flag for prefix, folder_flags in PATH_FLAGS.items()
                  if source.as_posix().startswith(prefix) for flag in folder_flags]
-        command = [str(compiler)] + FLAGS + extra + tail + ["/Fo" + str(obj), "/Fa" + str(listing), str(source)]
+        cl, environment, rest = next((other for prefix, other in others.items() if source.as_posix().startswith(prefix)),
+                                     (compiler, env, tail))
+        command = [str(cl)] + FLAGS + extra + rest + ["/Fo" + str(obj), "/Fa" + str(listing), str(source)]
         try:
-            result = subprocess.run(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+            result = subprocess.run(command, cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, errors="replace",
                                     timeout=args.timeout, creationflags=subprocess.CREATE_NO_WINDOW)
             returncode, diagnostics = result.returncode, result.stdout + result.stderr
