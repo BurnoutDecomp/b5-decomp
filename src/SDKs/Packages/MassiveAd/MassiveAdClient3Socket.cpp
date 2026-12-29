@@ -159,33 +159,32 @@ int CMassiveSocket::Connect(unsigned int nAddress, unsigned short nPort, int nSe
 {
     sockaddr_in lPeer;
     lPeer.sin_family = AF_INET;
-    lPeer.sin_port = htons(nPort);
     lPeer.sin_addr.s_addr = htonl(nAddress);
-    std::memset(lPeer.sin_zero, 0, sizeof(lPeer.sin_zero));
+    lPeer.sin_port = htons(nPort);
 
     mnPeerAddress = nAddress;
     mnPeerPort = nPort;
-    if (mnSocket != -1)
-        return 0;
-
-    mnSocket = static_cast<int>(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
     if (mnSocket == -1)
-        return 0;
+    {
+        mnSocket = static_cast<int>(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP));
+        if (mnSocket != -1)
+        {
+            u_long luNonBlocking = 1;
+            ioctlsocket(mnSocket, FIONBIO, &luNonBlocking);
+            setsockopt(mnSocket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&nSendBufferSize), 4);
+            setsockopt(mnSocket, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&nReceiveBufferSize), 4);
 
-    u_long luNonBlocking = 1;
-    ioctlsocket(mnSocket, FIONBIO, &luNonBlocking);
-    setsockopt(mnSocket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&nSendBufferSize), 4);
-    setsockopt(mnSocket, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&nReceiveBufferSize), 4);
+            int lnSendBufferSize = 0;
+            int lnReceiveBufferSize = 0;
+            int lnOptionLength = 4;
+            getsockopt(mnSocket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<char*>(&lnSendBufferSize), &lnOptionLength);
+            getsockopt(mnSocket, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char*>(&lnReceiveBufferSize), &lnOptionLength);
 
-    int lnSendBufferSize = 0;
-    int lnReceiveBufferSize = 0;
-    int lnOptionLength = 4;
-    getsockopt(mnSocket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<char*>(&lnSendBufferSize), &lnOptionLength);
-    getsockopt(mnSocket, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char*>(&lnReceiveBufferSize), &lnOptionLength);
-
-    if (connect(mnSocket, reinterpret_cast<const sockaddr*>(&lPeer), sizeof(lPeer)) == -1 && ProcessError())
-        return 0;
-    return 1;
+            if (connect(mnSocket, reinterpret_cast<const sockaddr*>(&lPeer), sizeof(lPeer)) != -1 || !ProcessError())
+                return 1;
+        }
+    }
+    return 0;
 }
 
 } // namespace MassiveAdClient3

@@ -128,6 +128,11 @@ int CMassiveBaseObject::SetLastError(int nErrorCode, const char* /*pcFormat*/, .
 // calls free(p) when p is non-null; MassiveFree already null-checks, so this is a
 // straight forward.
 // ---------------------------------------------------------------------------
+void* CMassiveBaseObject::operator new(std::size_t nSize)
+{
+    return MassiveMalloc(nSize);
+}
+
 void CMassiveBaseObject::operator delete(void* pMemory)
 {
     if (pMemory)
@@ -226,6 +231,17 @@ void CMassiveList::RemoveAll()
 CMassiveList::~CMassiveList()
 {
     RemoveAll();
+}
+
+void* CMassiveList::operator new(std::size_t nSize)
+{
+    return MassiveMalloc(nSize);
+}
+
+void CMassiveList::operator delete(void* pMemory)
+{
+    if (pMemory)
+        MassiveFree(pMemory);
 }
 
 // ---------------------------------------------------------------------------
@@ -619,7 +635,7 @@ CMassiveCriticalSection::~CMassiveCriticalSection()
 void CMassiveCriticalSection::Enter(const char* pcWho)
 {
     EnterCriticalSection(&mCriticalSection);
-    CLog::Log(7, GetName(),                          // r3 = 7, r4 = +0x0C (base name)
+    CLog::Log(7, GetBaseObjectName(),                          // r3 = 7, r4 = +0x0C (base name)
                "Try(blocking) succeeded on %s by %s",
                mpcSectionName,                        // r6 = +0x30 (section name)
                pcWho);                                // r7 = a2 (caller tag)
@@ -633,10 +649,10 @@ int CMassiveCriticalSection::TryEnter(const char* pcWho)
 {
     if (!TryEnterCriticalSection(&mCriticalSection))
     {
-        CLog::Log(2, GetName(), "TryEnter failed on %s by %s", mpcSectionName, pcWho);
+        CLog::Log(2, GetBaseObjectName(), "TryEnter failed on %s by %s", mpcSectionName, pcWho);
         return 0;
     }
-    CLog::Log(7, GetName(), "TryEnter succeeded on %s by %s", mpcSectionName, pcWho);
+    CLog::Log(7, GetBaseObjectName(), "TryEnter succeeded on %s by %s", mpcSectionName, pcWho);
     return 1;
 }
 
@@ -650,7 +666,7 @@ int CMassiveCriticalSection::TryEnter(const char* pcWho)
 void CMassiveCriticalSection::Exit(const char* pcWho)
 {
     LeaveCriticalSection(&mCriticalSection);
-    CLog::Log(7, GetName(),                          // r3 = 7, r4 = +0x0C (base name)
+    CLog::Log(7, GetBaseObjectName(),                          // r3 = 7, r4 = +0x0C (base name)
                "Exit succeeded on %s by %s",
                mpcSectionName,                        // r6 = +0x30 (section name)
                pcWho);                                // r7 = a2 (caller tag)

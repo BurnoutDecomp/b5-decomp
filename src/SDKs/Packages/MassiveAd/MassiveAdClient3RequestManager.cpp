@@ -1,6 +1,5 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3RequestManager.h"
 
-#include <new>  // placement new (raw heap-hook allocation + explicit construction)
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Request.h"
 
@@ -61,8 +60,7 @@ CRequestManager* CRequestManager::Initialize()
 {
     if (!m_pInstance)
     {
-        void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestManager));
-        m_pInstance = lpMemory ? ::new (lpMemory) CRequestManager() : 0;
+        m_pInstance = new CRequestManager();
     }
     return m_pInstance;
 }
@@ -95,7 +93,7 @@ int CRequestManager::PrepareForShutdown()
         return -696;
 
     mRequestQueue.GoToStart();
-    while (mRequestQueue.mpCurrent)                            // while mpCurrent != 0
+    while (mRequestQueue.GetCurr())                            // while mpCurrent != 0
     {
         CRequestObject* lpRequest =
             static_cast<CRequestObject*>(mRequestQueue.GetCurrData());
@@ -156,14 +154,14 @@ int CRequestManager::RemoveRequest(CRequestObject* pRequest)
     if (!mCriticalSection.TryEnter("CRequestManager::RemoveRequest"))
         return -696;
 
-    CLog::Log(5, GetName(), "Removing Request", pRequest); // STUB(5, mpcName, fmt, req)
+    CLog::Log(5, GetBaseObjectName(), "Removing Request", pRequest); // STUB(5, mpcName, fmt, req)
 
     void* lpCurr;
     for (mRequestQueue.GoToStart(); (lpCurr = mRequestQueue.GetCurrData()) != 0; mRequestQueue.GoToNext())
     {
         if (lpCurr == pRequest)  // found it
         {
-            mRequestQueue.Remove(mRequestQueue.mpCurrent, 1);  // Remove(mpCurrent, delete)
+            mRequestQueue.Remove(mRequestQueue.GetCurr(), 1);  // Remove(mpCurrent, delete)
             mCriticalSection.Exit("CRequestManager::RemoveRequest");
             return 0;
         }
@@ -181,7 +179,7 @@ int CRequestManager::RemoveRequest(CRequestObject* pRequest)
 // ---------------------------------------------------------------------------
 int CRequestManager::SuspendAll()
 {
-    CLog::Log(5, GetName(), "Suspended.");    // STUB(5, mpcName, "Suspended.")
+    CLog::Log(5, GetBaseObjectName(), "Suspended.");    // STUB(5, mpcName, "Suspended.")
     if (!mCriticalSection.TryEnter("CRequestManager::SuspendAll"))
         return -696;
 
@@ -234,7 +232,7 @@ CRequestObject* CRequestManager::GetNextRequest()
     {
         if (lpRequest->IsActive())
         {
-            mRequestQueue.Remove(mRequestQueue.mpCurrent, 1);
+            mRequestQueue.Remove(mRequestQueue.GetCurr(), 1);
             lpRequest->SetStatus(0x100);
             mCriticalSection.Exit("CRequestManager::GetNextRequest");
             return lpRequest;

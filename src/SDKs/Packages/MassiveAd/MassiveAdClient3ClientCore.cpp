@@ -3,7 +3,6 @@
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"
 
-#include <new>      // placement new over the heap-hook allocation
 #include <cstdarg>  // va_list
 #include "types.hpp"  // std::uintptr_t
 #include <cstdio>   // vsnprintf, vsprintf_s
@@ -34,10 +33,11 @@ static const char* szLocateServer = "locate.madserver.net";
 
 // The log file name the constructor hands to CLog::Initialize with the init block: ARTIST loads the
 // pointer from .data (0x82F91A60, holding 0x82183C74 = "game:\\AdClientLog.txt"; `lwz r4,0x1a60(r11)` at
-// 0x82BCD524). The library's CodeView names it DEFAULT_LOG_NAME (a file-local `const char*`, the first of
-// four: DEFAULT_CSV_NAME, DEFAULT_SAVE_PATH and DEFAULT_MEMORY_LOG_NAME follow it in .data and are not
+// 0x82BCD524). The library's CodeView names it DEFAULT_LOG_NAME (`const char*` in the unnamed namespace, so with
+// external linkage: ARTIST loads it behind the member stores, which a static pointer never written would not need; it stands
+// outside that namespace here because its hashed name would depend on the checkout's path). It is the first of four: DEFAULT_CSV_NAME, DEFAULT_SAVE_PATH and DEFAULT_MEMORY_LOG_NAME follow it in .data and are not
 // referenced by this unit's code).
-static const char* DEFAULT_LOG_NAME = "game:\\AdClientLog.txt";
+const char* DEFAULT_LOG_NAME = "game:\\AdClientLog.txt";
 
 namespace MassiveAdClient3
 {
@@ -136,8 +136,7 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
     }
 
     CMassiveSystem::Initialize();
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveClientCore));
-    spInstance = lpMemory ? ::new (lpMemory) CMassiveClientCore(pInit) : 0;
+    spInstance = new CMassiveClientCore(pInit);
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Initialize"))
     {
@@ -155,9 +154,7 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
     }
     else
     {
-        void* lpPairMemory = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
-        CAddressIndexPair* lpLocatePair =
-            lpPairMemory ? ::new (lpPairMemory) CAddressIndexPair(szLocateServer, 1) : 0;
+        CAddressIndexPair* lpLocatePair = new CAddressIndexPair(szLocateServer, 1);
         if (!lpLocatePair)
         {
             CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CAddressIndexPair");
@@ -165,8 +162,7 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
         }
         else
         {
-            void* lpListMemory = CMassiveListNode::operator new(sizeof(CMassiveList));
-            CMassiveList* lpAddressList = lpListMemory ? ::new (lpListMemory) CMassiveList() : 0;
+            CMassiveList* lpAddressList = new CMassiveList();
             if (!lpAddressList)
             {
                 CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CAddressIndexPair List");
@@ -174,8 +170,7 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
             }
             else
             {
-                void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-                lpAddressList->Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpLocatePair) : 0);
+                lpAddressList->Append(new CMassiveListNode(lpLocatePair));
 
                 if (!CRequestManager::Initialize())
                 {
@@ -293,8 +288,7 @@ int CMassiveClientCore::Shutdown(int bWait, unsigned int nTimeoutMs)
     }
     else
     {
-        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveThread));
-        spShutdownThread = lpMemory ? ::new (lpMemory) CMassiveThread() : 0;
+        spShutdownThread = new CMassiveThread();
         if (!spShutdownThread)
         {
             CMassiveClientCore* lpCore = spInstance;
@@ -496,7 +490,8 @@ int CMassiveClientCore::Tick(int bForce)
         return 0;
     }
 
-    if (spInstance->HandleState())
+    int lnResult = spInstance->HandleState();  // compared as signed, 0x82BCE754
+    if (lnResult)
     {
         // HandleState may have shut the client down underneath us.
         if (spInstance)
@@ -521,12 +516,12 @@ int CMassiveClientCore::Tick(int bForce)
         return 0;
     }
 
-    int lbNetworkTicked = 1;
     spNetworkManager->Tick();
+    int lbNetworkTicked = 1;
     if (spNetworkManager->mnLastError)
     {
-        spInstance->SetLastError(spNetworkManager->mnLastError, "");
         lbNetworkTicked = 0;
+        spInstance->SetLastError(spNetworkManager->mnLastError, "");
     }
 
     int lbZoneTicked = 1;
@@ -687,8 +682,7 @@ int CMassiveClientCore::ZoneManagerAdd(const char* pcZoneName)
         return -300;
     }
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveZoneManager));
-    CMassiveZoneManager* lpZone = lpMemory ? ::new (lpMemory) CMassiveZoneManager(pcZoneName) : 0;
+    CMassiveZoneManager* lpZone = new CMassiveZoneManager(pcZoneName);
     if (!lpZone)
     {
         CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CMassiveZoneManager.  Zone: %s", pcZoneName);
@@ -696,8 +690,7 @@ int CMassiveClientCore::ZoneManagerAdd(const char* pcZoneName)
         return -99;
     }
 
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    mZoneManagerList.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpZone) : 0);
+    mZoneManagerList.Append(new CMassiveListNode(lpZone));
     mpCurrentZone = lpZone;
     return 0;
 }
@@ -795,8 +788,7 @@ int CMassiveClientCore::ZoneNameAdd(const char* pcZoneName)
     }
     std::strncpy(lpcName, pcZoneName, luSize);
 
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    mZoneNameList.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpcName) : 0);
+    mZoneNameList.Append(new CMassiveListNode(lpcName));
     return 1;
 }
 
@@ -809,7 +801,7 @@ int CMassiveClientCore::ZoneNameRemove(const char* pcZoneName)
         if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
         {
             MassiveFree(mZoneNameList.GetCurrData());
-            mZoneNameList.Remove(mZoneNameList.mpCurrent, 1);
+            mZoneNameList.Remove(mZoneNameList.GetCurr(), 1);
             return 1;
         }
         mZoneNameList.GoToNext();
@@ -981,8 +973,7 @@ int CMassiveClientCore::RequestSessionOpen()
         lnSessionType = 2;
     }
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestOpenSession));
-    CRequestOpenSession* lpRequest = lpMemory ? ::new (lpMemory) CRequestOpenSession() : 0;
+    CRequestOpenSession* lpRequest = new CRequestOpenSession();
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
@@ -1008,8 +999,7 @@ int CMassiveClientCore::RequestSessionClose()
     if (!CRequestObject::GetMassiveSessionID())
         return spInstance->SetLastError(-188, "No Session to Close");
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestCloseSession));
-    CRequestCloseSession* lpRequest = lpMemory ? ::new (lpMemory) CRequestCloseSession() : 0;
+    CRequestCloseSession* lpRequest = new CRequestCloseSession();
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
@@ -1035,8 +1025,7 @@ int CMassiveClientCore::RequestSessionClose()
 
 int CMassiveClientCore::RequestLocateService()
 {
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestLocateService));
-    CRequestLocateService* lpRequest = lpMemory ? ::new (lpMemory) CRequestLocateService() : 0;
+    CRequestLocateService* lpRequest = new CRequestLocateService();
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
@@ -1091,54 +1080,41 @@ void CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
     if (lnType == 17)
     {
         CRequestLocateService* lpLocate = static_cast<CRequestLocateService*>(pRequest);
-        const char* lpcFailure = 0;
 
-        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveList));
-        CMassiveList* lpAddressPairs = lpMemory ? ::new (lpMemory) CMassiveList() : 0;
+        CMassiveList* lpAddressPairs = new CMassiveList();
         if (!lpAddressPairs)
         {
             RemoveFromRequestCollect(pRequest);
-            lpcFailure = "ALLOCATION Failed for CAddressIndexPair List";
-        }
-        else
-        {
-            lpLocate->GetResponseAddressIndexPairs(lpAddressPairs);
-
-            lpMemory = CMassiveListNode::operator new(sizeof(CMassiveList));
-            CMassiveList* lpPortPairs = lpMemory ? ::new (lpMemory) CMassiveList() : 0;
-            if (!lpPortPairs)
-            {
-                RemoveFromRequestCollect(pRequest);
-                lpcFailure = "ALLOCATION Failed for CPortIndexPair List";
-            }
-            else
-            {
-                lpLocate->GetResponsePortIndexPairs(lpPortPairs);
-                MassiveSetServerPorts(lpPortPairs);
-
-                // The address pairs are released unused.
-                lpAddressPairs->GoToStart();
-                while (lpAddressPairs->GetCurr())
-                {
-                    CAddressIndexPair* lpPair = static_cast<CAddressIndexPair*>(lpAddressPairs->GetCurrData());
-                    if (lpPair)
-                        delete lpPair;
-                    lpAddressPairs->GoToNext();
-                }
-                lpAddressPairs->RemoveAll();
-                lpAddressPairs->~CMassiveList();
-                CMassiveBaseObject::operator delete(lpAddressPairs);
-            }
-        }
-
-        if (lpcFailure)
-        {
-            CMassiveClientCore* lpCore = spInstance;
-            CLog::Log(2, lpCore->GetName(), lpcFailure);
-            lpCore->SetValid(0);
+            CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CAddressIndexPair List");
+            spInstance->SetValid(0);
             spInstance->SetLastError(-99, "");
             return;
         }
+        lpLocate->GetResponseAddressIndexPairs(lpAddressPairs);
+
+        CMassiveList* lpPortPairs = new CMassiveList();
+        if (!lpPortPairs)
+        {
+            RemoveFromRequestCollect(pRequest);
+            CLog::Log(2, spInstance->GetBaseObjectName(), "ALLOCATION Failed for CPortIndexPair List");
+            spInstance->SetValid(0);
+            spInstance->SetLastError(-99, "");
+            return;
+        }
+        lpLocate->GetResponsePortIndexPairs(lpPortPairs);
+        MassiveSetServerPorts(lpPortPairs);
+
+        // The address pairs are released unused.
+        lpAddressPairs->GoToStart();
+        while (lpAddressPairs->GetCurr())
+        {
+            CAddressIndexPair* lpPair = static_cast<CAddressIndexPair*>(lpAddressPairs->GetCurrData());
+            if (lpPair)
+                delete lpPair;
+            lpAddressPairs->GoToNext();
+        }
+        lpAddressPairs->RemoveAll();
+        delete lpAddressPairs;
 
         if (lpLocate->mbHasHeartbeatPeriod)
             spNetworkManager->mnHeartbeatInterval = lpLocate->mbHeartbeatPeriod * 60000;
@@ -1155,14 +1131,14 @@ void CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
                        mnImpressionFlushInterval);
         }
 
-        mInternalFlags.mnFlags |= lpLocate->mnServerConfigOptions;
-        if (mInternalFlags.mnFlags & 1)
+        mInternalFlags.SetFlag(lpLocate->mnServerConfigOptions);
+        if (mInternalFlags.IsFlag(1))
         {
             CLog::Log(4, GetBaseObjectName(), "Server Configuration: Shutdown Client");
             SetValid(6);
             return;
         }
-        if (mInternalFlags.mnFlags & 4)
+        if (mInternalFlags.IsFlag(4))
             spInstance->mnImpressionFlushInterval = 0;
         SetValid(10);
     }

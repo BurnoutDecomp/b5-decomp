@@ -1,6 +1,5 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Asset.h"
 
-#include <new>      // placement new (raw heap-hook allocation + explicit construction)
 #include <cmath>    // std::cos (attested, result-discarded call in the ctor)
 #include <cstddef>  // std::size_t
 #include "types.hpp"  // std::uintptr_t (owning-asset back-pointer stored as int)
@@ -234,9 +233,7 @@ int CMassiveAsset::RequestDownloadBinary()
     if (!mpHash)
         return SetLastError(-596, ""); // r5 = the empty string 0x820046A7
 
-    void* lpReqMem = CMassiveListNode::operator new(sizeof(CRequestDownloadBinary)); // li r3, 0x58
-    CRequestDownloadBinary* lpRequest =
-        lpReqMem ? ::new (lpReqMem) CRequestDownloadBinary() : 0;
+    CRequestDownloadBinary* lpRequest = new CRequestDownloadBinary();
     if (!lpRequest)
     {
         CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CRequestDownloadBinary.  Asset: %d", mnCrex);
@@ -345,13 +342,10 @@ void CMassiveAsset::HandleResponse(CRequestObject* pRequest)
 // ---------------------------------------------------------------------------
 CMassiveRecord* CMassiveAsset::RecordCreate(unsigned int nRecordId)
 {
-    void* lpRecordMem = CMassiveListNode::operator new(sizeof(CMassiveRecord)); // li r3, 0xF8
-    CMassiveRecord* lpRecord = lpRecordMem
-        ? ::new (lpRecordMem) CMassiveRecord(
+    CMassiveRecord* lpRecord = new CMassiveRecord(
               this,
               mnCrex,      // *(this + 0x40)
-              nRecordId)   // a2
-        : 0;
+              nRecordId);
 
     if (!lpRecord)
     {
@@ -360,9 +354,7 @@ CMassiveRecord* CMassiveAsset::RecordCreate(unsigned int nRecordId)
         return 0;
     }
 
-    void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3, 0xC
-    CMassiveListNode* lpNode =
-        lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpRecord) : 0;
+    CMassiveListNode* lpNode = new CMassiveListNode(lpRecord);
     mRecordList.Append(lpNode);  // Append(this + 0x28, node)
     return lpRecord;
 }
@@ -398,13 +390,10 @@ CMassiveRecord* CMassiveAsset::RecordFind(unsigned int nRecordId)
 
     if (!lpRecord)
     {
-        void* lpRecordMem = CMassiveListNode::operator new(sizeof(CMassiveRecord)); // li r3, 0xF8
-        lpRecord = lpRecordMem
-            ? ::new (lpRecordMem) CMassiveRecord(
+        lpRecord = new CMassiveRecord(
                   this,
                   mnCrex,      // *(this + 0x40)
-                  nRecordId)   // a2
-            : 0;
+                  nRecordId);
 
         if (!lpRecord)
         {
@@ -413,9 +402,7 @@ CMassiveRecord* CMassiveAsset::RecordFind(unsigned int nRecordId)
             return 0;
         }
 
-        void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3, 0xC
-        CMassiveListNode* lpNode =
-            lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpRecord) : 0;
+        CMassiveListNode* lpNode = new CMassiveListNode(lpRecord);
         mRecordList.Append(lpNode);
     }
     return lpRecord;

@@ -57,13 +57,17 @@ XMassiveAdClientSubscriber::XMassiveAdClientSubscriber(const char* pcName)
 
     std::size_t luNameSize = std::strlen(pcName) + 1;
     mpcName = static_cast<char*>(MassiveMalloc(luNameSize));  // stored before the null-check
-    if (!mpcName)
+    if (mpcName)
+    {
+        std::strncpy(mpcName, pcName, luNameSize);
+    }
+    else
     {
         mnLastError = -99;
-        CLog::Log(2, "CMassiveAdObjectSubscriber", "ALLOCATION Failed for Subscriber name.");
+        // The name goes along although the text has no place for it: r6 is set for both reports at 0x82BCEA8C.
+        CLog::Log(2, "CMassiveAdObjectSubscriber", "ALLOCATION Failed for Subscriber name.", pcName);
         return;
     }
-    std::strncpy(mpcName, pcName, luNameSize);
 
     std::memset(&m_CurrentImpression, 0, sizeof(m_CurrentImpression));
 

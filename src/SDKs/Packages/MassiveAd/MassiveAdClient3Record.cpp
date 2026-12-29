@@ -67,7 +67,7 @@ CMassiveRecord::~CMassiveRecord()
 //
 //   list = &mInteractionRecords;            (a1 + 228 == +0xE4)
 //   list->GoToStart();
-//   while ( list->mpCurrent ) {             (*(a1 + 236) == +0xEC)
+//   while ( list->GetCurr() ) {             (*(a1 + 236) == +0xEC)
 //       data = list->GetCurrData();
 //       if ( data ) (**data)(data, 1);      virtual vector-deleting dtor
 //       list->GoToNext();
@@ -77,7 +77,7 @@ CMassiveRecord::~CMassiveRecord()
 void CMassiveRecord::RemoveInteractionRecords()
 {
     mInteractionRecords.GoToStart();
-    while ( mInteractionRecords.mpCurrent )
+    while ( mInteractionRecords.GetCurr() )
     {
         InteractionRecord* lpData = static_cast<InteractionRecord*>( mInteractionRecords.GetCurrData() );
         if ( lpData )

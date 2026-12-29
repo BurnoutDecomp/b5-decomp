@@ -68,33 +68,33 @@ int CRequestExitZone::WriteExitZoneRequest(const char* pcZoneName, unsigned int 
                                            unsigned int nBandwidthTotalTime,
                                            unsigned short sBandwidthTotalItems)
 {
-    CLog::Log(5, GetName(), "Writing Request...");
+    CLog::Log(5, GetBaseObjectName(), "Writing Request...");
 
     WriteU8(71, 0);                  // li r4, 0x47
     WriteString(pcZoneName, 0);
-    CLog::Log(5, GetName(), "Writing Zone Name: %s", pcZoneName);
+    CLog::Log(5, GetBaseObjectName(), "Writing Zone Name: %s", pcZoneName);
 
     WriteU8(42, 0);                  // li r4, 0x2A
     WriteU32(GetMassivePlayerID(), 0);  // dword_8327F2D0
-    CLog::Log(5, GetName(), "Writing Massive Player ID: %d", GetMassivePlayerID());
+    CLog::Log(5, GetBaseObjectName(), "Writing Massive Player ID: %d", GetMassivePlayerID());
 
     WriteU8(43, 0);                  // li r4, 0x2B
     WriteU32(GetMassiveSessionID(), 0); // dword_8327F2CC
-    CLog::Log(5, GetName(), "Writing Massive Session ID: %d", GetMassiveSessionID());
+    CLog::Log(5, GetBaseObjectName(), "Writing Massive Session ID: %d", GetMassiveSessionID());
 
     if (nBandwidthTotalSize && nBandwidthTotalTime && sBandwidthTotalItems)
     {
         WriteU8(16, 0);              // li r4, 0x10
         WriteU32(nBandwidthTotalSize, 0);
-        CLog::Log(5, GetName(), "Writing Bandwidth Total Size: %d", nBandwidthTotalSize);
+        CLog::Log(5, GetBaseObjectName(), "Writing Bandwidth Total Size: %d", nBandwidthTotalSize);
 
         WriteU8(17, 0);              // li r4, 0x11
         WriteU32(nBandwidthTotalTime, 0);
-        CLog::Log(5, GetName(), "Writing Bandwidth Total Time: %d", nBandwidthTotalTime);
+        CLog::Log(5, GetBaseObjectName(), "Writing Bandwidth Total Time: %d", nBandwidthTotalTime);
 
         WriteU8(18, 0);              // li r4, 0x12
         WriteU16(sBandwidthTotalItems, 0);
-        CLog::Log(5, GetName(), "Writing Bandwidth Total Items: %d", sBandwidthTotalItems);
+        CLog::Log(5, GetBaseObjectName(), "Writing Bandwidth Total Items: %d", sBandwidthTotalItems);
     }
 
     FinishBaseBlock(207, 1, 1);      // li r4, 0xCF ; li r5, 1 ; li r6, 1
@@ -133,22 +133,22 @@ int CRequestExitZone::Parse()
 {
     unsigned char lnSignatureBlocks = 0;
     mnPosition = 0;
-    CLog::Log(5, GetName(), "Reading ExitZone Response...");
+    CLog::Log(5, GetBaseObjectName(), "Reading ExitZone Response...");
 
     if (!ReadRemoveVerifyProtocolVersion())
         return 0;
 
     unsigned char lnBlockID = static_cast<unsigned char>(ReadU8());
-    CLog::Log(5, GetName(), "Block ID: %d", lnBlockID);
+    CLog::Log(5, GetBaseObjectName(), "Block ID: %d", lnBlockID);
     if (lnBlockID != 208)
     {
-        CLog::Log(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.",
+        CLog::Log(2, GetBaseObjectName(), "Block ID of %d is not correct. Assuming its an error block.",
                    lnBlockID);
         return 0;
     }
 
     unsigned int lnRemaining = ReadU32();
-    CLog::Log(5, GetName(), "Block Length: %d", lnRemaining);
+    CLog::Log(5, GetBaseObjectName(), "Block Length: %d", lnRemaining);
     int lnBase = mnPosition;
 
     while (static_cast<unsigned int>(mnPosition - lnBase) < lnRemaining)
@@ -158,7 +158,7 @@ int CRequestExitZone::Parse()
         {
         case 30:
             ReadRemoveSignature();
-            CLog::Log(5, GetName(), "Reading HMAC Signature:");
+            CLog::Log(5, GetBaseObjectName(), "Reading HMAC Signature:");
             DumpByteArray(reinterpret_cast<signed char*>(mpSignature), 20);
             ++lnSignatureBlocks;
             lnRemaining -= 22;   // the length and the digest taken out of the buffer
@@ -173,18 +173,18 @@ int CRequestExitZone::Parse()
 
     if (lnSignatureBlocks == 1)
     {
-        CLog::Log(5, GetName(), "Response contains all of the required fields.");
+        CLog::Log(5, GetBaseObjectName(), "Response contains all of the required fields.");
     }
     else
     {
-        CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
+        CLog::Log(2, GetBaseObjectName(), "Response does not contain all of the required fields.");
         return 0;
     }
 
     if (!VerifyHMACSignature())
         return 0;
 
-    CLog::Log(5, GetName(), "Response successfully read and parsed.");
+    CLog::Log(5, GetBaseObjectName(), "Response successfully read and parsed.");
     return 1;
 }
 
@@ -206,7 +206,7 @@ int CRequestExitZone::CreateRequest(CRequestBuilder* pBuilder, const char* pcZon
     WriteExitZoneRequest(pcZoneName, nBandwidthTotalSize, nBandwidthTotalTime,
                          sBandwidthTotalItems);
     SetStatus(2);                    // li r4, 2
-    CLog::Log(5, GetName(), "Created Request Zone=%s", pcZoneName);
+    CLog::Log(5, GetBaseObjectName(), "Created Request Zone=%s", pcZoneName);
     return 0;
 }
 

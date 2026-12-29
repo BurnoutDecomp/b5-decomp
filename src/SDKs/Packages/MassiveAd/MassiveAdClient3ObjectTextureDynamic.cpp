@@ -4,7 +4,6 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ObjectTextureDynamic.h"
 
 #include <cstring>
-#include <new>
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Subscriber.h"
@@ -16,7 +15,7 @@ namespace MassiveAdClient3
 CMassiveAdObjectTextureDynamic::~CMassiveAdObjectTextureDynamic()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* lpSlave = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
         if (lpSlave)
@@ -30,12 +29,10 @@ CMassiveAdObjectTextureDynamic::~CMassiveAdObjectTextureDynamic()
 // delivered asset and, when one is passed, the subscriber it serves.
 CMassiveAdObject* CMassiveAdObjectTextureDynamic::CreateSlaveMAO(XMassiveAdClientSubscriber* pSubscriber)
 {
-    void* lpSlaveMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectTexture));
-    CMassiveAdObjectTexture* lpSlave =
-        lpSlaveMemory ? ::new (lpSlaveMemory) CMassiveAdObjectTexture(mpcAdObjectName, mnInvElementID, muMinSize, mfMinAngle, mnRotationType, 0) : 0;
+    CMassiveAdObjectTexture* lpSlave = new CMassiveAdObjectTexture(mpcAdObjectName, mnInvElementID, muMinSize, mfMinAngle, mnRotationType, 0);
     if (!lpSlave)
     {
-        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectTexture.  MAO: %s", mpcAdObjectName);
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CMassiveAdObjectTexture.  MAO: %s", mpcAdObjectName);
         SetValid(E_STATE_INVALID);
         return 0;
     }
@@ -46,8 +43,7 @@ CMassiveAdObject* CMassiveAdObjectTextureDynamic::CreateSlaveMAO(XMassiveAdClien
     if (pSubscriber)
         lpSlave->SubscriberAdd(pSubscriber);
 
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    CMassiveListNode* lpNode = lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpSlave) : 0;
+    CMassiveListNode* lpNode = new CMassiveListNode(lpSlave);
     mSlaveList.Append(lpNode);
     return lpSlave;
 }
@@ -63,7 +59,7 @@ int CMassiveAdObjectTextureDynamic::GetNextAssetID()
     if (mnCurrentAssetID && muAssetIDCount >= 2)
     {
         unsigned short luStep = 1;
-        while (mAssetIDList.mpCurrent)
+        while (mAssetIDList.GetCurr())
         {
             if (luStep++ >= muAssetIDCount)
                 break;
@@ -72,7 +68,7 @@ int CMassiveAdObjectTextureDynamic::GetNextAssetID()
             {
                 mAssetIDList.GoToNext();
                 ++muActiveAssetCount;
-                if (!mAssetIDList.mpCurrent)
+                if (!mAssetIDList.GetCurr())
                 {
                     mAssetIDList.GoToStart();
                     muActiveAssetCount = 0;
@@ -113,7 +109,7 @@ int CMassiveAdObjectTextureDynamic::SetAssetExpired(unsigned int nAssetID)
 int CMassiveAdObjectTextureDynamic::Tick()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         int lnResult = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Tick();
         if (lnResult)
@@ -126,7 +122,7 @@ int CMassiveAdObjectTextureDynamic::Tick()
 int CMassiveAdObjectTextureDynamic::ReportImpressions()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         int lnResult = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->ReportImpressions();
         if (lnResult)
@@ -139,7 +135,7 @@ int CMassiveAdObjectTextureDynamic::ReportImpressions()
 void CMassiveAdObjectTextureDynamic::Suspend()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Suspend();
         mSlaveList.GoToNext();
@@ -149,7 +145,7 @@ void CMassiveAdObjectTextureDynamic::Suspend()
 void CMassiveAdObjectTextureDynamic::Resume()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Resume();
         mSlaveList.GoToNext();
@@ -174,7 +170,7 @@ void CMassiveAdObjectTextureDynamic::Initialize()
     {
         mpZone->mPreSubscriberList.GoToStart();
         (void)std::strlen(mpcAdObjectName);
-        while (mpZone->mPreSubscriberList.mpCurrent)
+        while (mpZone->mPreSubscriberList.GetCurr())
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(mpZone->mPreSubscriberList.GetCurrData());

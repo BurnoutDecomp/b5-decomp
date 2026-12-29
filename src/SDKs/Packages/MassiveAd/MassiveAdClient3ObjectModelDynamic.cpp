@@ -72,7 +72,7 @@ CMassiveAdObjectModelDynamic::CMassiveAdObjectModelDynamic(const char* pcName, i
 CMassiveAdObjectModelDynamic::~CMassiveAdObjectModelDynamic()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -94,7 +94,7 @@ CMassiveAdObjectModelDynamic::~CMassiveAdObjectModelDynamic()
 int CMassiveAdObjectModelDynamic::Tick()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -118,7 +118,7 @@ int CMassiveAdObjectModelDynamic::Tick()
 int CMassiveAdObjectModelDynamic::ReportImpressions()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -141,7 +141,7 @@ int CMassiveAdObjectModelDynamic::ReportImpressions()
 void CMassiveAdObjectModelDynamic::Suspend()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -158,7 +158,7 @@ void CMassiveAdObjectModelDynamic::Suspend()
 void CMassiveAdObjectModelDynamic::Resume()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -238,40 +238,43 @@ int CMassiveAdObjectModelDynamic::GetNextAssetID()
 
     mAssetIDList.GoToStart();
 
-    if (mnCurrentAssetID && muAssetIDCount >= 2)
+    if (!mnCurrentAssetID || muAssetIDCount < 2)
     {
-        // Rotate: find the current id, then step one past it.
-        unsigned short luStep = 1;  // li r29, 1
-        while (mAssetIDList.mpCurrent)  // lwz +0x58 (loop test, .9E8)
+        if (!mAssetIDList.GetSize())
+            return 0;  // no current asset (or a single one) and an empty list
+        return mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
+    }
+    else
+    {
+        // Rotate: find the current id, then step one past it. The statement order (each arm returns its own id) follows the
+        // line table of xmassiveadclient.lib's massiveadobjectdynamic.obj, whose code for this function has ARTIST's shape.
+        unsigned short luStep = 1;
+        while (mAssetIDList.GetCurr())
         {
-            if (luStep++ >= muAssetIDCount)  // cmplw + bge (UNSIGNED)
+            if (luStep++ >= muAssetIDCount)
                 break;
 
             if (*static_cast<unsigned int*>(mAssetIDList.GetCurrData()) == mnCurrentAssetID)
             {
-                mAssetIDList.GoToNext();  // step past the current id
-                ++muActiveAssetCount;     // lhz/addi 1/sth +0x68 (unconditional)
-                if (!mAssetIDList.mpCurrent)
+                mAssetIDList.GoToNext();
+                ++muActiveAssetCount;
+                if (mAssetIDList.GetCurr())
+                {
+                    return mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
+                }
+                else
                 {
                     mAssetIDList.GoToStart();  // wrapped off the tail
                     muActiveAssetCount = 0;
+                    return mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
                 }
-                mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
-                return mnCurrentAssetID;
             }
-
             mAssetIDList.GoToNext();
         }
 
-        mAssetIDList.GoToStart();  // ran off the list or scanned every delivered slot (no count reset: .9F4)
+        mAssetIDList.GoToStart();  // ran off the list or scanned every delivered slot (no count reset: 0x82BDE9F4)
+        return mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
     }
-    else if (!mAssetIDList.GetSize())  // lwz +0x5C == 0
-    {
-        return 0;  // no current asset (or a single one) and an empty list
-    }
-
-    mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());  // stw r3, 0x64(r31)
-    return mnCurrentAssetID;
 }
 
 } // namespace MassiveAdClient3
@@ -279,7 +282,6 @@ int CMassiveAdObjectModelDynamic::GetNextAssetID()
 // FOLDED FROM MassiveAdClient3ObjectModelDynamic_wO_02.cpp
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ObjectModelDynamic.h"
 
-#include <new>  // placement new (the MassiveAd heap-hook construction idiom)
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3.h"            // CMassiveList(Node), MassiveLog
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ObjectModel.h" // CMassiveAdObjectModel (the slave)
@@ -322,7 +324,7 @@ namespace MassiveAdClient3
 //   82BDE8B4  lis     r11, aAllocationFail_38@ha
 //   82BDE8B8  lwz     r6, 0x14(r31)             ; log arg = mpcAdObjectName
 //   82BDE8BC  li      r3, 2                     ; log level
-//   82BDE8C0  lwz     r4, 0xC(r31)              ; the BASE object name (GetName())
+//   82BDE8C0  lwz     r4, 0xC(r31)              ; the BASE object name (GetBaseObjectName())
 //   82BDE8C4  addi    r5, r11, aAllocationFail_38@l
 //   82BDE8C8  bl      STUB                      ; the MassiveAd trace hook (MassiveLog)
 //   82BDE8CC  li      r11, 0
@@ -382,24 +384,20 @@ namespace MassiveAdClient3
 CMassiveAdObject* CMassiveAdObjectModelDynamic::CreateSlaveMAO(
     XMassiveAdClientSubscriber* pSubscriber)
 {
-    void* lpSlaveMem = CMassiveListNode::operator new(sizeof(CMassiveAdObjectModel)); // li r3, 0x64
-    CMassiveAdObjectModel* lpSlave = lpSlaveMem
-        ? ::new (lpSlaveMem) CMassiveAdObjectModel(
+    CMassiveAdObjectModel* lpSlave = new CMassiveAdObjectModel(
               mpcAdObjectName,  // lwz r4, 0x14(this)
               mnInvElementID,   // lwz r5, 0x48(this)
               static_cast<unsigned short>(muMinSize),
               mnRotationType,
-              0)                // li  r7, 0 (the slave takes no zone; the base ctor
-                                //            falls back to the current zone)
-        : 0;
+              0);
 
     if (!lpSlave)
     {
         // aAllocationFail_38 -- the rodata literal verbatim, TWO spaces after the
-        // full stop. r4 is the BASE object name (+0x0C, i.e. GetName()) and r6 the
+        // full stop. r4 is the BASE object name (+0x0C, i.e. GetBaseObjectName()) and r6 the
         // ad-object name (+0x14): two DIFFERENT strings on the X360, not a
         // duplicate.
-        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectModel.  MAO: %s",
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CMassiveAdObjectModel.  MAO: %s",
                    mpcAdObjectName);
         SetValid(0);  // stw 0, 0x10(this)
         return 0;
@@ -411,9 +409,7 @@ CMassiveAdObject* CMassiveAdObjectModelDynamic::CreateSlaveMAO(
     if (pSubscriber)
         lpSlave->SubscriberAdd(pSubscriber);  // virtual on the SLAVE (vftable +0x1C)
 
-    void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3, 0xC
-    CMassiveListNode* lpNode =
-        lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpSlave) : 0;
+    CMassiveListNode* lpNode = new CMassiveListNode(lpSlave);
     mSlaveList.Append(lpNode);  // Append(this + 0x6C, node); a null node is the
                                 // X360's own no-op path (Append returns 0)
     return lpSlave;
@@ -517,7 +513,7 @@ void CMassiveAdObjectModelDynamic::Initialize()
         mpZone->mPreSubscriberList.GoToStart();  // zone + 0x28
         (void)std::strlen(mpcAdObjectName);      // bl strlen -- the result is discarded
 
-        while (mpZone->mPreSubscriberList.mpCurrent)  // lwz zone+0x30 (the cursor)
+        while (mpZone->mPreSubscriberList.GetCurr())  // lwz zone+0x30 (the cursor)
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(

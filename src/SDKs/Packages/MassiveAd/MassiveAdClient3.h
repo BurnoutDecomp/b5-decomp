@@ -170,17 +170,15 @@ public:
     // change. Returns the code that was set.
     int SetLastError(int nErrorCode, const char* pcFormat, ...);
 
+    // Allocates through the MassiveAd heap hook (xmassiveadclient.lib's massivebaseobject.obj defines it; ARTIST folds it
+    // into CMassiveListNode's, 0x82BD3830).
+    static void* operator new(std::size_t nSize);
+
     // @ 0x82BCF0B8. Routes object teardown through the MassiveAd heap hook.
     static void operator delete(void* pMemory);
 
 protected:
-    // Additive accessor (FLAG: not its own X360 function -- derived MassiveAd
-    // objects read the base name field directly, e.g. CMassiveCriticalSection's
-    // Enter/Exit load mpcName from +0x0C for their trace lines; this exposes that
-    // same field to subclasses by NAME without widening the layout).
-    const char* GetName() const { return mpcName; }
-
-    // The library's own accessor of the same field, header-inline: name, signature and body from
+    // The library's accessor of the module name, header-inline: name, signature and body from
     // xmassiveadclient.lib's CodeView and COMDATs (massiveadobject.obj).
     const char* GetBaseObjectName() { return mpcName; }
 
@@ -332,6 +330,11 @@ public:
     // @ 0x82BCF1F0. Tail-calls RemoveAll: destroys and frees every remaining
     // node. The X360 dtor is non-virtual (a plain branch into RemoveAll).
     ~CMassiveList();
+
+    // The list's own pair, as in xmassiveadclient.lib's CodeView (massivelist.obj); ARTIST folds them into 0x82BD3830 and
+    // 0x82BCF0B8.
+    static void* operator new(std::size_t nSize);
+    static void operator delete(void* pMemory);
 
     // @ 0x82BCEFE8. Links pNode at the tail (cursor follows it) and bumps the
     // count. A null node is a no-op returning 0; otherwise returns 1.

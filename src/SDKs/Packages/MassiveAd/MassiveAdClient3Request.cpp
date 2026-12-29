@@ -518,12 +518,13 @@ float CRequestObject::ReadFloat()
 // ---------------------------------------------------------------------------
 char* CRequestObject::ReadString()
 {
+    char* lpString = 0;
     int lnLength = ReadU16();  // clrlwi 16
 
     if (!CanRead(lnLength))
-        return 0;
+        return lpString;
 
-    char* lpString = static_cast<char*>(MassiveMalloc(lnLength + 1));
+    lpString = static_cast<char*>(MassiveMalloc(lnLength + 1));
     if (!lpString)
         return 0;
 
@@ -676,7 +677,11 @@ int CRequestObject::VerifyHMACSignature()
     if (!lpDigest)
         return 0;
 
-    int lbMatches = std::memcmp(mpSignature, lpDigest, 20) == 0;
+    int lbMatches;
+    if (std::memcmp(mpSignature, lpDigest, 20) == 0)
+        lbMatches = 1;
+    else
+        lbMatches = 0;
     MassiveFree(lpDigest);
     return lbMatches;
 }

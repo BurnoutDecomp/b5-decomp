@@ -2,7 +2,6 @@
 
 #include <cstddef>  // std::size_t
 #include <cstring>  // strlen, strncpy
-#include <new>      // placement new (CLog::Initialize construction over operator new)
 
 #include <xtl.h> // CreateThread, ResumeThread, CloseHandle (the console calls them directly)
 
@@ -49,8 +48,7 @@ CLog::~CLog()
 //
 // Lazy singleton: when the slot is already populated, return 0 immediately
 // (leaving the flag untouched). Otherwise allocate a CLog via
-// CMassiveListNode::operator new(0x14), chain the base ctor ("CLog") + install
-// the vftable (the placement-new construction below), store it into the slot
+// the heap hook, chain the base ctor ("CLog") + install the vftable, store it into the slot
 // (or store null on allocation failure), set the "initialised" flag to 1, and
 // return 1.
 // ---------------------------------------------------------------------------
@@ -59,14 +57,7 @@ bool CLog::Initialize(const SMassiveClientInit* /*pInit*/, const char* /*pcLogNa
     if (m_pInstance)              // if (dword_8327F390) return 0;
         return false;
 
-    // r3 = 0x14; CMassiveListNode::operator new(0x14) -- the X360 allocates the
-    // CLog object through the list-node heap hook. Placement-new runs the base
-    // ctor chain + vftable install that the X360 inlines here.
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CLog));
-    if (lpMemory)                                 // if (v1) { ...construct...; slot = v2; }
-        m_pInstance = new (lpMemory) CLog("CLog");
-    else
-        m_pInstance = 0;                          // else dword_8327F390 = 0;
+    m_pInstance = new CLog("CLog");  // 0x14 bytes from the heap hook; null when that fails
 
     m_bInitialized = 1;                           // dword_8327F394 = 1;
     return true;

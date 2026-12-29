@@ -1,6 +1,5 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3NetworkManager.h"
 
-#include <new>       // placement new (raw heap-hook allocation + explicit construction)
 #include <cstring>   // std::memset / std::strlen / std::strncpy
 #include <cstdlib>   // std::srand / std::rand
 #include <cstdio>    // _snprintf
@@ -27,7 +26,7 @@
 // The `STUB(level, name, format, ...)` placeholder in the pseudocode is the
 // MassiveAd verbose-logging sink CLog::Log(level, name, format, ...); every trace
 // string below is verbatim X360 rodata. The name argument `*(spNetworkManager+3)`
-// is the singleton's base name (spNetworkManager->GetName()).
+// is the singleton's base name (spNetworkManager->GetBaseObjectName()).
 // ===========================================================================
 
 namespace MassiveAdClient3
@@ -229,12 +228,11 @@ CNetworkManager* CNetworkManager::Initialize(const CFlag* pFlags,
 {
     if (spNetworkManager)                                  // lwz off_...; bne
     {
-        CLog::Log(2, spNetworkManager->GetName(), "NetworkManager was already initialized");
+        CLog::Log(2, spNetworkManager->GetBaseObjectName(), "NetworkManager was already initialized");
         return spNetworkManager;
     }
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CNetworkManager));
-    spNetworkManager = lpMemory ? ::new (lpMemory) CNetworkManager() : 0;
+    spNetworkManager = new CNetworkManager();
     if (!spNetworkManager)
     {
         CLog::Log(1, "CNetworkManager", "Could not create a new instance of CNetworkManager");
@@ -244,10 +242,7 @@ CNetworkManager* CNetworkManager::Initialize(const CFlag* pFlags,
     if (!gpServerArrayLock)                                // lwz off_8327F378; bne
     {
         CLog::Log(5, "CNetworkManager", "Lock for Server Address Array does not exist, creating it...");
-        void* lpLockMemory = CMassiveListNode::operator new(sizeof(CMassiveCriticalSection));
-        gpServerArrayLock = lpLockMemory
-                                ? ::new (lpLockMemory) CMassiveCriticalSection("ServerAddressArray")
-                                : 0;
+        gpServerArrayLock = new CMassiveCriticalSection("ServerAddressArray");
         if (!gpServerArrayLock)
         {
             CLog::Log(1, "CNetworkManager", "Could not create Server Array lock.");
@@ -263,16 +258,15 @@ CNetworkManager* CNetworkManager::Initialize(const CFlag* pFlags,
                "Incrementing Server Array references. It now has %d references.",
                gnServerArrayRefCount);
 
-    void* lpTxMemory = CMassiveListNode::operator new(sizeof(CTransactionHTTP));
-    spNetworkManager->mpTransaction = lpTxMemory ? ::new (lpTxMemory) CTransactionHTTP() : 0;
+    spNetworkManager->mpTransaction = new CTransactionHTTP();
     if (!spNetworkManager->mpTransaction)                  // lwz 0x78; bne
     {
-        CLog::Log(1, spNetworkManager->GetName(), "Could not create transaction object");
+        CLog::Log(1, spNetworkManager->GetBaseObjectName(), "Could not create transaction object");
         delete spNetworkManager;                           // (**spNM)(spNM, 1)
         spNetworkManager = 0;
         return 0;
     }
-    CLog::Log(5, spNetworkManager->GetName(), "Successfully created transaction object");
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Successfully created transaction object");
 
     // Buffer size from the client flags (the title passes 0, giving the 0x2000
     // default). 0x20 -> 16 KiB, 0x40 -> 4 KiB, else 8 KiB.
@@ -290,21 +284,21 @@ CNetworkManager* CNetworkManager::Initialize(const CFlag* pFlags,
     spNetworkManager->mpReceiveBuffer = static_cast<char*>(MassiveMalloc(gnReceiveBufferSize)); // stw 0x30
     if (!spNetworkManager->mpReceiveBuffer)                // lwz 0x30; bne
     {
-        CLog::Log(1, spNetworkManager->GetName(), "Could not allocate receive buffer");
+        CLog::Log(1, spNetworkManager->GetBaseObjectName(), "Could not allocate receive buffer");
         gnReceiveBufferSize = 0;                           // stw 0, dword_82F91ADC
-        CLog::Log(1, spNetworkManager->GetName(), "NetworkManager intialization failed");
+        CLog::Log(1, spNetworkManager->GetBaseObjectName(), "NetworkManager intialization failed");
         delete spNetworkManager;
         spNetworkManager = 0;
         return 0;
     }
-    CLog::Log(5, spNetworkManager->GetName(),
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                "Successfully allocated receive buffer(%d bytes)", gnReceiveBufferSize);
 
     gbDNSKillSignal = 0;                                   // stw 0, dword_8327F374
     gbDNSPending = 1;                                      // stw 1, dword_82F91AD8
     if (pResolveParam)                                     // cmplwi r27, 0; beq (skip)
         spNetworkManager->ResolveAddresses(pResolveParam);
-    CLog::Log(5, spNetworkManager->GetName(), "NetworkManager successfully intialized");
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "NetworkManager successfully intialized");
     return spNetworkManager;
 }
 
@@ -369,7 +363,7 @@ int CNetworkManager::Connect()
 
     if (!lnAddress)                                        // cmplwi 0x82BD1CD8
     {
-        const char* lpcName = spNetworkManager->GetName(); // read once, r30, for both lines
+        const char* lpcName = spNetworkManager->GetBaseObjectName(); // read once, r30, for both lines
         CLog::Log(1, lpcName, "Server address is 0.0.0.0 for current request.");
         CLog::Log(1, lpcName,
                    "DNS must have failed for current request or we have not Located Services yet. Cancelling it.");
@@ -384,7 +378,7 @@ int CNetworkManager::Connect()
     unsigned int lnNetAddress = lnAddress;                 // stw r29, 0x50(r1)
     char lacAddrStr[16];
     MassiveInet_ntop(2, &lnNetAddress, lacAddrStr, 16);
-    CLog::Log(5, spNetworkManager->GetName(), "Connecting to %s on Port %d...", lacAddrStr, lnPort);
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Connecting to %s on Port %d...", lacAddrStr, lnPort);
 
     unsigned int lnConnectAddress = GetServerAddressU32(mpCurrentRequest->GetServerIndex());
     if (mSocket.Connect(lnConnectAddress, lnPort, gnSendBufferSize, gnReceiveBufferSize))
@@ -412,7 +406,7 @@ int CNetworkManager::Disconnect()
     lacAddr[0] = static_cast<int>(mnConnectedAddress);     // lwz 0x7C
     char lacAddrStr[24];
     MassiveInet_ntop(2, lacAddr, lacAddrStr, 16);
-    CLog::Log(5, spNetworkManager->GetName(), "Disconnecting from %s...", lacAddrStr);
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Disconnecting from %s...", lacAddrStr);
 
     if (mSocket.Disconnect())
     {
@@ -421,7 +415,7 @@ int CNetworkManager::Disconnect()
         return 0;
     }
 
-    CLog::Log(2, spNetworkManager->GetName(), "Failed to disconnected from %s", lacAddrStr);
+    CLog::Log(2, spNetworkManager->GetBaseObjectName(), "Failed to disconnected from %s", lacAddrStr);
     mnState = E_CONN_IDLE;
     mnConnectedAddress = 0;
     return SetLastError(-800, gcEmptyRodata820046A7);
@@ -454,7 +448,7 @@ int CNetworkManager::Send(const void* pData, int nTotalLength)
     int lnSent = mSocket.Send(static_cast<const char*>(pData) + mnSendOffset, lnCount);
     if (lnSent == -1 && mSocket.ProcessError())
     {
-        CLog::Log(1, spNetworkManager->GetName(),
+        CLog::Log(1, spNetworkManager->GetBaseObjectName(),
                    "Fatal network error while sending.  Will try to send again.", -1);
         mnSendOffset = 0;                                  // stw 0, 0x84
         Disconnect();
@@ -462,7 +456,7 @@ int CNetworkManager::Send(const void* pData, int nTotalLength)
     }
 
     mnSendOffset += lnSent;                                // stw 0x84
-    CLog::Log(5, spNetworkManager->GetName(), "Sent %d bytes", lnSent);
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Sent %d bytes", lnSent);
     return 0;
 }
 
@@ -491,13 +485,13 @@ int CNetworkManager::Receive()
         CRequestObject* lpRequest = mpCurrentRequest;     // r30, held across the log call
         if (lpRequest->GetStatus() == 0x200)              // still have the request data -> resend
         {
-            CLog::Log(2, spNetworkManager->GetName(),
+            CLog::Log(2, spNetworkManager->GetBaseObjectName(),
                        "Error while receiving.  Still have original request data, will try resending the request..");
             mnSendOffset = 0;                              // stw 0, 0x84
             Disconnect();
             return SetLastError(-796, gcEmptyRodata820046A7);
         }
-        CLog::Log(1, spNetworkManager->GetName(),
+        CLog::Log(1, spNetworkManager->GetBaseObjectName(),
                    "Error while receiving.  Can not retry request since we don't have original request data.");
         lpRequest->Error(2);
         mpCurrentRequest = 0;                              // stw 0, 0x70
@@ -505,13 +499,13 @@ int CNetworkManager::Receive()
         return SetLastError(-796, gcEmptyRodata820046A7);
     }
 
-    CLog::Log(5, spNetworkManager->GetName(), "Received %d bytes", lnReceived);
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Received %d bytes", lnReceived);
 
     if (mpCurrentRequest->GetStatus() != 0x300)           // lwz 0x18(req); not yet receiving
     {
         if (lnReceived == 0)                              // 0 bytes -> same resend path
         {
-            CLog::Log(2, spNetworkManager->GetName(),
+            CLog::Log(2, spNetworkManager->GetBaseObjectName(),
                        "Error while receiving.  Still have original request data, will try resending the request..");
             mnSendOffset = 0;
             Disconnect();
@@ -566,7 +560,7 @@ void CNetworkManager::Tick()
             mnHeartbeatTimer += (mnCurrentTime - mnLastTime);
             if (mnHeartbeatTimer > mnHeartbeatInterval && !mpHeartbeatRequest)
             {
-                CLog::Log(5, spNetworkManager->GetName(), "Heartbeat wait timer has expired.");
+                CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Heartbeat wait timer has expired.");
                 CreateHeartbeat();
             }
         }
@@ -617,12 +611,12 @@ void CNetworkManager::Tick()
         }
         else if (mnConnectTimer > 0x7530)                 // 30000 ms
         {
-            CLog::Log(5, spNetworkManager->GetName(),
+            CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                        "Connection attempt has exceeded timeout of %d ms", 30000);
             Disconnect();
             std::srand(static_cast<unsigned int>(mnCurrentTime));
             mnReconnectWait = static_cast<unsigned int>(std::rand()) % 30000;  // divwu 0x82BD21A0; std 0x58
-            CLog::Log(5, spNetworkManager->GetName(),
+            CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                        "Waiting %d ms before next connection attempt",
                        mnReconnectWait);
         }
@@ -636,7 +630,7 @@ void CNetworkManager::Tick()
             mnIdleTimer += (mnCurrentTime - mnLastTime);
             if (mnIdleTimer > 120000)                     // 0x1D4C0
             {
-                CLog::Log(5, spNetworkManager->GetName(),
+                CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                            "Idle timeout of %d ms has been exceeded.  Disconnecting...", 120000);
                 Disconnect();
             }
@@ -651,7 +645,7 @@ void CNetworkManager::Tick()
             }
             else
             {
-                CLog::Log(5, spNetworkManager->GetName(),
+                CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                            "New request uses a different server.  Need to disconnect from current server.");
                 Disconnect();
             }
@@ -671,7 +665,7 @@ void CNetworkManager::Tick()
             int lnType = mpCurrentRequest->GetServerType(); // lwz 0x14(req)
             if (lnType != 84 && lnType != 17)
             {
-                CLog::Log(5, spNetworkManager->GetName(),
+                CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                            "Resetting Heartbeat wait timer since current request is a Hearbeat Invalidator...");
                 ResetHeartbeatWaitTime();
             }
@@ -705,13 +699,12 @@ void CNetworkManager::CreateHeartbeat()
 {
     if (mpHeartbeatRequest)                               // lwz 0x74; bne
     {
-        CLog::Log(5, spNetworkManager->GetName(),
+        CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                    "Heartbeat request is already pending, not creating another");
         return;
     }
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CRequestHeartbeat));
-    mpHeartbeatRequest = lpMemory ? ::new (lpMemory) CRequestHeartbeat() : 0;
+    mpHeartbeatRequest = new CRequestHeartbeat();
     if (mpHeartbeatRequest)                               // stw 0x74; bne
     {
         mpHeartbeatRequest->CreateRequest(this);          // CreateRequest(hb, this)
@@ -719,7 +712,7 @@ void CNetworkManager::CreateHeartbeat()
     }
     else
     {
-        CLog::Log(1, spNetworkManager->GetName(), "Could not create heartbeat object");
+        CLog::Log(1, spNetworkManager->GetBaseObjectName(), "Could not create heartbeat object");
     }
 }
 
@@ -730,7 +723,7 @@ void CNetworkManager::CreateHeartbeat()
 // ---------------------------------------------------------------------------
 void CNetworkManager::ResetHeartbeatWaitTime()
 {
-    CLog::Log(5, spNetworkManager->GetName(), "Reset Heartbeat wait timer.");
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Reset Heartbeat wait timer.");
     mnHeartbeatTimer = 0;                                 // std 0, 0x60
 }
 
@@ -742,7 +735,7 @@ void CNetworkManager::ResetHeartbeatWaitTime()
 int CNetworkManager::RemoveCurrentRequest()
 {
     mpCurrentRequest = 0;                                 // stw 0, 0x70
-    CLog::Log(5, spNetworkManager->GetName(), "Removed currently executing request.");
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Removed currently executing request.");
     return Disconnect();                                 // b ...Disconnect
 }
 
@@ -783,8 +776,7 @@ int CNetworkManager::ResolveAddresses(void* pResolveParam)
     if (!pResolveParam)
         return -1;
 
-    void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveThread));
-    gpDNSThread = lpMemory ? ::new (lpMemory) CMassiveThread() : 0;
+    gpDNSThread = new CMassiveThread();
     if (!gpDNSThread)                                    // stw off_8327F370; bne
     {
         SetLastError(-99, gcEmptyRodata820046A7);
@@ -806,7 +798,7 @@ void CNetworkManager::KillAndWaitForDNS(unsigned long long nTimeoutMs)
     if (!gbDNSPending)                                    // lwz dword_82F91AD8; beq
         return;
 
-    CLog::Log(5, spNetworkManager->GetName(), "Sending kill signal to DNS thread.");
+    CLog::Log(5, spNetworkManager->GetBaseObjectName(), "Sending kill signal to DNS thread.");
     gbDNSKillSignal = 1;                                 // stw 1, dword_8327F374
 
     CMassiveSystem::Instance();
@@ -816,7 +808,7 @@ void CNetworkManager::KillAndWaitForDNS(unsigned long long nTimeoutMs)
         CMassiveSystem::Instance();
         if ((CMassiveSystem::GetSystemTime() - lnStart) > nTimeoutMs)  // cmpld
         {
-            CLog::Log(1, spNetworkManager->GetName(), "DNS thread long than %I64d",
+            CLog::Log(1, spNetworkManager->GetBaseObjectName(), "DNS thread long than %I64d",
                        nTimeoutMs);
             break;
         }
@@ -841,14 +833,14 @@ int CNetworkManager::GetServerAddressU32(unsigned int nIndex)
 {
     if (gbDNSPending)                                    // lwz dword_82F91AD8; bne
     {
-        CLog::Log(5, spNetworkManager->GetName(),
+        CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                    "Cannot get Server Address because DNS is still Pending");
         return -1;
     }
 
     if (!gpServerArrayLock->TryEnter("NetworkManager::GetServerAddressU32"))
     {
-        CLog::Log(5, spNetworkManager->GetName(),
+        CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                    "CNetworkManager(Static): Can not obtain lock to server address array.");
         return -1;
     }
@@ -865,7 +857,7 @@ unsigned short CNetworkManager::GetServerPortU16(unsigned int nIndex)
 {
     if (!gpServerArrayLock->TryEnter("NetworkManager::GetServerPortU16"))
     {
-        CLog::Log(5, spNetworkManager->GetName(),
+        CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                    "CNetworkManager(Static): Could not get access to server address/port array.");
         return static_cast<unsigned short>(-1);
     }
@@ -885,7 +877,7 @@ const char* CNetworkManager::GetServerHostName(unsigned int nIndex)
 {
     if (!gpServerArrayLock->TryEnter("NetworkManager::GetServerHostName"))
     {
-        CLog::Log(5, spNetworkManager->GetName(),
+        CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                    "CNetworkManager(Static): Could not get access to server address/port array.");
     }
     else if (gaServers[nIndex].mpcHostName)              // dword_82F91AF0[3*i]
@@ -905,21 +897,21 @@ void CNetworkManager::SetServerPort(unsigned int nIndex, unsigned short nPort)
 {
     if (nIndex > 0x10)                                   // cmplwi 0x10; ble
     {
-        CLog::Log(2, spNetworkManager->GetName(),
+        CLog::Log(2, spNetworkManager->GetBaseObjectName(),
                    "CNetworkManager(Static): New server index out of bounds (%d).", nIndex);
         return;
     }
 
     if (!gpServerArrayLock->TryEnter("CNetworkManager::SetServerPort"))
     {
-        CLog::Log(2, spNetworkManager->GetName(),
+        CLog::Log(2, spNetworkManager->GetBaseObjectName(),
                    "CNetworkManager(Static): Can't set new port (%d) at index(%d).", nPort, nIndex);
     }
     else
     {
         gaServers[nIndex].mnPort = nPort;               // stwx dword_82F91AEC (u16 in dword)
         gpServerArrayLock->Exit("CNetworkManager::SetServerPort");
-        CLog::Log(5, spNetworkManager->GetName(),
+        CLog::Log(5, spNetworkManager->GetBaseObjectName(),
                    "CNetworkManager(Static): Set new port (%d) at index(%d).", nPort, nIndex);
     }
 }
@@ -937,7 +929,7 @@ int CNetworkManager::DetermineMaxBytes()
         if (mnField28)
         {
             mnMaxBytes = static_cast<int>(static_cast<float>(mnField28 << 10) * lfSeconds);
-            CLog::Log(7, spNetworkManager->GetName(), "BW Send Limit: %d bytes", mnMaxBytes);
+            CLog::Log(7, spNetworkManager->GetBaseObjectName(), "BW Send Limit: %d bytes", mnMaxBytes);
         }
         else
         {
@@ -949,7 +941,7 @@ int CNetworkManager::DetermineMaxBytes()
         if (mnField2A)
         {
             mnMaxBytes = static_cast<int>(static_cast<float>(mnField2A << 10) * lfSeconds);
-            CLog::Log(7, spNetworkManager->GetName(), "BW Receive Limit: %d bytes", mnMaxBytes);
+            CLog::Log(7, spNetworkManager->GetBaseObjectName(), "BW Receive Limit: %d bytes", mnMaxBytes);
         }
         else
         {
@@ -975,7 +967,7 @@ void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPorts)
     using namespace MassiveAdClient3;
 
     pPorts->GoToStart();
-    while (pPorts->mpCurrent)
+    while (pPorts->GetCurr())
     {
         CPortIndexPair* lpPair = static_cast<CPortIndexPair*>(pPorts->GetCurrData());
         CNetworkManager::SetServerPort(static_cast<unsigned char>(lpPair->GetType()), lpPair->GetPort());
@@ -983,7 +975,7 @@ void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPorts)
     }
 
     pPorts->GoToStart();
-    while (pPorts->mpCurrent)
+    while (pPorts->GetCurr())
     {
         CMassiveBaseObject* lpPair = static_cast<CMassiveBaseObject*>(pPorts->GetCurrData());
         if (lpPair)
@@ -1037,7 +1029,7 @@ unsigned long DNS(void* pParam)
     {
         CMassiveList* lpAddresses = static_cast<CMassiveList*>(pParam);
         lpAddresses->GoToStart();
-        while (lpAddresses->mpCurrent)
+        while (lpAddresses->GetCurr())
         {
             CMassiveBaseObject* lpPair = static_cast<CMassiveBaseObject*>(lpAddresses->GetCurrData());
             if (lpPair)

@@ -99,7 +99,7 @@ void CRequestDownloadBinary::SetRequestURL(const char* pcURL)
 //   mnField48 = nExpectedSize;           -> stw 0x48
 //   CRequestObject::CreateRequest(pBuilder, 256, nExpectedSize);
 //   SetStatus(2);
-//   CLog::Log(5, GetName(), "Created request for %s", pcURL);
+//   CLog::Log(5, GetBaseObjectName(), "Created request for %s", pcURL);
 //   return 0;
 // ---------------------------------------------------------------------------
 int CRequestDownloadBinary::CreateRequest(CRequestBuilder* pBuilder, const char* pcURL,
@@ -121,7 +121,7 @@ int CRequestDownloadBinary::CreateRequest(CRequestBuilder* pBuilder, const char*
 
     CRequestObject::CreateRequest(pBuilder, 256, nExpectedSize); // li r5, 0x100
     SetStatus(2);                                                // li r4, 2
-    CLog::Log(5, GetName(), "Created request for %s", pcURL);
+    CLog::Log(5, GetBaseObjectName(), "Created request for %s", pcURL);
     return 0;
 }
 
@@ -131,16 +131,16 @@ int CRequestDownloadBinary::CreateRequest(CRequestBuilder* pBuilder, const char*
 //   actual   = mnDataLength;   // +0x24
 //   expected = mnField48;      // +0x48
 //   if (expected != actual) {
-//     CLog::Log(2, GetName(), "Expected size(%d) does not match actual size(%d)",
+//     CLog::Log(2, GetBaseObjectName(), "Expected size(%d) does not match actual size(%d)",
 //                expected, actual);
 //     return 0;
 //   }
 //   md5 = CalculateMD5Hash(mpDataBuffer, actual);   // +0x1C
 //   if (memcmp(mpSignature, md5, 32)) {             // +0x30
-//     CLog::Log(2, GetName(), "Expected md5 does not match actual md5");
+//     CLog::Log(2, GetBaseObjectName(), "Expected md5 does not match actual md5");
 //     return 0;
 //   }
-//   CLog::Log(5, GetName(), "Response successfully read and parsed.");
+//   CLog::Log(5, GetBaseObjectName(), "Response successfully read and parsed.");
 //   return 1;
 // ---------------------------------------------------------------------------
 int CRequestDownloadBinary::Parse()
@@ -150,7 +150,7 @@ int CRequestDownloadBinary::Parse()
 
     if (lnExpectedSize != lnActualSize)
     {
-        CLog::Log(2, GetName(), "Expected size(%d) does not match actual size(%d)",
+        CLog::Log(2, GetBaseObjectName(), "Expected size(%d) does not match actual size(%d)",
                    lnExpectedSize, lnActualSize);
         return 0;
     }
@@ -158,11 +158,11 @@ int CRequestDownloadBinary::Parse()
     char* pcActualMD5 = CalculateMD5Hash(mpDataBuffer, lnActualSize); // lwz r3, 0x1C
     if (memcmp(mpSignature, pcActualMD5, KI_ExpectedMD5Bytes))        // lwz r3, 0x30
     {
-        CLog::Log(2, GetName(), "Expected md5 does not match actual md5");
+        CLog::Log(2, GetBaseObjectName(), "Expected md5 does not match actual md5");
         return 0;
     }
 
-    CLog::Log(5, GetName(), "Response successfully read and parsed.");
+    CLog::Log(5, GetBaseObjectName(), "Response successfully read and parsed.");
     return 1;
 }
 

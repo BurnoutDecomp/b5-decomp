@@ -78,6 +78,10 @@ public:
     int AssetIDAdd(unsigned int uAssetID);
     int SubscriberRemove(XMassiveAdClientSubscriber* pSubscriber);
     XMassiveAdClientSubscriber* SubscriberFind(XMassiveAdClientSubscriber* pSubscriber);
+    // GetName and GetInvElementID are header-inline: names, signatures and bodies from
+    // xmassiveadclient.lib's CodeView and COMDATs (massiveadobject.obj).
+    const char*  GetName() { return mpcAdObjectName; }
+    unsigned int GetInvElementID() { return mnInvElementID; }
     int GetCrexID();
     int ChangeViewState(int nViewState);
     float GetScreenRatio(unsigned short nScreenWidth, unsigned short nScreenHeight);

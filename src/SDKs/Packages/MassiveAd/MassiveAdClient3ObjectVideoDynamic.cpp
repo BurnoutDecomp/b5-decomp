@@ -4,7 +4,6 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ObjectVideoDynamic.h"
 
 #include <cstring>
-#include <new>
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Subscriber.h"
@@ -16,7 +15,7 @@ namespace MassiveAdClient3
 CMassiveAdObjectVideoDynamic::~CMassiveAdObjectVideoDynamic()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* lpSlave = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
         if (lpSlave)
@@ -30,12 +29,10 @@ CMassiveAdObjectVideoDynamic::~CMassiveAdObjectVideoDynamic()
 // delivered asset and, when one is passed, the subscriber it serves.
 CMassiveAdObject* CMassiveAdObjectVideoDynamic::CreateSlaveMAO(XMassiveAdClientSubscriber* pSubscriber)
 {
-    void* lpSlaveMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectVideo));
-    CMassiveAdObjectVideo* lpSlave =
-        lpSlaveMemory ? ::new (lpSlaveMemory) CMassiveAdObjectVideo(mpcAdObjectName, mnInvElementID, muMinSize, mfMinAngle, mfMaxDistance, mnRotationType, 0) : 0;
+    CMassiveAdObjectVideo* lpSlave = new CMassiveAdObjectVideo(mpcAdObjectName, mnInvElementID, muMinSize, mfMinAngle, mfMaxDistance, mnRotationType, 0);
     if (!lpSlave)
     {
-        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectVideo.  MAO: %s", mpcAdObjectName);
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CMassiveAdObjectVideo.  MAO: %s", mpcAdObjectName);
         SetValid(E_STATE_INVALID);
         return 0;
     }
@@ -46,8 +43,7 @@ CMassiveAdObject* CMassiveAdObjectVideoDynamic::CreateSlaveMAO(XMassiveAdClientS
     if (pSubscriber)
         lpSlave->SubscriberAdd(pSubscriber);
 
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    CMassiveListNode* lpNode = lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpSlave) : 0;
+    CMassiveListNode* lpNode = new CMassiveListNode(lpSlave);
     mSlaveList.Append(lpNode);
     return lpSlave;
 }
@@ -63,7 +59,7 @@ int CMassiveAdObjectVideoDynamic::GetNextAssetID()
     if (mnCurrentAssetID && muAssetIDCount >= 2)
     {
         unsigned short luStep = 1;
-        while (mAssetIDList.mpCurrent)
+        while (mAssetIDList.GetCurr())
         {
             if (luStep++ >= muAssetIDCount)
                 break;
@@ -72,7 +68,7 @@ int CMassiveAdObjectVideoDynamic::GetNextAssetID()
             {
                 mAssetIDList.GoToNext();
                 ++muActiveAssetCount;
-                if (!mAssetIDList.mpCurrent)
+                if (!mAssetIDList.GetCurr())
                 {
                     mAssetIDList.GoToStart();
                     muActiveAssetCount = 0;
@@ -113,7 +109,7 @@ int CMassiveAdObjectVideoDynamic::SetAssetExpired(unsigned int nAssetID)
 int CMassiveAdObjectVideoDynamic::Tick()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         int lnResult = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Tick();
         if (lnResult)
@@ -126,7 +122,7 @@ int CMassiveAdObjectVideoDynamic::Tick()
 int CMassiveAdObjectVideoDynamic::ReportImpressions()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         int lnResult = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->ReportImpressions();
         if (lnResult)
@@ -139,7 +135,7 @@ int CMassiveAdObjectVideoDynamic::ReportImpressions()
 void CMassiveAdObjectVideoDynamic::Suspend()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Suspend();
         mSlaveList.GoToNext();
@@ -149,7 +145,7 @@ void CMassiveAdObjectVideoDynamic::Suspend()
 void CMassiveAdObjectVideoDynamic::Resume()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Resume();
         mSlaveList.GoToNext();
@@ -174,7 +170,7 @@ void CMassiveAdObjectVideoDynamic::Initialize()
     {
         mpZone->mPreSubscriberList.GoToStart();
         (void)std::strlen(mpcAdObjectName);
-        while (mpZone->mPreSubscriberList.mpCurrent)
+        while (mpZone->mPreSubscriberList.GetCurr())
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(mpZone->mPreSubscriberList.GetCurrData());

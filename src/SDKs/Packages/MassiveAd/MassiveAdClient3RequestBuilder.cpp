@@ -3,7 +3,6 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Request.h"
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3RequestManager.h"
 
-#include <new>  // placement new (list-node construction over the heap hook)
 
 // ===========================================================================
 // MassiveAdClient3::CRequestBuilder -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -67,7 +66,7 @@ CRequestBuilder::~CRequestBuilder()
 // CRequestBuilder::RemoveFromRequestCollect @ 0x82BD47E0
 //
 // Walks the collection for pRequest; on a match removes the current node
-// (Remove(list, list.mpCurrent, 1)) and deletes the request. Returns 0 when
+// (Remove(list, list.GetCurr(), 1)) and deletes the request. Returns 0 when
 // removed, -999 when the request is not in the collection.
 // ---------------------------------------------------------------------------
 int CRequestBuilder::RemoveFromRequestCollect(CRequestObject* pRequest)
@@ -79,7 +78,7 @@ int CRequestBuilder::RemoveFromRequestCollect(CRequestObject* pRequest)
     {
         if (lpCurrent == pRequest)
         {
-            mRequestList.Remove(mRequestList.mpCurrent, 1);  // Remove(list, *(this+0x1C), 1)
+            mRequestList.Remove(mRequestList.GetCurr(), 1);  // Remove(list, *(this+0x1C), 1)
             delete lpCurrent;  // (**CurrData)(CurrData, 1)
             return 0;
         }
@@ -100,11 +99,11 @@ int CRequestBuilder::RemoveFromRequestCollect(CRequestObject* pRequest)
 int CRequestBuilder::Suspend()
 {
     if (CRequestManager::Instance() &&
-        CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetName()))
+        CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetBaseObjectName()))
     {
         if (mRequestList.GetSize() <= 0)  // *(this + 0x20) = list.muCount
         {
-            CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
+            CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetBaseObjectName());
             return -998;  // -0x3E6
         }
 
@@ -117,7 +116,7 @@ int CRequestBuilder::Suspend()
                 lpRequest->Suspend();
         }
 
-        CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
+        CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetBaseObjectName());
         return 0;
     }
 
@@ -133,12 +132,12 @@ int CRequestBuilder::Suspend()
 // ---------------------------------------------------------------------------
 int CRequestBuilder::Resume()
 {
-    if (!CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetName()))
+    if (!CRequestManager::Instance()->GetSharedCriticalSection()->TryEnter(GetBaseObjectName()))
         return -696;  // -0x2B8
 
     if (mRequestList.GetSize() <= 0)  // *(this + 0x20) = list.muCount
     {
-        CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
+        CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetBaseObjectName());
         return -998;  // -0x3E6
     }
 
@@ -151,7 +150,7 @@ int CRequestBuilder::Resume()
             lpRequest->Resume();
     }
 
-    CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetName());
+    CRequestManager::Instance()->GetSharedCriticalSection()->Exit(GetBaseObjectName());
     return 0;
 }
 
@@ -164,7 +163,7 @@ int CRequestBuilder::Resume()
 // ---------------------------------------------------------------------------
 int CRequestBuilder::AddToRequestCollection(CRequestObject* pRequest)
 {
-    if (!mRequestList.Append(new CMassiveListNode(pRequest)))
+    if (0 == mRequestList.Append(new CMassiveListNode(pRequest)))
         return -1000;
     return 0;
 }

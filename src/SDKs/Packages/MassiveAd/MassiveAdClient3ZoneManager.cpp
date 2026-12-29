@@ -1,6 +1,5 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ZoneManager.h"
 
-#include <new>      // placement new (raw heap-hook allocation + explicit construction)
 #include <cstddef>  // std::size_t
 #include <cstring>  // strlen, strncpy
 
@@ -71,14 +70,14 @@ CMassiveZoneManager::CMassiveZoneManager(const char* pcZoneName)
     mpcZoneName = lpcName;                                            // a1[14] = v6
     if (!lpcName)
     {
-        CLog::Log(2, GetName(), "ALLOCATION Failed for m_pName");
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for m_pName");
         SetLastError(-99, ""); // r5 = the empty string 0x820046A7
         SetValid(0);                                          // a1[4] = 0
         return;
     }
 
     std::strncpy(lpcName, pcZoneName, luLength);
-    CLog::Log(5, GetName(), "*ADDED ZONE: %s", pcZoneName);
+    CLog::Log(5, GetBaseObjectName(), "*ADDED ZONE: %s", pcZoneName);
 }
 
 // ---------------------------------------------------------------------------
@@ -95,7 +94,7 @@ CMassiveZoneManager::CMassiveZoneManager(const char* pcZoneName)
 // ---------------------------------------------------------------------------
 CMassiveZoneManager::~CMassiveZoneManager()
 {
-    CLog::Log(5, GetName(), "*REMOVED ZONE: %s", mpcZoneName);
+    CLog::Log(5, GetBaseObjectName(), "*REMOVED ZONE: %s", mpcZoneName);
 
     DeleteElements();  // empties the four lists in place
 
@@ -149,11 +148,8 @@ void CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
         lpEnterZone->GetOrders(&mOrderList);
 
         // The default asset goes on the list first, then the parsed ones.
-        void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAsset));
-        CMassiveAsset* lpAsset =
-            lpMemory ? ::new (lpMemory) CMassiveAsset(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0f, 0.0f, 0, 0) : 0;
-        void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-        mAssetList.Append(lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpAsset) : 0);
+        CMassiveAsset* lpAsset = new CMassiveAsset(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0f, 0.0f, 0, 0);
+        mAssetList.Append(new CMassiveListNode(lpAsset));
         lpEnterZone->GetAssets(&mAssetList);
 
         CreateImpUpdateReque();
@@ -168,7 +164,7 @@ void CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
     }
     else if (pRequest->GetServerType() == 0x65)   // impression update
     {
-        CLog::Log(5, GetName(), "Impression Update received successfully");
+        CLog::Log(5, GetBaseObjectName(), "Impression Update received successfully");
     }
 
     RemoveFromRequestCollect(pRequest);
@@ -219,9 +215,7 @@ int CMassiveZoneManager::PreSubscriberAdd(XMassiveAdClientSubscriber* pSubscribe
     if (!pSubscriber)
         return SetLastError(-500, ""); // r5 = the empty string 0x820046A7
 
-    void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3,0xC
-    CMassiveListNode* lpNode =
-        lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(pSubscriber) : 0;
+    CMassiveListNode* lpNode = new CMassiveListNode(pSubscriber);
     mPreSubscriberList.Append(lpNode);
     return 0;
 }
@@ -239,11 +233,11 @@ int CMassiveZoneManager::PreSubscriberRemove(XMassiveAdClientSubscriber* pSubscr
         return SetLastError(-500, ""); // r5 = the empty string 0x820046A7
 
     mPreSubscriberList.GoToStart();
-    while (mPreSubscriberList.mpCurrent)  // while (*(a1 + 48))
+    while (mPreSubscriberList.GetCurr())  // while (*(a1 + 48))
     {
         if (mPreSubscriberList.GetCurrData() == static_cast<void*>(pSubscriber))
         {
-            mPreSubscriberList.Remove(mPreSubscriberList.mpCurrent, 1);
+            mPreSubscriberList.Remove(mPreSubscriberList.GetCurr(), 1);
             return 0;
         }
         mPreSubscriberList.GoToNext();
@@ -264,7 +258,7 @@ int CMassiveZoneManager::PreSubscriberRemove(XMassiveAdClientSubscriber* pSubscr
 int CMassiveZoneManager::DeleteElements()
 {
     mAdObjectList.GoToStart();
-    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.GetCurr())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         void* lpData = mAdObjectList.GetCurrData();
         if (lpData)
@@ -274,7 +268,7 @@ int CMassiveZoneManager::DeleteElements()
     mAdObjectList.RemoveAll();
 
     mAssetList.GoToStart();
-    while (mAssetList.mpCurrent)     // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.GetCurr())     // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         void* lpData = mAssetList.GetCurrData();
         if (lpData)
@@ -284,7 +278,7 @@ int CMassiveZoneManager::DeleteElements()
     mAssetList.RemoveAll();
 
     mOrderList.GoToStart();
-    while (mOrderList.mpCurrent)     // while (*(a1 + 0x64)) -- mOrderList cursor
+    while (mOrderList.GetCurr())     // while (*(a1 + 0x64)) -- mOrderList cursor
     {
         void* lpData = mOrderList.GetCurrData();
         if (lpData)
@@ -308,7 +302,7 @@ int CMassiveZoneManager::DeleteElements()
 CMassiveAsset* CMassiveZoneManager::AssetFind(unsigned int nAssetId)
 {
     mAssetList.GoToStart();
-    while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.GetCurr())  // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         if (static_cast<CMassiveAsset*>(mAssetList.GetCurrData())->mnAssetId == nAssetId)  // +0x3C
             return static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
@@ -334,7 +328,7 @@ int CMassiveZoneManager::PreSubscriberAssignT(CMassiveAdObject* pAdObject, const
         return SetLastError(-400, "MAO is not valid");
 
     mPreSubscriberList.GoToStart();
-    while (mPreSubscriberList.mpCurrent)  // while (*(a1 + 0x30)) -- queue cursor
+    while (mPreSubscriberList.GetCurr())  // while (*(a1 + 0x30)) -- queue cursor
     {
         if (CompareStrings(pcName, static_cast<XMassiveAdClientSubscriber*>(
                                mPreSubscriberList.GetCurrData())->mpcName) == 0)  // *(CurrData + 4)
@@ -372,7 +366,7 @@ CMassiveAdObject* CMassiveZoneManager::MAOFind(const char* pcName)
     }
 
     mAdObjectList.GoToStart();
-    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.GetCurr())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         CMassiveAdObject* lpObject =
             static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -393,7 +387,7 @@ CMassiveAdObject* CMassiveZoneManager::MAOFind(const char* pcName)
 int CMassiveZoneManager::SetAssetExpired(unsigned int nAssetExpiry)
 {
     mAdObjectList.GoToStart();
-    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.GetCurr())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         CMassiveAdObject* lpObject =
             static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -419,7 +413,7 @@ int CMassiveZoneManager::SetAssetExpired(unsigned int nAssetExpiry)
 int CMassiveZoneManager::SetAssetExpiredByOrderID(unsigned int nOrderId)
 {
     mAssetList.GoToStart();
-    while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.GetCurr())  // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         if (lpAsset)
@@ -429,7 +423,7 @@ int CMassiveZoneManager::SetAssetExpiredByOrderID(unsigned int nOrderId)
             {
                 if (lpAsset->mpOrder->mnNumber == nOrderId)  // *(CurrData[14] + 20) == a2
                 {
-                    CLog::Log(5, GetName(),
+                    CLog::Log(5, GetBaseObjectName(),
                                "Order Expired: %d.  Expiring Asset: %d Crex: %d on All MAOs.",
                                nOrderId, lnAssetId, lpAsset->mnCrex);  // r6/r7/r8
                     SetAssetExpired(lpAsset->mnAssetId);  // v6[15] -- re-read
@@ -454,7 +448,7 @@ int CMassiveZoneManager::Resume()
     CRequestBuilder::Resume();  // name-hidden base call
 
     mAdObjectList.GoToStart();
-    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.GetCurr())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         CMassiveAdObject* lpObject =
             static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -463,7 +457,7 @@ int CMassiveZoneManager::Resume()
     }
 
     mAssetList.GoToStart();
-    while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.GetCurr())  // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         lpAsset->Resume();
@@ -481,7 +475,7 @@ int CMassiveZoneManager::Suspend()
     CRequestBuilder::Suspend();
 
     mAdObjectList.GoToStart();
-    while (mAdObjectList.mpCurrent)
+    while (mAdObjectList.GetCurr())
     {
         CMassiveAdObject* lpObject = static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
         lpObject->Suspend();
@@ -489,7 +483,7 @@ int CMassiveZoneManager::Suspend()
     }
 
     mAssetList.GoToStart();
-    while (mAssetList.mpCurrent)
+    while (mAssetList.GetCurr())
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         lpAsset->Suspend();
@@ -517,19 +511,17 @@ int CMassiveZoneManager::CreateImpUpdateReque()
 
     if (CMassiveClientCore::Instance()->mbIsValid == 4)  // lwz r11, 0x10(core)
     {
-        CLog::Log(5, GetName(),
+        CLog::Log(5, GetBaseObjectName(),
                    "Shutting Down Client, no Need to Allocate CRequestImpressionUpdate");
         return -299;
     }
 
-    void* lpMem = CMassiveListNode::operator new(sizeof(CRequestImpressionUpdate)); // li r3,0x58
-    CRequestImpressionUpdate* lpUpdate =
-        lpMem ? ::new (lpMem) CRequestImpressionUpdate() : 0;
+    CRequestImpressionUpdate* lpUpdate = new CRequestImpressionUpdate();
     mpImpressionUpdate = lpUpdate;  // a1[27] = v3, stored before the null test
 
     if (!lpUpdate)
     {
-        CLog::Log(2, GetName(), "ALLOCATION Failed for CRequestImpressionUpdate");
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CRequestImpressionUpdate");
         SetValid(0);  // stw r30, 0x10(r31) -- BEFORE the SetLastError call
         return SetLastError(-99, ""); // r5 = the empty string 0x820046A7
     }
@@ -563,7 +555,7 @@ int CMassiveZoneManager::ReportImpressions()
     if (mpImpressionUpdate || (lResult = CreateImpUpdateReque()) == 0)
     {
         mAssetList.GoToStart();
-        while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
+        while (mAssetList.GetCurr())  // while (*(a1 + 0x54)) -- mAssetList cursor
         {
             CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
             lpAsset->ReportImpressions();
@@ -571,7 +563,7 @@ int CMassiveZoneManager::ReportImpressions()
         }
 
         mAdObjectList.GoToStart();
-        while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+        while (mAdObjectList.GetCurr())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
         {
             CMassiveAdObject* lpObject =
                 static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -617,11 +609,10 @@ int CMassiveZoneManager::Tick()
     {
     case 1:
         {
-            void* lpMem = CMassiveListNode::operator new(sizeof(CRequestEnterZone)); // li r3,0x90
-            CRequestEnterZone* lpEnterZone = lpMem ? ::new (lpMem) CRequestEnterZone() : 0;
+            CRequestEnterZone* lpEnterZone = new CRequestEnterZone();
             if (!lpEnterZone)
             {
-                CLog::Log(2, GetName(), "ALLOCATION Failed for CRequestEnterZone");
+                CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CRequestEnterZone");
                 SetLastError(-99, ""); // r5 = the empty string 0x820046A7
                 SetValid(0);
                 return 0;
@@ -642,7 +633,7 @@ int CMassiveZoneManager::Tick()
                 static_cast<unsigned short>(lpCore->mBenchmark.m_uCount));
             if (lnCreate)
             {
-                CLog::Log(2, GetName(), "Failed to Create Request for Enter Zone: %d", lnCreate);
+                CLog::Log(2, GetBaseObjectName(), "Failed to Create Request for Enter Zone: %d", lnCreate);
                 SetValid(0);
                 return 0;
             }
@@ -661,11 +652,10 @@ int CMassiveZoneManager::Tick()
         }
     case 17:
         {
-            void* lpMem = CMassiveListNode::operator new(sizeof(CRequestExitZone)); // li r3,0x50
-            CRequestExitZone* lpExitZone = lpMem ? ::new (lpMem) CRequestExitZone() : 0;
+            CRequestExitZone* lpExitZone = new CRequestExitZone();
             if (!lpExitZone)
             {
-                CLog::Log(2, GetName(), "ALLOCATION Failed for CRequestExitZone");
+                CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CRequestExitZone");
                 SetLastError(-99, ""); // r5 = the empty string 0x820046A7
                 SetValid(0);
                 return 0;
@@ -674,11 +664,12 @@ int CMassiveZoneManager::Tick()
             // The exit path does NOT null-check the singleton (the X360 reads the
             // benchmark counters straight off the Instance() result).
             CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
-            if (lpExitZone->CreateRequest(
+            int lnResult = lpExitZone->CreateRequest(
                     this, mpcZoneName,
                     lpCore->mBenchmark.m_uTotalData,
                     lpCore->mBenchmark.m_uTotalTime,
-                    static_cast<unsigned short>(lpCore->mBenchmark.m_uCount)))
+                    static_cast<unsigned short>(lpCore->mBenchmark.m_uCount));
+            if (lnResult)
             {
                 SetLastError(-297, "Failed to Create Request to Exit Zone");
                 SetValid(0);
@@ -687,7 +678,8 @@ int CMassiveZoneManager::Tick()
 
             DeleteElements();
 
-            if (lpExitZone->Submit())
+            lnResult = lpExitZone->Submit();
+            if (lnResult)
             {
                 SetLastError(-297, "Failed to Submit Request to Exit Zone");
                 SetValid(0);
@@ -700,7 +692,7 @@ int CMassiveZoneManager::Tick()
     case 2:
         {
             mAdObjectList.GoToStart();
-            while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44))
+            while (mAdObjectList.GetCurr())  // while (*(a1 + 0x44))
             {
                 CMassiveAdObject* lpObject =
                     static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());

@@ -4,7 +4,6 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ObjectAudioDynamic.h"
 
 #include <cstring>
-#include <new>
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Subscriber.h"
@@ -25,7 +24,7 @@ CMassiveAdObjectAudioDynamic::CMassiveAdObjectAudioDynamic(const char* pcName, i
 CMassiveAdObjectAudioDynamic::~CMassiveAdObjectAudioDynamic()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         CMassiveAdObject* lpSlave = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
         if (lpSlave)
@@ -39,12 +38,10 @@ CMassiveAdObjectAudioDynamic::~CMassiveAdObjectAudioDynamic()
 // delivered asset and, when one is passed, the subscriber it serves.
 CMassiveAdObject* CMassiveAdObjectAudioDynamic::CreateSlaveMAO(XMassiveAdClientSubscriber* pSubscriber)
 {
-    void* lpSlaveMemory = CMassiveListNode::operator new(sizeof(CMassiveAdObjectAudio));
-    CMassiveAdObjectAudio* lpSlave =
-        lpSlaveMemory ? ::new (lpSlaveMemory) CMassiveAdObjectAudio(mpcAdObjectName, mnInvElementID, mfMaxDistance, mnRotationType, 0) : 0;
+    CMassiveAdObjectAudio* lpSlave = new CMassiveAdObjectAudio(mpcAdObjectName, mnInvElementID, mfMaxDistance, mnRotationType, 0);
     if (!lpSlave)
     {
-        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectAudio.  MAO: %s", mpcAdObjectName);
+        CLog::Log(2, GetBaseObjectName(), "ALLOCATION Failed for CMassiveAdObjectAudio.  MAO: %s", mpcAdObjectName);
         SetValid(E_STATE_INVALID);
         return 0;
     }
@@ -55,8 +52,7 @@ CMassiveAdObject* CMassiveAdObjectAudioDynamic::CreateSlaveMAO(XMassiveAdClientS
     if (pSubscriber)
         lpSlave->SubscriberAdd(pSubscriber);
 
-    void* lpNodeMemory = CMassiveListNode::operator new(sizeof(CMassiveListNode));
-    CMassiveListNode* lpNode = lpNodeMemory ? ::new (lpNodeMemory) CMassiveListNode(lpSlave) : 0;
+    CMassiveListNode* lpNode = new CMassiveListNode(lpSlave);
     mSlaveList.Append(lpNode);
     return lpSlave;
 }
@@ -72,7 +68,7 @@ int CMassiveAdObjectAudioDynamic::GetNextAssetID()
     if (mnCurrentAssetID && muAssetIDCount >= 2)
     {
         unsigned short luStep = 1;
-        while (mAssetIDList.mpCurrent)
+        while (mAssetIDList.GetCurr())
         {
             if (luStep++ >= muAssetIDCount)
                 break;
@@ -81,7 +77,7 @@ int CMassiveAdObjectAudioDynamic::GetNextAssetID()
             {
                 mAssetIDList.GoToNext();
                 ++muActiveAssetCount;
-                if (!mAssetIDList.mpCurrent)
+                if (!mAssetIDList.GetCurr())
                 {
                     mAssetIDList.GoToStart();
                     muActiveAssetCount = 0;
@@ -122,7 +118,7 @@ int CMassiveAdObjectAudioDynamic::SetAssetExpired(unsigned int nAssetID)
 int CMassiveAdObjectAudioDynamic::Tick()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         int lnResult = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Tick();
         if (lnResult)
@@ -135,7 +131,7 @@ int CMassiveAdObjectAudioDynamic::Tick()
 int CMassiveAdObjectAudioDynamic::ReportImpressions()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         int lnResult = static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->ReportImpressions();
         if (lnResult)
@@ -148,7 +144,7 @@ int CMassiveAdObjectAudioDynamic::ReportImpressions()
 void CMassiveAdObjectAudioDynamic::Suspend()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Suspend();
         mSlaveList.GoToNext();
@@ -158,7 +154,7 @@ void CMassiveAdObjectAudioDynamic::Suspend()
 void CMassiveAdObjectAudioDynamic::Resume()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.mpCurrent)
+    while (mSlaveList.GetCurr())
     {
         static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData())->Resume();
         mSlaveList.GoToNext();
@@ -183,7 +179,7 @@ void CMassiveAdObjectAudioDynamic::Initialize()
     {
         mpZone->mPreSubscriberList.GoToStart();
         (void)std::strlen(mpcAdObjectName);
-        while (mpZone->mPreSubscriberList.mpCurrent)
+        while (mpZone->mPreSubscriberList.GetCurr())
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(mpZone->mPreSubscriberList.GetCurrData());
