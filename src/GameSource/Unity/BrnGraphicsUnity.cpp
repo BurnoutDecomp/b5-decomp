@@ -6,6 +6,8 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 52/58 transitions forward, 7 passes; scratch unity/UNITY_MAP.md "BrnGraphicsUnity").
 
+// ARTIST's block goes from 0x8203B910 straight to 0x8203B914: no "REPLAY " and no 13.57 of the stream header.
+#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../Graphics/BrnRendererModule.cpp"
 #include "../Graphics/BrnCoronaTypeParams.cpp"  // holds functions of BrnCoronaManager.cpp (x360 tree split)
 #include "../Graphics/ImmediateMode/BrnIm3d.cpp"

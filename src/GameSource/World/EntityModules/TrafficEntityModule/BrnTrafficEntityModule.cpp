@@ -1745,8 +1745,8 @@ void TrafficEntityModule::Construct()
     mbReplayPlayback    = false;
     mbReplayAssetsReady = true;
 
+    mActiveHulls.Clear();                  // 0x827409C8, the member order of DWARF :656 / :657
     mActiveHullsForLocalPlayer.Clear();
-    mActiveHulls.Clear();
     mHullsToAddTriggersFor.Clear();
     mHullsToRemoveTriggersFor.Clear();
 

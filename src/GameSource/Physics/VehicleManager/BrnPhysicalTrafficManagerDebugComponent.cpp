@@ -33,7 +33,7 @@ namespace Vehicle
 
         Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f); // 0x82005548
         Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBase, lpDisplay->GetViewProjectionMatrix());
-        if (lScreenBase.Z() < 0.001f) // 0x82013F90
+        if (lScreenBase.Z() < rw::math::fpu::TOLERANCE) // PS3 0x6D5EB4 loads the constant by its name; 0x82013F90 here, see BrnSensorSpec.cpp
         {
             return;
         }

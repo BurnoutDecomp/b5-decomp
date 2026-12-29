@@ -79,7 +79,7 @@ namespace BrnWorld
 // compares a time or a distance against a threshold, which is what binds each
 // name to its site.
 // ----------------------------------------------------------------------------
-// The six class statics (DWARF h:144..:153). No body reads them; the values are ARTIST's constant run
+// The six class statics (DWARF h:144..:153). ApplyUpdate names the speed threshold and the percentage; the values are ARTIST's constant run
 // 0x820149D4..0x820149E8, in the order PS3 stores them (0x10012C34..0x10012C20).
 const f32 BoostBurnout2::KF_DANGER_BOOST_MODIFIER_NEAR_MISS    = 0.75f;    // 0x820149D4
 const f32 BoostBurnout2::KF_DANGER_BOOST_MODIFIER_CRASH_ESCAPE = 2.0f;     // 0x820149D8
@@ -328,14 +328,12 @@ BoostBurnout2::ApplyUpdate(f32 lfTimeStep)
     // 0x822C1298 lfs 0xB4 / 0x822C12A0 fcmpu flt_82014808 / 0x822C12A4 ble skip.
     // `ble` is taken for LT, EQ and unordered, so the executed arm is the
     // strictly-ordered-greater case and plain `>` is exact.
-    // Neither constant is named in the DWARF (the six KF_DANGER_BOOST_* statics
-    // it attests are header-scope and belong to the near-miss / crash-escape
-    // paths, not here), so these are local names over the asm's VALUES, which
-    // Hex-Rays renders directly as `if ( *(a1 + 180) > 100.0 ) ... (a2 * 1.1)`.
-    if (mfSpeed > 100.0f)                                           // flt_82014808 (DecFIGS :187)
+    // The two are the class statics of DWARF BrnBoostBurnout2.h (speed threshold 100.0, percentage 1.1): with the literal
+    // 100.0f the anchor of the function's constants is 0x82014808, with the named one 0x8201497C as in ARTIST.
+    if (mfSpeed > KF_DANGER_BOOST_SPEED_THRESH_HOLD)                // flt_82014808 (DecFIGS :187)
     {
         // 0x822C12B0 fmadds f30, f31, f0, f30 -- operand order preserved.
-        lfBoostIncrease += lfTimeStep * 1.1f;                       // flt_82004A1C (:190)
+        lfBoostIncrease += lfTimeStep * KF_DANGER_BOOST_MODIFIERS_PERCENTAGE;   // flt_82004A1C (:190)
     }
 
     // -- continuous-boosting bonus -----------------------------------------

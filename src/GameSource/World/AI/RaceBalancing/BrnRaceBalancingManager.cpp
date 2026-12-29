@@ -344,25 +344,25 @@ f32 RaceBalancingManager::ComputeTargetSpeed(GraphType leGraphType, const AICar*
 
     if (lpAICar->HasValidRoute() && mbInRace)
     {
-        const RaceBalancingRoute& lrRoute =
-            maRaceBalancingRoutes[static_cast<u32>(lpAICar->GetOpponentIndex())];
+        const RaceBalancingRoute* lpRaceBalancingRoute =                                                    // DWARF :346
+            &maRaceBalancingRoutes[static_cast<u32>(lpAICar->GetOpponentIndex())];
 
         lfSpeed = ComputeParSpeed(leGraphType, lpAICar, lpAISectionsData);
 
-        if (lrRoute.mbValid)
+        if (lpRaceBalancingRoute->mbValid)
         {
             // Schedule offset to a bounded speed multiplier, with the wider band for a car out of the player's range (0x82791790..0x827917E4).
-            // DWARF predates the clamp and lists lfSpeed only.
-            f32 lfMultiplier = (mfRaceTime - lrRoute.GetTime(leGraphType, lpAICar->GetNextRouteNodeIndex())) * KF_SPEED_DIFFERENCE_MULTIPLIER + 1.0f;
+            const f32 lfTargetTime = lpRaceBalancingRoute->GetTime(leGraphType, lpAICar->GetNextRouteNodeIndex());   // DWARF :352
+            f32 lfSpeedMultiplier = (mfRaceTime - lfTargetTime) * KF_SPEED_DIFFERENCE_MULTIPLIER + 1.0f;              // :353
             if (lpAICar->GetState() == E_AI_CAR_STATE_IN_RANGE)
             {
-                lfMultiplier = rw::math::fpu::Clamp(lfMultiplier, KF_MIN_SPEED_MULTIPLIER_IN_RANGE, KF_MAX_SPEED_MULTIPLIER_IN_RANGE);
+                lfSpeedMultiplier = rw::math::fpu::Clamp(lfSpeedMultiplier, KF_MIN_SPEED_MULTIPLIER_IN_RANGE, KF_MAX_SPEED_MULTIPLIER_IN_RANGE);
             }
             else
             {
-                lfMultiplier = rw::math::fpu::Clamp(lfMultiplier, KF_MIN_SPEED_MULTIPLIER_OUT_OF_RANGE, KF_MAX_SPEED_MULTIPLIER_OUT_OF_RANGE);
+                lfSpeedMultiplier = rw::math::fpu::Clamp(lfSpeedMultiplier, KF_MIN_SPEED_MULTIPLIER_OUT_OF_RANGE, KF_MAX_SPEED_MULTIPLIER_OUT_OF_RANGE);
             }
-            lfSpeed *= lfMultiplier;
+            lfSpeed *= lfSpeedMultiplier;
         }
 
         // Cap at the player's max speed, EXCEPT when an out-of-range car is NOT already ahead

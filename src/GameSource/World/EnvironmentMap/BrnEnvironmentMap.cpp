@@ -89,10 +89,11 @@ namespace BrnGraphics
     const f32 KF_ENVMAP_NEAR_CLIP_PLANE = 0.1f;    // RECOVERED (flt_82004014)
     const f32 KF_ENVMAP_FAR_CLIP_PLANE  = 75.0f;   // RECOVERED (flt_820CA818)
     // FOV / ASPECT are writable .data words on the console (x360rd 0x82F30E1C = 0x3FC90FDB == 1.5707964f, 0x82F30E20 = 0x3F800000
-    // == 1.0f, read from the image; Prepare loads each with an address-based lfs at 0x827B41F4 / 0x827B41B8), so they are NOT const:
-    // a const f32 is folded to its literal and the loads and register pairing no longer match.
-    f32 KF_ENVMAP_FOV_HORIZONTAL  = 1.5707964f;  // 0x82F30E1C, image-read
-    f32 KF_ENVMAP_ASPECT_RATIO    = 1.0f;        // 0x82F30E20, image-read
+    // == 1.0f, read from the image; Prepare loads each with an address-based lfs at 0x827B41F4 / 0x827B41B8), and DWARF has
+    // both as const (:30, :31): a constant that takes its value from another named one gets a word in .data and is read there.
+    // The camera header's 1.0 stands at 0x820CA2B8 for it.
+    const f32 KF_ENVMAP_FOV_HORIZONTAL  = rw::math::fpu::HALF_PI;  // 0x82F30E1C, image-read
+    const f32 KF_ENVMAP_ASPECT_RATIO    = KF_ASPECTRATIO_SQUARE;        // 0x82F30E20, image-read
 
     void EnvironmentMap::Construct()
     {

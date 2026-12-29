@@ -4935,12 +4935,12 @@ namespace Vehicle
         // Hex-Rays renders as the giant inlined-BitArray blob, asm 0x826452D0..0x82645628;
         // the per-car stores are SimpleVehiclePhysics::ResetAboveGroundTestResult, bodied
         // in its own TU off this exact inline).
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar >= 0;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (s32 liRaceCar = mUsedRaceCars.GetFirstNonZeroBit();
+             liRaceCar >= 0;
+             liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
         {
-            maRaceCarVehicles[liCar].ClearCollisions();
-            maRaceCarVehicles[liCar].ResetAboveGroundTestResult();
+            maRaceCarVehicles[liRaceCar].ClearCollisions();
+            maRaceCarVehicles[liRaceCar].ResetAboveGroundTestResult();
         }
 
         mPhysicalTrafficManager.ResetAboveGroundTestResults();     // bl @0x82645634
@@ -5012,16 +5012,16 @@ namespace Vehicle
             maRaceCarVehicles[mePlayerActiveRaceCarIndex].SetForceFrozen(lbForceFreezePlayerCar);
         }
 
-        for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar >= 0;
-             liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+        for (s32 i = mUsedRaceCars.GetFirstNonZeroBit();
+             i >= 0;
+             i = mUsedRaceCars.GetNextNonZeroBit(i))
         {
             // r25: player-and-additive flag, computed once per car (asm 0x826459A8..D4).
-            bool lbAftertouchIsForceAdditive = mbAftertouchIsForceAdditive && (liCar == mePlayerActiveRaceCarIndex);
+            bool lbAftertouchIsForceAdditive = mbAftertouchIsForceAdditive && (i == mePlayerActiveRaceCarIndex);
 
             // -- driver tick (dword_82F2A180) --
             CgsDev::PerfMonCpu::StartMonitor(gs_iUpdateDriversPM);
-            maRaceCarDrivers[liCar].UpdateVehicle(&maRaceCarVehicles[liCar]);
+            maRaceCarDrivers[i].UpdateVehicle(&maRaceCarVehicles[i]);
             CgsDev::PerfMonCpu::StopMonitor(gs_iUpdateDriversPM);
 
             // -- car physics tick (dword_82F2A184): the virtual slot +0xC dispatch into
@@ -5038,11 +5038,11 @@ namespace Vehicle
             CgsDev::PerfMonCpu::StartMonitor(gs_iUpdateVehiclesPM);
             const VecFloat lvSimTimeStep(lfSimTimerTimeStep);
             const VecFloat lvGameTimeStep(lfGameTimerTimeStep);
-            maRaceCarVehicles[liCar].Update(
+            maRaceCarVehicles[i].Update(
                 lvSimTimeStep,
                 lvGameTimeStep,
                 &mCameraMatrix,
-                maRaceCarDrivers[liCar].GetControls(),
+                maRaceCarDrivers[i].GetControls(),
                 mbImpactTime,
                 lbAftertouchIsForceAdditive,
                 meShowtimeBehaviour == BrnGameState::E_SHOWTIME_MODE_ON_SIXAXIS,
@@ -5050,11 +5050,11 @@ namespace Vehicle
             CgsDev::PerfMonCpu::StopMonitor(gs_iUpdateVehiclesPM);
 
             // Per-car debug component tick (asm 0x82645A68..78; f1 = lfSimTimerTimeStep).
-            maRaceCarDebugComponent[liCar].Update(lfSimTimerTimeStep);
+            maRaceCarDebugComponent[i].Update(lfSimTimerTimeStep);
 
             // -- rigid-body change on RESET (dword_82F2A188) --
             CgsDev::PerfMonCpu::StartMonitor(gs_iRBChangePM);
-            if (maRaceCarDrivers[liCar].mControls.mbReset)         // lbz +0x79(record)
+            if (maRaceCarDrivers[i].mControls.mbReset)         // lbz +0x79(record)
             {
                 // The new body's inertia. ARTIST works it out (0x82645A90..0x82645BD4) and never uses it; neither does the PS3.
                 rw::physics::Inertia lInertia;
@@ -5062,10 +5062,10 @@ namespace Vehicle
                 Vector3 lBoxExtent;
                 VecFloat lfMass;
                 VecFloat lfOne;
-                lBoxExtent = (maRaceCarVehicles[liCar].GetHalfExtent() + vpu::Abs(maRaceCarVehicles[liCar].mpAttribs->mBaseAttribs.mCOMOffset)) * 2.0f;
+                lBoxExtent = (maRaceCarVehicles[i].GetHalfExtent() + vpu::Abs(maRaceCarVehicles[i].mpAttribs->mBaseAttribs.mCOMOffset)) * 2.0f;
                 lfOne = 1.0f;
                 lfMass = 1.0f / 12.0f;   // ARTIST 0x82645B24: the scale is the first factor, as `*=` puts it
-                lfMass *= maRaceCarVehicles[liCar].GetMass();
+                lfMass *= maRaceCarVehicles[i].GetMass();
                 lInertialTensor.X() = lfOne / (lfMass * (lBoxExtent.Y() * lBoxExtent.Y() + lBoxExtent.Z() * lBoxExtent.Z()));
                 lInertialTensor.Y() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Z() * lBoxExtent.Z()));
                 lInertialTensor.Z() = lfOne / (lfMass * (lBoxExtent.X() * lBoxExtent.X() + lBoxExtent.Y() * lBoxExtent.Y()));
@@ -5076,7 +5076,7 @@ namespace Vehicle
             CgsDev::PerfMonCpu::StartMonitor(gs_iAfterTouchPM);
             if (lbAftertouchIsForceAdditive)
             {
-                ProcessAftertouchEvents(liCar,
+                ProcessAftertouchEvents(i,
                                         lpVehicleOutputInterface->GetGameEventQueue());  // veh+0x65F0
             }
             CgsDev::PerfMonCpu::StopMonitor(gs_iAfterTouchPM);
@@ -5110,9 +5110,9 @@ namespace Vehicle
         // v1 = the player car's position row (lvx this+5216*player+0x780 == RCP+0x40 ==
         // mTransform.wAxis). As shipped: no player != -1 guard (index -1 reads the tail
         // of the drivers array on the console; reconstructed verbatim).
-        const Vector3 lvPlayerPosition = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().wAxis;
+        Vector3 lPlayerPos = maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().wAxis;
         mPhysicalTrafficManager.PassNearbyCrashingTrafficIdsToRaceCarModule(
-            lpVehicleManagerOutputInterface, lvPlayerPosition);
+            lpVehicleManagerOutputInterface, lPlayerPos);
         CgsDev::PerfMonCpu::StopMonitor(gs_iUpdatePassBysPM);
 
         // ---- the stationary (car-select) wheel pose (asm 0x82645EDC..0x82645FA0) -------

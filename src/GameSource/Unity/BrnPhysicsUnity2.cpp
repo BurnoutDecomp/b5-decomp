@@ -97,6 +97,7 @@
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnAbsorptionTable.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
+#include "../Physics/DeformationManager/DeformationPhysics/BrnSensorSpec.cpp"  // no function of it left in ARTIST: see the file
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPenetrationSolver.cpp"
 #include "../Physics/PropManager/BrnPropManager.cpp"
 #include "../Physics/PropManager/BrnPropDebugComponent.cpp"

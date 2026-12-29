@@ -29,6 +29,8 @@
 #include "GameSource/Game/BrnGlobalCpuMonitors.h"                      // BrnCpuMonitors
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
 #include "GameSource/World/AI/BrnAIModule.h"   // before the traffic and physics modules: their words follow its own in ARTIST (0x8201480C, 0x820BA73C)
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo_Inline.h"   // 0x820CA520 (0.5), 0x820CDB68 in the bridges unit
+#include "GameSource/World/CrashModule/BrnCrashModule.h"   // 0x820CA524 (5.0), ahead of the physics module's 0x820CA528
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.h"
 #include "GameSource/World/EntityModules/WorldEntityModule/BrnWorldEntityModule.h"
 #include "GameSource/World/EntityModules/PropEntityModule/BrnPropEntityModule.h"

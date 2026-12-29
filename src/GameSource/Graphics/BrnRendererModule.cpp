@@ -13,6 +13,7 @@
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"              // 0x8203B83C, the vehicle physics
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"           // 0x8203B8F4
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"  // 0x8203B8F8
+#include "GameSource/GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h" // its reader keeps 0x8203B8FC
 #include "GameSource/Director/Camera/Camera.h"                              // 0x8203B914
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"             // 0x8203B91C
 #include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"  // 0x8203B928
@@ -629,6 +630,7 @@ void BrnRendererModule::Construct(const BrnGame::BrnCpuMonitors& lCpuMonitors,
     mTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
     mTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
     mTextureStateParams.SetTexture(mAllocatedRenderTargets.GetShadowMapBuffer(0)->GetDepthTexture());
+    rw::ResourceDescriptor lDescription;   // DWARF :855; ARTIST passes both descriptors straight to Allocate
     mTextureStateResource = mpGraphicsAllocator->Allocate(renderengine::TextureState::GetResourceDescriptor(mTextureStateParams), 0);
     mpShadowMapTextureState[0] = renderengine::TextureState::Initialize(mTextureStateResource, mTextureStateParams);
     mpShadowMapTextureState[1] = 0;

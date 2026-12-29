@@ -570,8 +570,9 @@ namespace BrnAI
 
         if (IsInMarkedMan())                                                                // PS3 :437, 0x8277BE84
         {
-            mAggressiveness.SetAggression(KF_MARKED_MAN_MIN_AGGRESSION + (KF_MARKED_MAN_MAX_AGGRESSION
-                                          - KF_MARKED_MAN_MIN_AGGRESSION) * lfProgressionRankAsRatio);
+            // PS3 :440 lists no inline call here. ARTIST 0x8277BF0C addresses both words from the first (0x82F30170).
+            mAggressiveness.SetAggression((KF_MARKED_MAN_MAX_AGGRESSION - KF_MARKED_MAN_MIN_AGGRESSION) * lfProgressionRankAsRatio
+                                          + KF_MARKED_MAN_MIN_AGGRESSION);
             mAggressiveness.SetProximityToSpeedMatch(1.0f);
             mAggressiveness.SetTimeForSpeedMatch(1.0f);
             mAggressiveness.SetRelativeSpeedForMatch(0.5f);                                 // stfs 0x141C

@@ -9,6 +9,10 @@
 #include "rw/audio/core/plugins/LowPassFir64.h"                  // 0x820C3CB4
 #include "rw/audio/core/util.h"                                  // 0x820C3CBC
 #include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"     // 0x820C3CC8
+// The vehicle physics headers come before the AI's shared constants (0x820C3D90, 0x820C3D94), which the next header brings in.
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"            // 0x820C3CD0
+#include "rw/physics/rigidbody.h"                                              // 0x820C3CE0
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"   // 0x820C3D84
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"
 #include "GameSource/World/AI/BrnAICar.h"
 // ARTIST 0x82CD25B0..0x82CD2628: these come before the first constant of this file.

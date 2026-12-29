@@ -1209,6 +1209,7 @@ namespace Vehicle
         CGS_ASSERT_AT(vpu::MagnitudeSquared(lCameraZ) > 0.0f, "RwMath::MagnitudeSquared(lCameraZ) > 0.0f", KAC_RACECARPHYSICS_FILE, 527);
         lCameraZ = vpu::Normalize(lCameraZ);
 
+        Vector3 lTotalAftertouchForce;                                                                               // :531, not used by any build
         f32 lfMomentum = lpControls->GetAftertouchEnable();                                                          // :533
 
         if (mbPlayerCarInShowtime && !IsBounceBoosting())                                                            // :536
@@ -1227,6 +1228,7 @@ namespace Vehicle
         {
             Vector3 lTotalRotationForce;                                                                             // :551
             Vector3 lXForce;
+            Vector3 lYForce;                                                                                         // not used by any build
             Vector3 lZForce;
             Vector3 lXTwist;
             Vector3 lYTwist;
