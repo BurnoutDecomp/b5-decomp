@@ -5677,21 +5677,21 @@ namespace Vehicle
 
         if (lbIsGroundContact)
         {
-            static const VecFloat KVF_CAR_BOTTOM_PLANE_MODIFIER = 0.0f;                            // :7603  0x82001CC0 -> 0x82FB9FE0
+            static VecFloat KVF_CAR_BOTTOM_PLANE_MODIFIER = 0.0f;                            // :7603  0x82001CC0 -> 0x82FB9FE0
             const Wheel* lpWheel = &lpRaceCar->GetWheel(eFrontLeftWheel);                          // :7605
             Vector3 lBottomOfCar = vpu::TransformPoint(lpWheel->mStreamedPositionPlusTwistAmount.GetVector3(), lpRaceCar->GetTransform());
 
-            lpInOutContact->mNormal = lWheelPlaneNormal;
-
             VecFloat lDistFromBottomOfCar = vpu::Dot(lPointOnRaceCar - lBottomOfCar, lWheelPlaneNormal) - KVF_CAR_BOTTOM_PLANE_MODIFIER;   // :7609
             Vector3 lPointOnRaceCarProjected = lPointOnRaceCar - lWheelPlaneNormal * lDistFromBottomOfCar;
+            lpInOutContact->mNormal = lWheelPlaneNormal;                                           // PS3 :7612 / :7613
             lpInOutContact->mPointOnA = lPointOnRaceCarProjected;
 
             CGS_ASSERT_AT(vpu::IsValid(lpInOutContact->mNormal), "Normal invalid after setting to wheel plane normal\n", CGS_ARTIST_FILE, 7624);
         }
 
         {
-            Matrix44Affine lRaceCarTransform = lpRaceCar->GetTransform();                          // :7627
+            Matrix44Affine lRaceCarTransform;
+            lRaceCarTransform = lpRaceCar->GetTransform();                                         // :7627
             Vector3 lJoin = lPointOnOther - lRaceCarTransform.wAxis;
             Vector3 lCullExtents(0.1f, 0.1f, 0.0f);                                                // 0x82004014
 
@@ -5722,8 +5722,8 @@ namespace Vehicle
 
                 if (lvfVelocityDotX > vpu::GetVecFloat_Zero())
                 {
+                    lvfMinX = lCarAABB.GetMin().X() - KF_CULL_CONTACT_PADDING;                        // PS3 :7673 / :7674
                     lvfMaxX = lCarAABB.GetMax().X() + KF_CULL_CONTACT_PADDING + lvfVelocityDotX;
-                    lvfMinX = lCarAABB.GetMin().X() - KF_CULL_CONTACT_PADDING;
                 }
                 else if (lvfVelocityDotX < vpu::GetVecFloat_Zero())
                 {

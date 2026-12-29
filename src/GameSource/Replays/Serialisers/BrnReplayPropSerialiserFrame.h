@@ -624,8 +624,8 @@ namespace BrnReplays
     // the checked position accessor supplies the fourth row.
     inline Matrix44Affine PropSerialiserFrame::GetPropTransform(u32 luIndex)
     {
-        Matrix44Affine lTransform;
-        lTransform = Matrix44AffineFromQuaternion(maPropOrientations[static_cast<u8>(luIndex)]);
+        // ARTIST 0x822BB9E4..0x822BB9EC: the finished matrix is copied once more into the result (its copy constructor), so it is constructed from it.
+        Matrix44Affine lTransform = Matrix44Affine(Matrix44AffineFromQuaternion(maPropOrientations[static_cast<u8>(luIndex)]));
         lTransform.Pos() = maPropPositions[static_cast<u8>(luIndex)];
         return lTransform;
     }
@@ -633,8 +633,8 @@ namespace BrnReplays
     // ARTIST 822BBA18: same expansion with the part arrays.
     inline Matrix44Affine PropSerialiserFrame::GetPartTransform(u32 luIndex)
     {
-        Matrix44Affine lTransform;
-        lTransform = Matrix44AffineFromQuaternion(maPartOrientations[static_cast<u8>(luIndex)]);
+        // ARTIST 0x822BBADC..0x822BBAE4: the finished matrix is copied once more into the result (its copy constructor), so it is constructed from it.
+        Matrix44Affine lTransform = Matrix44Affine(Matrix44AffineFromQuaternion(maPartOrientations[static_cast<u8>(luIndex)]));
         lTransform.Pos() = maPartPositions[static_cast<u8>(luIndex)];
         return lTransform;
     }
