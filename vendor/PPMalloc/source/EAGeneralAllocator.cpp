@@ -2036,13 +2036,24 @@ void* GeneralAllocator::TakeSnapshot(int nFlags, bool bMakeCopy, void* pStorage,
                     {
                         const int bInUse = GetChunkIsInUse(pChunk);
 
-                        if (bInUse ? ((nFlags & 2) && ((nFlags & 16) || !GetChunkIsInternal(pChunk))) : ((nFlags & 4) && ((nFlags & 16) || !GetChunkIsInternal(pChunk))))
+                        if (bInUse)
                         {
-                            if (nPass && nCount < nBlockInfoCount)
-                                GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount], pCoreBlock->mpCore);
-                            ++nCount;
+                            if ((nFlags & 2) && ((nFlags & 16) || !GetChunkIsInternal(pChunk)))
+                            {
+                                if (nPass && nCount < nBlockInfoCount)
+                                    GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount], pCoreBlock->mpCore);
+                                ++nCount;
+                            }
                         }
-
+                        else
+                        {
+                            if ((nFlags & 4) && ((nFlags & 16) || !GetChunkIsInternal(pChunk)))
+                            {
+                                if (nPass && nCount < nBlockInfoCount)
+                                    GetBlockInfoForChunk(pChunk, &pSnapshot->mBlockInfo[nCount], pCoreBlock->mpCore);
+                                ++nCount;
+                            }
+                        }
                         if (!bInUse && pChunk == pChunk->mpNextChunk)
                             break;
                         pChunk = GetNextChunk(pChunk);

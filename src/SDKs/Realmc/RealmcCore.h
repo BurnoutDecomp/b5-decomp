@@ -297,9 +297,7 @@ inline RealmcString::RealmcString(const char* pString, const allocator& rAllocat
 // The canonical coreallocator interface owns these overloads; MSVC reverses
 // same-name overload groups when it emits the vtable.
 // ---------------------------------------------------------------------------
-// The global Realmc allocator backend (X360 off_832BE204). Installed by the
-// platform Realmc heap layer (another TU); declared here for compile/link.
-extern EA::Allocator::ICoreAllocator* g_pRealmcAllocator;
+// The pointer itself is the core unit's own: RealmcCoreAllocator.h.
 
 // ---------------------------------------------------------------------------
 // Realmc core memory free-functions (X360 thin thunks over g_pRealmcAllocator).

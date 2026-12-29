@@ -1,4 +1,5 @@
 #include "SDKs/Realmc/RealmcCore.h"
+#include "SDKs/Realmc/RealmcCoreAllocator.h"   // g_pRealmcAllocator
 #include "SDKs/Realmc/RealmcMemcardState.h"  // RealmcCore::MemcardState -- IRunnableTask's
                                              // Start/Stop dispatch target (minimal home)
 #include "SDKs/Realmc/RealmcMessageQueue.h"   // RealmcCore::MessageQueue -- IRunnableTask::SendMessage's queue
@@ -16,11 +17,6 @@
 
 namespace RealmcCore
 {
-
-// The global allocator backend pointer (X360 off_832BE204). Defined here as a
-// null-initialised pointer; the platform Realmc heap layer installs the real
-// backend object at boot. (Owning definition for the `extern` in the header.)
-EA::Allocator::ICoreAllocator* g_pRealmcAllocator = 0;
 
 // ---------------------------------------------------------------------------
 // allocator::allocate @ 0x82C44BC8

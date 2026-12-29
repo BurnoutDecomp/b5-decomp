@@ -1,4 +1,5 @@
 #include "SDKs/Realmc/RealmcContainers.h"
+#include "SDKs/Realmc/RealmcCoreAllocator.h"   // g_pRealmcAllocator
 
 #include <cstring>   // std::memcpy / std::memmove (the EASTL bodies' element moves)
 #include <new>       // placement new (MessageList::DoCreateNode)

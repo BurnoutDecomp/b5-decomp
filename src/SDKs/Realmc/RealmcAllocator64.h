@@ -34,14 +34,14 @@
 // LAYOUT (from the DoInit store offsets; dword indices a1[n] == byte +0x4*n):
 //   +0x00  mppPageArray  (a1[0]) -- base of the heap char*[] page-pointer array
 //   +0x04  mnPageSlots   (a1[1]) -- number of slots in mppPageArray
-//   +0x08  mpFrontCur    (a1[2]) -- front READ cursor inside the current front page
-//   +0x0C  mpFrontBegin  (a1[3]) -- begin of the current front page
-//   +0x10  mpFrontEnd    (a1[4]) -- one past the current front page (begin+0x100)
-//   +0x14  mppFrontSlot  (a1[5]) -- the mppPageArray slot the front page lives in
-//   +0x18  mpBackCur     (a1[6]) -- back WRITE cursor inside the current back page
-//   +0x1C  mpBackBegin   (a1[7]) -- begin of the current back page
-//   +0x20  mpBackEnd     (a1[8]) -- one past the current back page (begin+0x100)
-//   +0x24  mppBackSlot   (a1[9]) -- the mppPageArray slot the back page lives in
+//   +0x08  mItBegin.mpCurrent    (a1[2]) -- front READ cursor inside the current front page
+//   +0x0C  mItBegin.mpBegin  (a1[3]) -- begin of the current front page
+//   +0x10  mItBegin.mpEnd    (a1[4]) -- one past the current front page (begin+0x100)
+//   +0x14  mItBegin.mpCurrentArrayPtr  (a1[5]) -- the mppPageArray slot the front page lives in
+//   +0x18  mItEnd.mpCurrent     (a1[6]) -- back WRITE cursor inside the current back page
+//   +0x1C  mItEnd.mpBegin   (a1[7]) -- begin of the current back page
+//   +0x20  mItEnd.mpEnd     (a1[8]) -- one past the current back page (begin+0x100)
+//   +0x24  mItEnd.mpCurrentArrayPtr   (a1[9]) -- the mppPageArray slot the back page lives in
 //
 // CORRECTION (wave L): the +0x08 / +0x0C pair was both DOCUMENTED and NAMED the
 // other way round here before this pass -- the comment claimed +0x08 was the page
@@ -61,7 +61,7 @@
 //     *(deque+0x08), adds 4 and stores it back to +0x08, comparing against +0x10
 //     (page end) -- +0x08 is the moving read cursor.
 //
-// mppFrontSlot / mppBackSlot are pointers INTO mppPageArray (char**), so they are
+// mItBegin.mpCurrentArrayPtr / mItEnd.mpCurrentArrayPtr are pointers INTO mppPageArray (char**), so they are
 // dereferenced to reach the live front/back page; the cursors are char* into the
 // 256-byte pages. The X360-absolute offsets above are reproduced by member NAME,
 // not asserted on the 64-bit host (host pointers are 8 bytes wide).
@@ -116,7 +116,7 @@ public:
 
     // @ 0x82C45A10 (export-truncated symbol `Re`) -- the deque destructor: when
     //   the page array exists, free every live page in the slot range
-    //   [mppFrontSlot, mppBackSlot + 1) via DoFreeSubar, then free the page-pointer
+    //   [mItBegin.mpCurrentArrayPtr, mItEnd.mpCurrentArrayPtr + 1) via DoFreeSubar, then free the page-pointer
     //   array itself through the backend (vtable +12). MEASURED:
     //     lwz r11,0(this); beq exit                     ; if (mppPageArray)
     //     lwz r11,0x24(this); lwz r4,0x14(this); addi r5,r11,4; bl DoFreeSubar
@@ -142,6 +142,25 @@ public:
     static const std::size_t KU_PageBytes    = KU_PageElements * sizeof(Element);
     static const std::size_t KU_ElementLog   = 6;   // n >> 6 == n / 64 elements per page
 
+    // The deque's iterator: the cursor, its page and the page's slot. SetSubarray moves it to another page. DoInit's last
+    // stores (0x82C456A4 page end, 0x82C456A8 cursor, 0x82C456AC slot) come in this order only when each iterator is one object.
+    struct Iterator
+    {
+        char*  mpCurrent;            // +0x00
+        char*  mpBegin;              // +0x04
+        char*  mpEnd;                // +0x08
+        char** mpCurrentArrayPtr;    // +0x0C
+
+        Iterator() : mpCurrent(0), mpBegin(0), mpEnd(0), mpCurrentArrayPtr(0) {}
+
+        void SetSubarray(char** ppSlot)
+        {
+            mpCurrentArrayPtr = ppSlot;
+            mpBegin = *ppSlot;
+            mpEnd   = mpBegin + KU_PageBytes;
+        }
+    };
+
     // @ 0x82C455C0 -- size the page-pointer array to max((nByteCapacity>>6)+3, 8)
     //                 slots, allocate it, pre-allocate (nByteCapacity>>6)+1 pages
     //                 into a centred run of slots, and seat the front cursor on
@@ -150,7 +169,7 @@ public:
     void DoInit(unsigned int nByteCapacity);
 
     // @ 0x82C45350 -- free the current front page (through the backend) and
-    //                 advance mppFrontSlot to the next slot, reseating the front
+    //                 advance mItBegin.mpCurrentArrayPtr to the next slot, reseating the front
     //                 begin/cur/end on that page.
     void DoPopFront();
 
@@ -173,24 +192,24 @@ public:
     // are NOT their own X360 functions: they are eastl::deque header code that ARTIST
     // expands into MemcardState (0x82C46528, 0x82C468B8).
 
-    bool empty() const { return mpFrontCur == mpBackCur; }
-    Element front() const { return *reinterpret_cast<const Element*>(mpFrontCur); }
+    bool empty() const { return mItBegin.mpCurrent == mItEnd.mpCurrent; }
+    Element front() const { return *reinterpret_cast<const Element*>(mItBegin.mpCurrent); }
 
     // ARTIST expands both at their one call site: 0x82C46590..0x82C465B4 and 0x82C468F0..0x82C4691C.
     void pop_front()
     {
-        if ((mpFrontCur + sizeof(Element)) != mpFrontEnd)
-            mpFrontCur += sizeof(Element);
+        if ((mItBegin.mpCurrent + sizeof(Element)) != mItBegin.mpEnd)
+            mItBegin.mpCurrent += sizeof(Element);
         else
             DoPopFront();
     }
 
     void push_back(const Element& rValue)
     {
-        if ((mpBackCur + sizeof(Element)) != mpBackEnd)
+        if ((mItEnd.mpCurrent + sizeof(Element)) != mItEnd.mpEnd)
         {
-            char* const lpSlot = mpBackCur;
-            mpBackCur += sizeof(Element);
+            char* const lpSlot = mItEnd.mpCurrent;
+            mItEnd.mpCurrent += sizeof(Element);
             new (lpSlot) Element(rValue);
         }
         else
@@ -198,14 +217,6 @@ public:
     }
 
 protected:
-    // eastl::DequeIterator::SetSubarray, over the two iterators' words.
-    static void SetSubarray(char**& rppSlot, char*& rpBegin, char*& rpEnd, char** ppSlot)
-    {
-        rppSlot = ppSlot;
-        rpBegin = *ppSlot;
-        rpEnd   = rpBegin + KU_PageBytes;
-    }
-
     // eastl::DequeBase::DoFreePtrArray, with a null test of its own (cr0 at 0x82C45A44).
     void DoFreePtrArray(char** ppArray, std::size_t nCount)
     {
@@ -215,14 +226,8 @@ protected:
 
     char** mppPageArray;  // +0x00
     unsigned int mnPageSlots;   // +0x04
-    char*  mpFrontCur;    // +0x08  read cursor  (deque iterator `cur`)
-    char*  mpFrontBegin;  // +0x0C  page begin   (deque iterator `first`)
-    char*  mpFrontEnd;    // +0x10  page end     (deque iterator `last`)
-    char** mppFrontSlot;  // +0x14  owning slot  (deque iterator `node`)
-    char*  mpBackCur;     // +0x18  write cursor (deque iterator `cur`)
-    char*  mpBackBegin;   // +0x1C  page begin   (deque iterator `first`)
-    char*  mpBackEnd;     // +0x20  page end     (deque iterator `last`)
-    char** mppBackSlot;   // +0x24  owning slot  (deque iterator `node`)
+    Iterator mItBegin;    // +0x08  the read side
+    Iterator mItEnd;      // +0x18  the write side
     // +0x28: the empty allocator subobject an eastl::deque keeps after its iterators (the
     // constructor's third, by-reference allocator argument is copied here). It makes the deque
     // 0x2C bytes, which puts MemcardState::mpMessageFilter at +0x50 as ARTIST reads it
@@ -247,10 +252,10 @@ public:
 
     ~TaskDeque()
     {
-        char* const lpLast = mpBackCur;
-        char*  lpCurrent = mpFrontCur;
-        char*  lpEnd     = mpFrontEnd;
-        char** lppSlot   = mppFrontSlot;
+        char* const lpLast = mItEnd.mpCurrent;
+        char*  lpCurrent = mItBegin.mpCurrent;
+        char*  lpEnd     = mItBegin.mpEnd;
+        char** lppSlot   = mItBegin.mpCurrentArrayPtr;
         while (lpCurrent != lpLast)
         {
             lpCurrent += sizeof(Element);

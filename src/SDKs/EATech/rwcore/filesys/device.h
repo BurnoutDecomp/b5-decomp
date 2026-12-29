@@ -321,8 +321,10 @@ namespace rw
                 // ARTIST 0x82BBED28. The X360 SDK MAP declares this worker helper private.
                 AsyncOp* CheckForOptimalReadOp(AsyncOp* lpOp);
 
-                u8                    mbThreadRunning;    // +0x004
-                u8                    mbStopRequested;    // +0x005
+                // Polled across threads, so volatile, as DWARF gives AsyncOp's and Stream's states in this library. The constructor
+                // stores them in order around the lock's address and the link (stb 0x82BBE194, stw 0x82BBE19C, stb 0x82BBE1A0).
+                volatile u8           mbThreadRunning;    // +0x004
+                volatile u8           mbStopRequested;    // +0x005
                 u8                    mbExternalThread;   // +0x006
                 AsyncOpList           mOpList;            // +0x008 (head/tail/count)
                 EA::Thread::Mutex     mLock;              // +0x018

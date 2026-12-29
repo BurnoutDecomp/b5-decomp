@@ -1092,8 +1092,8 @@ int VP6_DecodeMode(PB_INSTANCE* pbi, int LastMode, int Context)
 // came from one of the two closest neighbours).
 void VP6_decodeMotionVector(PB_INSTANCE* pbi, MOTION_VECTOR* mv, int Mode)
 {
-    int BaseX = 0;
-    int BaseY = 0;
+    unsigned int BaseX = 0;
+    unsigned int BaseY = 0;
 
     if (Mode == KI_CODE_INTER_PLUS_MV)
     {
@@ -1153,10 +1153,18 @@ void VP6_decodeMotionVector(PB_INSTANCE* pbi, MOTION_VECTOR* mv, int Mode)
         if (Delta && DecodeBool(&pbi->br, pbi->MvSignProbs[i]))
             Delta = -Delta;
 
+        // The predicted component first, then the coded difference: ARTIST's additions 0x82B5C1E0 and 0x82B5C1EC name the
+        // prediction first.
         if (i)
-            mv->y = static_cast<short>(Delta + BaseY);
+        {
+            mv->y = static_cast<short>(BaseY);
+            mv->y += static_cast<short>(Delta);
+        }
         else
-            mv->x = static_cast<short>(Delta + BaseX);
+        {
+            mv->x = static_cast<short>(BaseX);
+            mv->x += static_cast<short>(Delta);
+        }
     }
 }
 

@@ -242,14 +242,22 @@ namespace LocalBackend
         // off_82182408 into vtable +0x0 -- the X360's final `stw off_82182408,0(this)`.)
     }
 
+    // The performance counter as one number. ARTIST expands it twice in AddNotReady (0x82BCC050 and 0x82BCC150): the start of the
+    // wait lies above the later reading on the stack, which is the order of two temporaries of an inline call, not of two locals.
+    // The name is ours, after TicksToSeconds.
+    inline u64 GetTicks()
+    {
+        LARGE_INTEGER counter;
+        QueryPerformanceCounter(&counter);
+        return static_cast<u64>(counter.QuadPart);
+    }
+
     // @ 0x82BCC010 (vtable +0x28) -- AddNotReady / AddNotReady.
     JobInstanceHandle LocalBackend::AddNotReady(const EntryPoint* pEntryPoint, const Param* pParams)
     {
         const u64 submissionId = mSubmissionCounter.Increment();
 
-        LARGE_INTEGER now;
-        LARGE_INTEGER start;
-        QueryPerformanceCounter(&start);
+        const u64 startTicks = GetTicks();
 
         int index = mNextSlot + 1;
         for (;;)
@@ -277,10 +285,8 @@ namespace LocalBackend
             index = 0;
             TryToRunJobInstanceGarbageCollector(0);
 
-            QueryPerformanceCounter(&now);
-
             // Twelve seconds (0x82013FB0) without a free slot, and the callback gives up.
-            if (TicksToSeconds(static_cast<u64>(now.QuadPart) - static_cast<u64>(start.QuadPart)) >= 12.0f)
+            if (TicksToSeconds(GetTicks() - startTicks) >= 12.0f)
             {
                 TimeOutCallback* const pTimeOutCallback = GetTimeOutCallback();
                 if (pTimeOutCallback && !pTimeOutCallback())
@@ -638,8 +644,10 @@ namespace LocalBackend
 
             // Take a finished entry (state 3) for the collector (state 4), 0x82BCB7E4-0x82BCB844.
             PriorityQueueEntry original = mpPriorityQueue[index];
-            PriorityQueueEntry collecting = original;
-            PriorityQueueEntry done = original;
+            PriorityQueueEntry collecting;
+            PriorityQueueEntry done;
+            collecting.mPacked = original.mPacked;
+            done.mPacked = original.mPacked;
             const u32 slot = original.mWords.mHighWord & 0x1FFFFFFFu;
             collecting.mWords.mHighWord = slot | 0x80000000u;
             done.mWords.mHighWord = slot | 0x60000000u;

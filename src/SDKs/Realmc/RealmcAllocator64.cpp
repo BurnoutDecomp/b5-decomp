@@ -1,4 +1,5 @@
 #include "SDKs/Realmc/RealmcAllocator64.h"
+#include "SDKs/Realmc/RealmcCoreAllocator.h"   // g_pRealmcAllocator
 
 #include "SDKs/Realmc/RealmcCore.h"  // RealmcCore::allocator (tagged alloc) / g_pRealmcAllocator
 #include "SDKs/EATech/include/EASTL/algorithm.h"  // eastl::max_alt
@@ -48,9 +49,7 @@ namespace RealmcCore
 // ---------------------------------------------------------------------------
 Allocator64::Allocator64(unsigned int nByteCapacity, const allocator&)
     : mppPageArray(0), mnPageSlots(0),
-      mpFrontCur(0), mpFrontBegin(0), mpFrontEnd(0),
-      mppFrontSlot(0), mpBackCur(0), mpBackBegin(0),
-      mpBackEnd(0), mppBackSlot(0)
+      mItBegin(), mItEnd()
 {
     DoInit(nByteCapacity);
 }
@@ -61,7 +60,7 @@ Allocator64::Allocator64(unsigned int nByteCapacity, const allocator&)
 //
 // MEASURED, raw asm @ 0x82C45A10:
 //   r11 = [this+0x00] (mppPageArray) ; beq -> exit          ; nothing to tear down
-//   r11 = [this+0x24] (mppBackSlot)  ; r4 = [this+0x14] (mppFrontSlot)
+//   r11 = [this+0x24] (mItEnd.mpCurrentArrayPtr)  ; r4 = [this+0x14] (mItBegin.mpCurrentArrayPtr)
 //   r5  = r11 + 4                                           ; ONE console slot
 //   bl  RealmcCore::allocator<,64>::DoFreeSubar             ; (r3 = this, unused)
 //   r4  = [this+0x00] ; beq -> exit                         ; redundant re-check
@@ -87,7 +86,7 @@ Allocator64::~Allocator64()
 {
     if (mppPageArray)
     {
-        DoFreeSubar(mppFrontSlot, mppBackSlot + 1);   // X360: end = mppBackSlot + 4 bytes
+        DoFreeSubar(mItBegin.mpCurrentArrayPtr, mItEnd.mpCurrentArrayPtr + 1);   // X360: end = mItEnd.mpCurrentArrayPtr + 4 bytes
         DoFreePtrArray(mppPageArray, mnPageSlots);
     }
 }
@@ -104,12 +103,12 @@ Allocator64::~Allocator64()
 //   v11 = mppPageArray + v10 ; v12 = v11 + 4*v4 (front..back slot run, bytes)
 //   for (slot = v11; slot < v12; slot += 4)     -> fill each slot with a 256B page
 //        *slot = backend->Alloc(0x100, tag, 0)
-//   stw  v11, 0x14(this)                        -> mppFrontSlot = v11
-//   mpFrontBegin (+0xC) = *v11 ; mpFrontEnd (+0x10) = *v11 + 0x100 ;
-//   mpFrontCur (+0x8) = *v11                    -- the X360 store order exactly
-//   stw  v12-4, 0x24(this)                      -> mppBackSlot = v12 - 4
-//   mpBackBegin = *(v12-4) ; mpBackEnd = *(v12-4) + 0x100
-//   mpBackCur = ((a2 & 0x3F) << 2) + *(v12-4)
+//   stw  v11, 0x14(this)                        -> mItBegin.mpCurrentArrayPtr = v11
+//   mItBegin.mpBegin (+0xC) = *v11 ; mItBegin.mpEnd (+0x10) = *v11 + 0x100 ;
+//   mItBegin.mpCurrent (+0x8) = *v11                    -- the X360 store order exactly
+//   stw  v12-4, 0x24(this)                      -> mItEnd.mpCurrentArrayPtr = v12 - 4
+//   mItEnd.mpBegin = *(v12-4) ; mItEnd.mpEnd = *(v12-4) + 0x100
+//   mItEnd.mpCurrent = ((a2 & 0x3F) << 2) + *(v12-4)
 //
 // The byte spans v10 (centring) and 4*v4 (page run) are dword-slot spans on the
 // X360; here they are converted to slot counts (/4) and applied to the char*[]
@@ -130,19 +129,19 @@ void Allocator64::DoInit(unsigned int nByteCapacity)
     for (char** lppSlot = lppFront; lppSlot < lppEnd; ++lppSlot)
         *lppSlot = static_cast<char*>(mAllocator.allocate(KU_PageBytes, 0));
 
-    SetSubarray(mppFrontSlot, mpFrontBegin, mpFrontEnd, lppFront);
-    mpFrontCur   = mpFrontBegin;                                // +0x08 read cursor
+    mItBegin.SetSubarray(lppFront);
+    mItBegin.mpCurrent   = mItBegin.mpBegin;                                // +0x08 read cursor
 
-    SetSubarray(mppBackSlot, mpBackBegin, mpBackEnd, lppEnd - 1);
-    mpBackCur   = mpBackBegin + (nByteCapacity & 0x3Fu) * sizeof(Element);  // element index within the page
+    mItEnd.SetSubarray(lppEnd - 1);
+    mItEnd.mpCurrent   = mItEnd.mpBegin + (nByteCapacity & 0x3Fu) * sizeof(Element);  // element index within the page
 }
 
 // ---------------------------------------------------------------------------
 // allocator<,64>::DoPopFront @ 0x82C45350
 //
-//   v2 = mpFrontBegin (0xC) ; if (v2) backend->Free(v2, 0x100)   -> free front page
-//   v3 = mppFrontSlot (0x14) + 4 ; mppFrontSlot = v3           -> advance one slot
-//   v4 = *v3 ; mpFrontBegin = v4 ; mpFrontEnd = v4 + 0x100 ; mpFrontCur = v4
+//   v2 = mItBegin.mpBegin (0xC) ; if (v2) backend->Free(v2, 0x100)   -> free front page
+//   v3 = mItBegin.mpCurrentArrayPtr (0x14) + 4 ; mItBegin.mpCurrentArrayPtr = v3           -> advance one slot
+//   v4 = *v3 ; mItBegin.mpBegin = v4 ; mItBegin.mpEnd = v4 + 0x100 ; mItBegin.mpCurrent = v4
 //
 // CORRECTED (wave L): the comment here previously claimed the freed pointer was
 // "not the page begin". It IS the page begin -- +0x0C is the deque iterator's
@@ -153,28 +152,28 @@ void Allocator64::DoInit(unsigned int nByteCapacity)
 // ---------------------------------------------------------------------------
 void Allocator64::DoPopFront()
 {
-    if (mpFrontBegin)
-        g_pRealmcAllocator->Free(mpFrontBegin, KU_PageBytes);
+    if (mItBegin.mpBegin)
+        g_pRealmcAllocator->Free(mItBegin.mpBegin, KU_PageBytes);
 
-    ++mppFrontSlot;                 // mppFrontSlot += 1 slot (X360: +4 bytes)
-    mpFrontBegin = *mppFrontSlot;                       // +0x0C page begin
-    mpFrontEnd   = mpFrontBegin + KU_PageBytes;         // +0x10 page end
-    mpFrontCur   = mpFrontBegin;                        // +0x08 read cursor
+    ++mItBegin.mpCurrentArrayPtr;                 // mItBegin.mpCurrentArrayPtr += 1 slot (X360: +4 bytes)
+    mItBegin.mpBegin = *mItBegin.mpCurrentArrayPtr;                       // +0x0C page begin
+    mItBegin.mpEnd   = mItBegin.mpBegin + KU_PageBytes;         // +0x10 page end
+    mItBegin.mpCurrent   = mItBegin.mpBegin;                        // +0x08 read cursor
 }
 
 // ---------------------------------------------------------------------------
 // allocator<,64>::DoPushBack @ 0x82C45A80
 //
 //   v3 = *a2                                                    -> the dword to push
-//   if (((mppBackSlot - mppPageArray) >> 2) + 1 >= mnPageSlots) -> slots exhausted?
+//   if (((mItEnd.mpCurrentArrayPtr - mppPageArray) >> 2) + 1 >= mnPageSlots) -> slots exhausted?
 //        DoReallocPt(1, 1)                                       -> grow the array
 //   page = backend->Alloc(0x100, tag, 0)
-//   *(mppBackSlot + 4) = page                                   -> stage page in next slot
-//   if (mpBackCur) *mpBackCur = v3                               -> write value at cursor
-//   mppBackSlot += 4 ; v7 = *mppBackSlot                         -> advance onto the page
-//   mpBackBegin = v7 ; mpBackEnd = v7 + 0x100 ; mpBackCur = v7
+//   *(mItEnd.mpCurrentArrayPtr + 4) = page                                   -> stage page in next slot
+//   if (mItEnd.mpCurrent) *mItEnd.mpCurrent = v3                               -> write value at cursor
+//   mItEnd.mpCurrentArrayPtr += 4 ; v7 = *mItEnd.mpCurrentArrayPtr                         -> advance onto the page
+//   mItEnd.mpBegin = v7 ; mItEnd.mpEnd = v7 + 0x100 ; mItEnd.mpCurrent = v7
 //
-// The capacity test ((mppBackSlot - mppPageArray)/4 + 1 >= mnPageSlots) is a slot-
+// The capacity test ((mItEnd.mpCurrentArrayPtr - mppPageArray)/4 + 1 >= mnPageSlots) is a slot-
 // index compare; on the host char*[] pointer subtraction already yields slots, so
 // no /4 is needed.
 // ---------------------------------------------------------------------------
@@ -182,21 +181,21 @@ void Allocator64::DoPushBack(const Element* pValue)
 {
     Element const lpValue = *pValue;                       // v3 = *a2
 
-    if ((mppBackSlot - mppPageArray) + 1 >= static_cast<std::ptrdiff_t>(mnPageSlots))
+    if ((mItEnd.mpCurrentArrayPtr - mppPageArray) + 1 >= static_cast<std::ptrdiff_t>(mnPageSlots))
         DoReallocPt(1, 1);
 
     void* lpPageRaw = g_pRealmcAllocator->Alloc(KU_PageBytes, "RealmcCore::allocator", 0);
     char* lpPage = static_cast<char*>(lpPageRaw);
 
-    mppBackSlot[1] = lpPage;                            // *(mppBackSlot + 4) = page
+    mItEnd.mpCurrentArrayPtr[1] = lpPage;                            // *(mItEnd.mpCurrentArrayPtr + 4) = page
 
-    if (mpBackCur)
-        *reinterpret_cast<Element*>(mpBackCur) = lpValue;   // write at the back cursor
+    if (mItEnd.mpCurrent)
+        *reinterpret_cast<Element*>(mItEnd.mpCurrent) = lpValue;   // write at the back cursor
 
-    ++mppBackSlot;                                      // mppBackSlot += 1 slot
-    mpBackBegin = *mppBackSlot;                         // v7 = *mppBackSlot
-    mpBackEnd   = mpBackBegin + KU_PageBytes;
-    mpBackCur   = mpBackBegin;
+    ++mItEnd.mpCurrentArrayPtr;                                      // mItEnd.mpCurrentArrayPtr += 1 slot
+    mItEnd.mpBegin = *mItEnd.mpCurrentArrayPtr;                         // v7 = *mItEnd.mpCurrentArrayPtr
+    mItEnd.mpEnd   = mItEnd.mpBegin + KU_PageBytes;
+    mItEnd.mpCurrent   = mItEnd.mpBegin;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +203,7 @@ void Allocator64::DoPushBack(const Element* pValue)
 // nAdditionalSlots more slots are free on one side (nSide == 0: the front, else
 // the back). DoPushBack calls it as (1, 1).
 //
-//   nUsed = (mppBackSlot - mppFrontSlot) + 1             -> live slots
+//   nUsed = (mItEnd.mpCurrentArrayPtr - mItBegin.mpCurrentArrayPtr) + 1             -> live slots
 //   if (mnPageSlots > 2 * (nUsed + nAdditionalSlots))    -> unsigned compare
 //       re-centre in place: newFront = array + (mnPageSlots - (nUsed + add)) / 2
 //       (+ add when growing the front); copy the live slots there (forward copy
@@ -223,7 +222,7 @@ void Allocator64::DoPushBack(const Element* pValue)
 // ---------------------------------------------------------------------------
 void Allocator64::DoReallocPt(unsigned int nAdditionalSlots, int nSide)
 {
-    const unsigned int luUsedSlots = static_cast<unsigned int>(mppBackSlot - mppFrontSlot) + 1u;
+    const unsigned int luUsedSlots = static_cast<unsigned int>(mItEnd.mpCurrentArrayPtr - mItBegin.mpCurrentArrayPtr) + 1u;
     const unsigned int luNewUsed   = luUsedSlots + nAdditionalSlots;
     char** lppNewFront;
 
@@ -235,10 +234,10 @@ void Allocator64::DoReallocPt(unsigned int nAdditionalSlots, int nSide)
         const unsigned int luNewSlots = mnPageSlots + eastl::max_alt(mnPageSlots, nAdditionalSlots) + 2u;
         char** const lppNewArray = static_cast<char**>(mAllocator.allocate(luNewSlots * sizeof(char*), 0));
 
-        lppNewFront = lppNewArray + (mppFrontSlot - mppPageArray) + ((nSide == 0) ? nAdditionalSlots : 0u);
+        lppNewFront = lppNewArray + (mItBegin.mpCurrentArrayPtr - mppPageArray) + ((nSide == 0) ? nAdditionalSlots : 0u);
 
         if (mppPageArray)
-            std::memcpy(lppNewFront, mppFrontSlot, reinterpret_cast<char*>(mppBackSlot + 1) - reinterpret_cast<char*>(mppFrontSlot));
+            std::memcpy(lppNewFront, mItBegin.mpCurrentArrayPtr, reinterpret_cast<char*>(mItEnd.mpCurrentArrayPtr + 1) - reinterpret_cast<char*>(mItBegin.mpCurrentArrayPtr));
 
         DoFreePtrArray(mppPageArray, mnPageSlots);
 
@@ -249,14 +248,14 @@ void Allocator64::DoReallocPt(unsigned int nAdditionalSlots, int nSide)
     {
         lppNewFront = mppPageArray + ((mnPageSlots - luNewUsed) / 2u) + ((nSide == 0) ? nAdditionalSlots : 0u);
 
-        if (lppNewFront < mppFrontSlot)
-            std::memcpy(lppNewFront, mppFrontSlot, reinterpret_cast<char*>(mppBackSlot + 1) - reinterpret_cast<char*>(mppFrontSlot));
+        if (lppNewFront < mItBegin.mpCurrentArrayPtr)
+            std::memcpy(lppNewFront, mItBegin.mpCurrentArrayPtr, reinterpret_cast<char*>(mItEnd.mpCurrentArrayPtr + 1) - reinterpret_cast<char*>(mItBegin.mpCurrentArrayPtr));
         else
-            std::memmove(lppNewFront + luUsedSlots - ((mppBackSlot + 1) - mppFrontSlot), mppFrontSlot, reinterpret_cast<char*>(mppBackSlot + 1) - reinterpret_cast<char*>(mppFrontSlot));
+            std::memmove(lppNewFront + luUsedSlots - ((mItEnd.mpCurrentArrayPtr + 1) - mItBegin.mpCurrentArrayPtr), mItBegin.mpCurrentArrayPtr, reinterpret_cast<char*>(mItEnd.mpCurrentArrayPtr + 1) - reinterpret_cast<char*>(mItBegin.mpCurrentArrayPtr));
     }
 
-    SetSubarray(mppFrontSlot, mpFrontBegin, mpFrontEnd, lppNewFront);
-    SetSubarray(mppBackSlot, mpBackBegin, mpBackEnd, lppNewFront + luUsedSlots - 1);
+    mItBegin.SetSubarray(lppNewFront);
+    mItEnd.SetSubarray(lppNewFront + luUsedSlots - 1);
 }
 
 // ---------------------------------------------------------------------------

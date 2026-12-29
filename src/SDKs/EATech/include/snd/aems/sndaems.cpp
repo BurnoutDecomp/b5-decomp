@@ -2027,10 +2027,11 @@ int SNDAEMSI_createmodulebankhandle()
 void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNCFIXUPHEADER* apFuncFixupHeader,
                                 char* apStreamFileName, int aiStreamFileOffset)
 {
+    s32 i;    // one counter for the five loops: with one each the additions 0x82B719C0, 0x82B719C8 and 0x82B71A0C turn round
     if (!Snd9::gAreLegacyAzimuthsInitialized)
     {
-        for (int liIndex = 0; liIndex < 36; ++liIndex)
-            Snd9::gLegacyAzimuths[liIndex] = Snd9::kLegacyAzimuthBytes[liIndex] << 8;
+        for (i = 0; i < 36; ++i)
+            Snd9::gLegacyAzimuths[i] = Snd9::kLegacyAzimuthBytes[i] << 8;
         Snd9::gAreLegacyAzimuthsInitialized = true;
     }
     sndgs.aemsrestore = &SNDAEMSI_restore;
@@ -2040,26 +2041,26 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
     apModuleBank->miBankState = Snd9::BANKSTATE_ADDED;
 
     u8* lpBank = reinterpret_cast<u8*>(apModuleBank);
-    for (s32 liFixup = 0; liFixup < apFuncFixupHeader->miNumFixups; ++liFixup)
+    for (i = 0; i < apFuncFixupHeader->miNumFixups; ++i)
     {
-        u32* lpWord = reinterpret_cast<u32*>(lpBank + apFuncFixupHeader->maFixups[liFixup]);
+        u32* lpWord = reinterpret_cast<u32*>(lpBank + apFuncFixupHeader->maFixups[i]);
         *lpWord = reinterpret_cast<u32>(Snd9::Aems::gapAemsUpdateFunctions[*lpWord]) - reinterpret_cast<u32>(lpWord) - 4;
     }
 
     const u8* lpSource = reinterpret_cast<const u8*>(apFuncFixupHeader) - apModuleBank->miFuncFixupOffset;
     const AemsDef::STATICDATAFIXUPHEADER* lpStaticDataFixups =
         reinterpret_cast<const AemsDef::STATICDATAFIXUPHEADER*>(lpSource + apModuleBank->miStaticDataFixupOffset);
-    for (s32 liFixup = 0; liFixup < lpStaticDataFixups->miNumFixups; ++liFixup)
+    for (i = 0; i < lpStaticDataFixups->miNumFixups; ++i)
     {
-        u32* lpWord = reinterpret_cast<u32*>(lpBank + lpStaticDataFixups->maFixups[liFixup]);
+        u32* lpWord = reinterpret_cast<u32*>(lpBank + lpStaticDataFixups->maFixups[i]);
         *lpWord += reinterpret_cast<u32>(lpBank);
     }
 
     const AemsDef::InterfaceFixupHeader* lpInterfaceFixups =
         reinterpret_cast<const AemsDef::InterfaceFixupHeader*>(lpSource + apModuleBank->miInterfaceOffset);
-    for (s32 liFixup = 0; liFixup < lpInterfaceFixups->miNumFixups; ++liFixup)
+    for (i = 0; i < lpInterfaceFixups->miNumFixups; ++i)
     {
-        const AemsDef::InterfaceReference& lrReference = lpInterfaceFixups->maReferences[liFixup];
+        const AemsDef::InterfaceReference& lrReference = lpInterfaceFixups->maReferences[i];
         const u16* lpId = reinterpret_cast<const u16*>(lpSource + lrReference.miIDOffset);
         Csis::InterfaceId lInterfaceId;
         lInterfaceId.systemCrc = lpId[0];
@@ -2076,7 +2077,7 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
     }
 
     Snd9::Aems::ModuleRecord* lpModule = reinterpret_cast<Snd9::Aems::ModuleRecord*>(lpBank + apModuleBank->miModuleOffset);
-    for (s32 liModule = 0; liModule < apModuleBank->muModuleCount; ++liModule)
+    for (i = 0; i < apModuleBank->muModuleCount; ++i)
     {
         lpModule->mConstructorNode.mpClientData = lpModule;
         lpModule->mpProgram = reinterpret_cast<u32>(lpModule->mpProgram) + lpBank;

@@ -200,29 +200,29 @@ void UpdateUMVBorder(FRAME_INFO* FrameInfo, unsigned char* DestReconPtr)
     }
 
     PlaneHeight = FrameInfo->VFragments * 4;
-    Border >>= 1;
+    unsigned int UVBorder = Border >> 1;
     PlaneStride = FrameInfo->UVStride;
 
     // Chroma plane: each row's first and last pixel sideways, then the first and last rows up and down.
     SrcPtr1 = DestReconPtr + FrameInfo->UDataOffset;
     SrcPtr2 = SrcPtr1 + FrameInfo->HFragments * 4 - 1;
-    DestPtr1 = SrcPtr1 - Border;
+    DestPtr1 = SrcPtr1 - UVBorder;
     DestPtr2 = SrcPtr2 + 1;
     for (i = 0; i < PlaneHeight; ++i)
     {
-        memset(DestPtr1, SrcPtr1[0], Border);
-        memset(DestPtr2, SrcPtr2[0], Border);
+        memset(DestPtr1, SrcPtr1[0], UVBorder);
+        memset(DestPtr2, SrcPtr2[0], UVBorder);
         SrcPtr1 += PlaneStride;
         SrcPtr2 += PlaneStride;
         DestPtr1 += PlaneStride;
         DestPtr2 += PlaneStride;
     }
 
-    SrcPtr1 = DestReconPtr + FrameInfo->UDataOffset - Border;
+    SrcPtr1 = DestReconPtr + FrameInfo->UDataOffset - UVBorder;
     SrcPtr2 = SrcPtr1 + PlaneStride * (FrameInfo->VFragments * 4 - 1);
-    DestPtr1 = SrcPtr1 - static_cast<int>(Border) * PlaneStride;
+    DestPtr1 = SrcPtr1 - static_cast<int>(UVBorder) * PlaneStride;
     DestPtr2 = SrcPtr2 + PlaneStride;
-    for (i = 0; i < static_cast<int>(Border); ++i)
+    for (i = 0; i < static_cast<int>(UVBorder); ++i)
     {
         memcpy(DestPtr1, SrcPtr1, PlaneStride);
         memcpy(DestPtr2, SrcPtr2, PlaneStride);
@@ -233,23 +233,23 @@ void UpdateUMVBorder(FRAME_INFO* FrameInfo, unsigned char* DestReconPtr)
     // Chroma plane: each row's first and last pixel sideways, then the first and last rows up and down.
     SrcPtr1 = DestReconPtr + FrameInfo->VDataOffset;
     SrcPtr2 = SrcPtr1 + FrameInfo->HFragments * 4 - 1;
-    DestPtr1 = SrcPtr1 - Border;
+    DestPtr1 = SrcPtr1 - UVBorder;
     DestPtr2 = SrcPtr2 + 1;
     for (i = 0; i < PlaneHeight; ++i)
     {
-        memset(DestPtr1, SrcPtr1[0], Border);
-        memset(DestPtr2, SrcPtr2[0], Border);
+        memset(DestPtr1, SrcPtr1[0], UVBorder);
+        memset(DestPtr2, SrcPtr2[0], UVBorder);
         SrcPtr1 += PlaneStride;
         SrcPtr2 += PlaneStride;
         DestPtr1 += PlaneStride;
         DestPtr2 += PlaneStride;
     }
 
-    SrcPtr1 = DestReconPtr + FrameInfo->VDataOffset - Border;
+    SrcPtr1 = DestReconPtr + FrameInfo->VDataOffset - UVBorder;
     SrcPtr2 = SrcPtr1 + PlaneStride * (FrameInfo->VFragments * 4 - 1);
-    DestPtr1 = SrcPtr1 - static_cast<int>(Border) * PlaneStride;
+    DestPtr1 = SrcPtr1 - static_cast<int>(UVBorder) * PlaneStride;
     DestPtr2 = SrcPtr2 + PlaneStride;
-    for (i = 0; i < static_cast<int>(Border); ++i)
+    for (i = 0; i < static_cast<int>(UVBorder); ++i)
     {
         memcpy(DestPtr1, SrcPtr1, PlaneStride);
         memcpy(DestPtr2, SrcPtr2, PlaneStride);
