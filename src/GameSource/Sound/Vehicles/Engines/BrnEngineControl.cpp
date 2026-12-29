@@ -285,9 +285,11 @@ void EngineControl::UpdateRPM(f32 lfTimeStep)
     if (ShouldTurnOnClutch(lfCurrentRpm))
     {
         mbClutchStateOn = true;
-        if (lfCurrentRpm - mfAudioRpm.GetCurrent() > 999.0f)    // 0x820AF234
+        // The PS3's line table has this whole limit on one line (:665). The two brackets around the differences are ours to choose:
+        // they are what gives ARTIST's operand order in the fadds of mfRPMRamping (0x8269943C).
+        if ((lfCurrentRpm - mfAudioRpm.GetCurrent()) > 999.0f)    // 0x820AF234
             lfCurrentRpm = mfAudioRpm.GetCurrent() + 999.0f;    // 0x820AF234
-        else if (mfAudioRpm.GetCurrent() - lfCurrentRpm > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
+        else if ((mfAudioRpm.GetCurrent() - lfCurrentRpm) > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
             lfCurrentRpm = mfAudioRpm.GetCurrent() - KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep;
     }
     else
@@ -303,8 +305,8 @@ void EngineControl::UpdateRPM(f32 lfTimeStep)
     {
         // ARTIST 0x82699434..0x826994AC (PS3 :679..:693): KF_RAMP_TIME at 0x82F2CC54, 9000.0f at 0x8209D728.
         mfRPMRamping += lfTimeStep;
-        const s32 liRpmRamping = static_cast<s32>(mfRPMRamping / (KF_RAMP_TIME * 2.0f));
-        const f32 lfRampProgress = mfRPMRamping - (static_cast<f32>(liRpmRamping) * KF_RAMP_TIME) * 2.0f;
+        s32 liRpmRamping = static_cast<s32>(mfRPMRamping / (KF_RAMP_TIME * 2.0f));
+        f32 lfRampProgress = mfRPMRamping - (static_cast<f32>(liRpmRamping) * KF_RAMP_TIME) * 2.0f;
         if (lfRampProgress < KF_RAMP_TIME)
             lfCurrentRpm = (lfRampProgress / KF_RAMP_TIME) * 9000.0f + 1000.0f;    // 0x8209D728 / 0x82009E10
         else

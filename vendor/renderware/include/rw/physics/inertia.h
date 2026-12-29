@@ -117,9 +117,10 @@ namespace physics
         {
             mInvTens   = lrV;                                            // stvx128 -> +0x00
             // One statement per line of the PS3 line table (inertia.h:480..482). ARTIST keeps the first store (0x828A4C20) and
-            // divides the smallest lane at the end (0x825CB250).
-            mSpherical = (lrV.mV.x < lrV.mV.y) ? lrV.mV.x : lrV.mV.y;
-            mSpherical = (mSpherical < lrV.mV.z) ? mSpherical : lrV.mV.z;
+            // divides the smallest lane at the end (0x825CB250). The lanes are read through X() / Y() / Z(): DWARF's call list of
+            // ProcessCreateEvents names VecFloatRef<VectorAxisX / Y / Z>::operator float twice over, the PS3 lines vec_float_type_inline.h:232.
+            mSpherical = (static_cast<f32>(lrV.X()) < static_cast<f32>(lrV.Y())) ? static_cast<f32>(lrV.X()) : static_cast<f32>(lrV.Y());
+            mSpherical = (mSpherical < static_cast<f32>(lrV.Z())) ? mSpherical : static_cast<f32>(lrV.Z());
             mSpherical = 1.0f / mSpherical;
         }
         void SetInverseMass(f32 lfV)                              { mInvMass = lfV; }
