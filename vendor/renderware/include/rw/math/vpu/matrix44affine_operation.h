@@ -174,12 +174,13 @@ namespace vpu
     // vspltisw 0; the Xenon body multiplies (the XDK does not fold vmaddfp(a, b, +0)).
     // The splat-first order seen in rw::collision's GetBBox functions is Mult(Matrix44Affine,
     // Matrix44Affine) below, not a second TransformPoint (CapsuleVolume::GetBBox 0x82BAF9C8).
+    // The three splats read the vector in place: the PS3's `tmp` belongs to its own platform header (ps3/ppu :34), and with that copy
+    // PropManager::ReadUpdatedBodies loads the rows of the updated transform in another order than ARTIST (0x82632C50..0x82632CC0).
     inline Vector3 TransformVector(Vector3::InParam vec, Matrix44Affine::InParam matrix)
     {
-        const VectorIntrinsic tmp = vec.mV;
-        const VectorIntrinsic xSplat = __vspltw(tmp, 0);
-        const VectorIntrinsic ySplat = __vspltw(tmp, 1);
-        const VectorIntrinsic zSplat = __vspltw(tmp, 2);
+        const VectorIntrinsic xSplat = __vspltw(vec.mV, 0);
+        const VectorIntrinsic ySplat = __vspltw(vec.mV, 1);
+        const VectorIntrinsic zSplat = __vspltw(vec.mV, 2);
         VectorIntrinsic result = __vmulfp(matrix.xAxis.mV, xSplat);
         result = __vmaddfp(matrix.yAxis.mV, ySplat, result);
         result = __vmaddfp(matrix.zAxis.mV, zSplat, result);
