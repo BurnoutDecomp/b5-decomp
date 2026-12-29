@@ -1291,7 +1291,7 @@ void ProgressionManager::GetCarColourAndPalette(CgsID lCarID, u32& luOutCarColou
 #include "SharedClasses/Progression/BrnProgressionRankData.h"        // ProgressionRankData (medal threshold)
 #include "SharedClasses/StreetData/BrnStreetData.h"                  // BrnStreetData::StreetData (GetRoadCount)
 #include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h" // BrnGameState::StreetManager::GetStreetData
-#include "GameSource/GameState/Offences/BrnStuntManager.h"           // BrnGameState::StuntManager::GetTotalStuntElementCount
+#include "GameSource/GameState/Offences/BrnStuntManager.h"           // BrnGameState::StuntManager::GetMaxJumpCount
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // OnGameCompletion
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"         // ModeManager (SendGameCompletionResults' mode read)
 #include "GameSource/GameState/BrnGameActions.h"                     // GameStateModuleIO action ids
@@ -1508,19 +1508,19 @@ f32 ProgressionManager::ComputeCompletionPercentage() const
     if (mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) != 0)
     {
         lfJumps = static_cast<f32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP)) /
-                  static_cast<f32>(mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
+                  static_cast<f32>(mpStuntManager->GetMaxJumpCount());
     }
     f32 lfBills = 0.0f;
     if (mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) != 0)
     {
         lfBills = static_cast<f32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD)) /
-                  static_cast<f32>(mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
+                  static_cast<f32>(mpStuntManager->GetMaxStuntCount());
     }
     f32 lfSmashes = 0.0f;
     if (mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) != 0)
     {
         lfSmashes = static_cast<f32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH)) /
-                    static_cast<f32>(mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
+                    static_cast<f32>(mpStuntManager->GetMaxSmashCount());
     }
     lfFinalPercentage += KF_JUMPS_SMASHES_BILLS * (lfSmashes * lfBills * lfJumps);
 
@@ -2606,11 +2606,11 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
                           lpProfile->GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
 
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_JUMPS_MAX,
-                          lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
+                          lpStuntManager->GetMaxJumpCount());
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_SMASHES_MAX,
-                          lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
+                          lpStuntManager->GetMaxSmashCount());
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_STUNTS_MAX,
-                          lpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
+                          lpStuntManager->GetMaxStuntCount());
 
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TAKEDOWNS, lpProfile->GetTotalTakedownCount());
 
@@ -2642,8 +2642,8 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
     }
 
     // ---- the roads ruled ----
-    lpGameStats->SetRoadsRuledCount(0, mpStreetManager->GetNumberOfParTimeTrialRoadsRuledByLocalPlayer());
-    lpGameStats->SetRoadsRuledCount(1, mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer());
+    lpGameStats->SetRoadsRuledCount(BrnStreetData::E_SCORE_TYPE_TIME, mpStreetManager->GetNumberOfParTimeTrialRoadsRuledByLocalPlayer());
+    lpGameStats->SetRoadsRuledCount(BrnStreetData::E_SCORE_TYPE_CRASH, mpStreetManager->GetNumberOfParShowTimeRoadsRuledByLocalPlayer());
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_TOTALROADSRULED,
                           mpStreetManager->GetNumberOfCompleteRoadsRuledByLocalPlayer());
     lpGameStats->SetTotalRoads(mpStreetManager->GetRoadCount());

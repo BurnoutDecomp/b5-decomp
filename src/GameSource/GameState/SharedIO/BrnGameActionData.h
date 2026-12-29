@@ -168,8 +168,19 @@ struct GameStats
         CGS_ASSERT_AT(leIntValueType >= 0 && leIntValueType < E_INT_VALUE_TYPE_COUNT, "leIntValueType >= 0 && leIntValueType < E_INT_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 445);
         maIntValues[leIntValueType] = liValue;
     }
-    void  SetValue(IdValueType leType, CgsID lValue)   { maIdValues[leType]    = lValue; }
-    void  SetValue(FloatValueType leType, f32 lfValue) { maFloatValues[leType] = lfValue; }
+    // The two setters below and SetRoadsRuledCount carry the range assert of their getters (PS3 copies 0x33855C .. 0x338860). Their
+    // only caller passes constants, so both builds fold the test away. The PS3's lines leave its place: the stores stand at :463, :485
+    // and :494, each one line behind an assert as in SetValue(int) (:444 / :445) and SetTakedownTypeCount (:453 / :454).
+    void  SetValue(IdValueType leIdValueType, CgsID lValue)
+    {
+        CGS_ASSERT_AT(leIdValueType >= 0 && leIdValueType < E_ID_VALUE_TYPE_COUNT, "leIdValueType >= 0 && leIdValueType < E_ID_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 485);
+        maIdValues[leIdValueType] = lValue;
+    }
+    void  SetValue(FloatValueType leFloatValueType, f32 lValue)
+    {
+        CGS_ASSERT_AT(leFloatValueType >= 0 && leFloatValueType < E_FLOAT_VALUE_TYPE_COUNT, "leFloatValueType >= 0 && leFloatValueType < E_FLOAT_VALUE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 494);
+        maFloatValues[leFloatValueType] = lValue;
+    }
 
     s32  GetTakedownTypeCount(ETakedownType leTakedownType) const
     {
@@ -187,7 +198,11 @@ struct GameStats
         CGS_ASSERT_AT(leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 436);
         return maRoadsRuledCounts[leScoreType];
     }
-    void SetRoadsRuledCount(s32 leScoreType, s32 liCount) { maRoadsRuledCounts[leScoreType] = liCount; }
+    void SetRoadsRuledCount(BrnStreetData::ScoreType leScoreType, s32 liValue)
+    {
+        CGS_ASSERT_AT(leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\SharedIO/BrnGameActionData.h", 463);
+        maRoadsRuledCounts[leScoreType] = liValue;
+    }
 
     s32  GetTotalRoads() const        { return miTotalRoads; }
     void SetTotalRoads(s32 liRoads)   { miTotalRoads = liRoads; }

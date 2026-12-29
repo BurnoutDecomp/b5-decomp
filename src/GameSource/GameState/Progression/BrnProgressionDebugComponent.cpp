@@ -11,7 +11,7 @@
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h"       // GetTrafficData / traffic-light region
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // Find-all-drive-thrus achievement
 #include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"             // road-rules tallies / street data
-#include "GameSource/GameState/Offences/BrnStuntManager.h"                         // GetTotalStuntElementCount
+#include "GameSource/GameState/Offences/BrnStuntManager.h"                         // GetMaxJumpCount
 #include "SharedClasses/Progression/BrnProgressionData.h"
 #include "SharedClasses/Progression/BrnProgressionRankData.h"
 #include "SharedClasses/Progression/BrnTrophyUnlockData.h"
@@ -686,13 +686,13 @@ namespace BrnProgression
 
             lString << "\nBillBoards done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) << "\n";
             lString << "BillBoards count: "
-                    << mpProgressionManager->mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) << "\n";
+                    << mpProgressionManager->mpStuntManager->GetMaxStuntCount() << "\n";
             lString << "Jumps done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) << "\n";
             lString << "Jumps count: "
-                    << mpProgressionManager->mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) << "\n";
+                    << mpProgressionManager->mpStuntManager->GetMaxJumpCount() << "\n";
             lString << "Smashes done: " << mpProgressionManager->mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) << "\n";
             lString << "Smashes count: "
-                    << mpProgressionManager->mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) << "\n";
+                    << mpProgressionManager->mpStuntManager->GetMaxSmashCount() << "\n";
 
             lString << "\nTrue Number Of Rivals : " << mpProgressionManager->GetTrueNumberOfRivals() << "\n";
             lString << "Number Of Beaten Rivals : " << mpProgressionManager->GetNumberOfBeatenRivals() << "\n";

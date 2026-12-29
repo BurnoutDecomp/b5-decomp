@@ -101,9 +101,11 @@ namespace BrnGameState
         void OnStuntElement(const BrnTrigger::GenericRegion*, StuntElementType); // :103 (own TU)
         // THIS TU (X360 0x8236EE18): a prop was destroyed - latch it if it sits inside a smash/billboard region.
         void OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosition); // :109
-        int32_t GetMaxJumpCount();                                              // :112 (own TU)
-        int32_t GetMaxSmashCount();                                             // :115 (own TU)
-        int32_t GetMaxStuntCount();                                             // :118 (own TU)
+        // DWARF :112, :115, :118; bodies at :264, :270, :276 (PS3 RenderHUD), six lines apart: a return each, no assert. The three
+        // world totals: ComputeCompletionPercentage 0x8238A198 and GetGameStats 0x8238A6A0 expand them (`lhz` + `extsh`).
+        int32_t GetMaxJumpCount()  { return maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_JUMP]; }
+        int32_t GetMaxSmashCount() { return maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_SMASH]; }
+        int32_t GetMaxStuntCount() { return maiTotalStuntElementCounts[E_STUNT_ELEMENT_TYPE_BILLBOARD]; }
         // DWARF :123, header-inline (body h:285..:287): ARTIST expands it in DrawStuntBreakdown (0x82357674, this path and line).
         int32_t GetMaxStuntElementCountByCounty(StuntElementType leType, BrnWorld::ECounty leCounty)
         {
@@ -160,19 +162,6 @@ namespace BrnGameState
         TriggerQueryManager* GetTriggerQueryManager() const
         {
             return mpTriggerQueryManager;
-        }
-
-        // Additive accessor (FLAG: not its own X360 function -- inlined at the call site).
-        // ProgressionManager::ComputeCompletionPercentage @0x8238A198 reads the three world
-        // totals straight off this manager through its own +0x20944 back-pointer:
-        //     lwzx r10, r29, 0x20944      ; mpStuntManager
-        //     lhz  r11, 0x5C4(r10)        ; [JUMP]      (then 0x5C8 [BILLBOARD], 0x5C6 [SMASH])
-        //     extsh r11, r11              ; SIGNED -- they are the s16 the DWARF declares
-        // and divides the profile's per-type completed counts by them. Exposed BY NAME so the
-        // progression side does not reach into the private layout.
-        s32 GetTotalStuntElementCount(StuntElementType leStuntElementType) const
-        {
-            return maiTotalStuntElementCounts[leStuntElementType];
         }
 
     private:
