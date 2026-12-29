@@ -284,7 +284,7 @@ namespace Attrib
     // DWARF attriblivelink.cpp:307, locals c :309, dataptr :315, collection :316, instance :320, attrib :323, tAttrib :326,
     // sDesc :345, array :356; the definition goes straight into the reference parameter and ARTIST reads it back at every
     // use (0x8280D414 / 0x8280D420 / 0x8280D470 ...).
-    static unsigned char* RetrieveAttribDbDataPointer(const EditSpecifier& editSpec, u64& t, const Definition*& d)
+    unsigned char* RetrieveAttribDbDataPointer(const EditSpecifier& editSpec, u64& t, const Definition*& d)
     {
         Class* c = editSpec.GetClass();
         if (c == NULL)

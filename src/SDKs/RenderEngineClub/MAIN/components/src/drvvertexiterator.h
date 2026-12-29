@@ -102,10 +102,10 @@ namespace renderengine
         const rw::math::vpu::VecFloat lY = v.GetY();
         const rw::math::vpu::VecFloat lZ = v.GetZ();
         const rw::math::vpu::VecFloat lW = v.GetW();
-        __stvewx(lX.mV, m_dest, 4);
-        __stvewx(lY.mV, m_dest, 8);
-        __stvewx(lZ.mV, m_dest, 12);
-        __stvewx(lW.mV, m_dest, 16);
+        __stvewx(lX.mV, static_cast<u8*>(m_dest) + 4, 0);
+        __stvewx(lY.mV, static_cast<u8*>(m_dest) + 8, 0);
+        __stvewx(lZ.mV, static_cast<u8*>(m_dest) + 12, 0);
+        __stvewx(lW.mV, static_cast<u8*>(m_dest) + 16, 0);
         m_dest = static_cast<u8*>(m_dest) + 16;
     }
 

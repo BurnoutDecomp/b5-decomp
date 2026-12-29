@@ -1,3 +1,5 @@
+// DWARF _compile/BrnMathUnity.cpp lists eathread's kTimeoutImmediate before the math constants.
+#include "SDKs/EATech/eathread/eathread.h"
 #include "GameSource/Math/BrnMathUtils.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
