@@ -36,6 +36,10 @@ namespace {
         RtlEnterCriticalSection(&pMutex->mCriticalSection);
         return ++pMutex->mnLockCount;
     }
+    void MutexDestroy(void* pStorage) // 82AD5078: RtlDeleteCriticalSection is a no-op in the actual XDK
+    {
+        RtlDeleteCriticalSection(&static_cast<PPMMutex*>(pStorage)->mCriticalSection);
+    }
     int MutexUnlock(void* pStorage) // 82B4D7D8
     {
         PPMMutex* pMutex = static_cast<PPMMutex*>(pStorage);
@@ -902,6 +906,9 @@ void GeneralAllocator::ClearFastBins() // 82B4FC70
         Init(0, 0, true, false, 0, 0);
 }
 
+// ARTIST 0x82B500F8 is not optimised: every local is stored and read again (0x82B50104, 0x82B50130, 0x82B501E8) and the one-line
+// helpers are called, in an object that is /Os everywhere else.
+#pragma optimize("", off)
 bool GeneralAllocator::Shutdown() // 82B500F8
 {
     if (mNotifyInitState == 1)
@@ -917,8 +924,8 @@ bool GeneralAllocator::Shutdown() // 82B500F8
         if (GetFastBinChunksExist()) ClearFastBins();
         while (mHeadMMapChunk.mpNextChunk != &mHeadMMapChunk)
         {
-            Chunk* pList = mHeadMMapChunk.mpNextChunk;
-            FreeInternal(GetDataPtrFromChunkPtr(GetMMapChunk(pList)));
+            const Chunk* const pChunk = GetMMapChunk(mHeadMMapChunk.mpNextChunk);
+            FreeInternal(GetDataPtrFromChunkPtr(pChunk));
         }
         while (mHeadCoreBlock.mpNextCoreBlock != &mHeadCoreBlock)
         {
@@ -935,11 +942,11 @@ bool GeneralAllocator::Shutdown() // 82B500F8
         void* pMutex = mpMutex;
         mpMutex = 0;
         MutexUnlock(pMutex);
-        // RtlDeleteCriticalSection is a no-op in the actual XDK.
-        RtlDeleteCriticalSection(&static_cast<PPMMutex*>(pMutex)->mCriticalSection);
+        MutexDestroy(pMutex);
     }
     return true;
 }
+#pragma optimize("", on)
 GeneralAllocator::~GeneralAllocator() { Shutdown(); }
 
 void* GeneralAllocator::MallocInternal(size_t nSize, int nAllocationFlags) // 82B502C0

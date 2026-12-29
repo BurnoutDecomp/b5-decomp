@@ -737,7 +737,9 @@ s32 SocketInfo(SocketT* pSocket, s32 iInfo, s32 iData, void* pBuf, s32 iLen)
     return -1;
 }
 
-// ARTIST82B2C5F8: install the socket's real callback and idle interval.
+// Install the socket's real callback and idle interval. ARTIST 0x82B2C5F8 is not optimised: the five parameters are stored and
+// read again before each use, in an object that is /Os everywhere else.
+#pragma optimize("", off)
 s32 SocketCallback(SocketT* entry, s32 flags, s32 interval, void* context,
                                s32 (*callback)(SocketT*, s32, void*))
 {
@@ -747,6 +749,7 @@ s32 SocketCallback(SocketT* entry, s32 flags, s32 interval, void* context,
     entry->callback = callback;
     return 0;
 }
+#pragma optimize("", on)
 
 // ARTIST 0x82B2C648 (DirtySDK's SocketControl, dirtynetwin.c). The options are tested one by one in ARTIST's order (0x82B2C670..0x82B2CBA0),
 // an if-chain over the sorted codes (a switch compiles to a binary search). The 'poll' sets are the XDK's FD_ZERO / FD_SET macros
