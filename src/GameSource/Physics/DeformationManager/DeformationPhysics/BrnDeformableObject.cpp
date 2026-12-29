@@ -1419,7 +1419,7 @@ namespace Deformation
             mau8WheelToSensorMap[liWheelIndex] = lu8MinDistanceSensorIndex;
 
             // The wheel's sphere stands half its radius above the hub (DWARF :915..:918).
-            VecFloat lvfRadius = mpDeformationSpec->GetWheelSpec(leWheelIndex)->mScale.GetX() * vpu::GetVecFloat_Half();
+            VecFloat lvfRadius = mpDeformationSpec->GetWheelSpec(liWheelIndex)->mScale.GetX() * vpu::GetVecFloat_Half();
             Vector3 lMoveUp = vpu::GetVector3_YAxis() * lvfRadius * vpu::GetVecFloat_Half();
             s32 liSphereIndex = mpDeformationSpec->GetNumDeformationSensors() + liWheelIndex;
             maWorldSensorSpheres[liSphereIndex].Set(lWheelPosition + lMoveUp, lvfRadius);
@@ -3411,8 +3411,12 @@ namespace Deformation
     {
         CGS_ASSERT_AT(mbActive, "mbActive", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 3110);
 
-        Matrix44Affine lVehicleTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();       // :3112
-        s32            liNumDeformationSensors = mpDeformationSpec->GetNumDeformationSensors();    // :3113
+        Matrix44Affine lVehicleTransform;         // :3112
+        s32            liNumDeformationSensors;   // :3113
+
+        // The PS3 reads the count on :3115 and the vehicle's transform on :3116.
+        liNumDeformationSensors = mpDeformationSpec->GetNumDeformationSensors();
+        lVehicleTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
 
         CgsDev::PerfMonCpu::StartMonitor(siUpdateWorldSpheres);
 

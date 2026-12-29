@@ -338,21 +338,14 @@ namespace Deformation
 			if ( maStoredContacts[liIndex].IsVehicleContact() )
 			{
 				maStoredContacts[liIndex] = maStoredContacts[mi32NumStoredContacts - 1];
-				--liIndex;
 				--mi32NumStoredContacts;
+				--liIndex;
 			}
 		}
 
-
-
-
-
-		// Post-physics scratch reset.
-		mImpulseContact.mfImpactTimeInFrame = 100.0f;   // disarm (walls leg 4 rename)
-		CgsPhysics::PhysicsSimulationIO::OutContactSpy& lrSpy = mContactSpy;
-		lrSpy.mFrictionStress.SetZero();
-		lrSpy.mNormalStress.SetZero();
-		lrSpy.muTag = 0;   // spy reset (walls leg 4 rename)
+		// Post-physics scratch reset (PS3 :336, :337).
+		mImpulseContact.mfImpactTimeInFrame = 100.0f;   // 0x820049E0
+		mContactSpy.Clear();
 	}
 }
 }
