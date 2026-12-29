@@ -1,5 +1,5 @@
 // BrnPhysicsUnity2: one of ARTIST's unity translation units (DWARF compile unit BrnPhysicsUnity2.cpp),
-// ARTIST 0x825B5098-0x8264AD10. Each member also compiles on its own; this file holds only their includes.
+// ARTIST 0x825B5098-0x8264AD10. Each member also compiles on its own; this file holds only their includes and one placeholder.
 // Include form from ARTIST's __FILE__ strings (0x82091150: ...gamesource\unity\../Physics/VehicleManager/BrnVehicleManager.cpp).
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 117/129 transitions forward);
@@ -92,6 +92,12 @@
 #include "../Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnImpulsePasser.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.cpp"
+
+// PLACEHOLDER, not original code. From PhysicalBodyPart::LimitVelocities on (0x825BA774), ARTIST's functions of this unit read every
+// 0.8 through KF_JOINT_ANGLE_BREAK_EXTENT (BrnArticulatedJointPool.h, 0x8208F9C8). The compiler does that only when a function
+// compiled before them reads the constant; the linker then dropped that function, and no build shows it. This one only takes its
+// place: it is never called and does not reach the image. The header's inline placeholder is never compiled, so it cannot do it.
+namespace BrnPhysics { namespace Vehicle { f32 PlaceholderReader_KF_JOINT_ANGLE_BREAK_EXTENT_Compiled() { return KF_JOINT_ANGLE_BREAK_EXTENT; } } }
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.cpp"
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart_Remove.cpp"  // holds functions of BrnPhysicalBodyPart.cpp (x360 tree split)
 #include "../Physics/DeformationManager/DeformationPhysics/BrnPhysicalWheel.cpp"
