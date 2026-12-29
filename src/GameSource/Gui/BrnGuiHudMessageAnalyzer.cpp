@@ -633,12 +633,12 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
     if (mpGuiCache->GetPlayerActiveRaceCarIndex() == lpTakedown->meAggressorIndex)
     {
         // The local player dealt the takedown. Abort an in-progress wreck message.
+        GuiHudMessage lMessage;
         AbortWreckedMessage();
 
         if (lpTakedown->mbMarkedManTakeDown)
         {
             // Marked-man scalp collected: DWARF locals leVictimActiveRaceCarIndex (cpp:2295) / lbSuccess (:2296).
-            GuiHudMessage lMessage;
             const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lpTakedown->meVictimIndex;
             bool lbSuccess = true;
             lMessage.Construct("DTGotScalp");
@@ -649,7 +649,6 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
         else if (meCrashEntryState == 2 || mpGuiCache->IsOnlineStartInProgress())
         {
             // Fire immediately.
-            GuiHudMessage lMessage;
             ConstructTakedownMessage(&lMessage, lpTakedown);
             TriggerMessage(&lMessage);
             mbTakedownMessagePending = false;
@@ -664,56 +663,65 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
     else if (lpTakedown->meVictimIndex == mpGuiCache->GetPlayerActiveRaceCarIndex())
     {
         // The local player was taken down. Abort an in-progress wreck message.
+        GuiHudMessage lMessage;
         AbortWreckedMessage();
 
         if (lpTakedown->mbMarkedManTakeDown)
         {
             // Scalped by a marked man: DWARF locals leAggressorActiveRaceCarIndex (cpp:2336) / lbSuccess (:2337).
-            GuiHudMessage lMessage;
             const EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedown->meAggressorIndex;
             bool lbSuccess = true;
             lMessage.Construct("DTScalped");
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, GetOnlineName(leAggressorActiveRaceCarIndex, &lbSuccess));
-            if (lbSuccess)
-                TriggerMessage(&lMessage);
+            if (!lbSuccess)
+            {
+                return;
+            }
         }
         else
         {
-            // DWARF cpp:2333 lMessage / cpp:2349 lacTEMPCarThatTookThePlayerDownName.
-            GuiHudMessage lMessage;
+            // DWARF local lacTEMPCarThatTookThePlayerDownName (cpp:2349).
             char lacTEMPCarThatTookThePlayerDownName[13];
             CgsIDUnCompress(lpTakedown->mAggressorCarID, lacTEMPCarThatTookThePlayerDownName);
             lMessage.Construct("TDBdGeneral");
-            TriggerMessage(&lMessage);
         }
+        TriggerMessage(&lMessage);
     }
     else if (!mpGuiCache->IsOnlineStartInProgress() || mpGuiCache->GetOnlinePlayerCount() != 0)
     {
         // A third party's takedown seen from a spectating local player.
-        const char* lpcMessageId;
-        if (lpTakedown->meTakedownType == BrnGameState::E_TAKEDOWN_VERTICAL)
-            lpcMessageId = "AggDrFlttns";
-        else if (lpTakedown->mbSettledScore)
-            lpcMessageId = "AggDrGtRevOn";
-        else
-            lpcMessageId = "AggDrTksDown";
-
         GuiHudMessage lMessage;
-        lMessage.Construct(lpcMessageId);
+        if (lpTakedown->meTakedownType == BrnGameState::E_TAKEDOWN_VERTICAL)
+        {
+            lMessage.Construct("AggDrFlttns");
+        }
+        else if (lpTakedown->mbSettledScore)
+        {
+            lMessage.Construct("AggDrGtRevOn");
+        }
+        else
+        {
+            lMessage.Construct("AggDrTksDown");
+        }
 
         CGS_ASSERT_AT(lpTakedown->meAggressorIndex != lpTakedown->meVictimIndex,
                    "lpTakedown->meAggressorIndex != lpTakedown->meVictimIndex", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2514);
 
         if (mpGuiCache->IsOnlineStartInProgress())
         {
+            // DWARF lists lacBuffer (cpp:2383) and lpcString (:2384) here; neither build keeps a use of them.
+            char                 lacBuffer[1024];
+            CgsUnicode::CgsUtf8* lpcString;
             // DWARF locals leAggressorActiveRaceCarIndex (cpp:2385) / leVictimActiveRaceCarIndex (:2386): both
             // are read before the first AddGamerTagToMessage call (ARTIST 0x8251C760 / 0x8251C768).
             const EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedown->meAggressorIndex;
             const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lpTakedown->meVictimIndex;
-            if (AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME", leAggressorActiveRaceCarIndex) &&
-                AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME2", leVictimActiveRaceCarIndex))
+            if (AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME", leAggressorActiveRaceCarIndex))
             {
-                TriggerMessage(&lMessage);
+                if (AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME2", leVictimActiveRaceCarIndex))
+                {
+                    TriggerMessage(&lMessage);
+                }
             }
         }
     }

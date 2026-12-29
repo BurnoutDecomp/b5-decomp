@@ -91,19 +91,13 @@ namespace Attrib
     // (child of node i is 2i+1 / 2i+2 by the compare), the handler table parallel to it.
     ITypeHandler* TypeDesc::Lookup(u64 luType)
     {
-        if (kTypeHandlerCount == 0u)
-            return NULL;
-        u32 luIndex = 0;
-        for (;;)
+        unsigned int index = 0;
+        while (index < kTypeHandlerCount && kTypeHandlerIds[index] != luType)
         {
-            const u64 luKey = kTypeHandlerIds[luIndex];
-            if (luKey == luType)
-                break;
-            luIndex = 2u * luIndex + (luKey < luType ? 1u : 0u) + 1u;
-            if (luIndex >= kTypeHandlerCount)
-                return NULL;
+            unsigned int branch = kTypeHandlerIds[index] < luType ? 1 : 0;
+            index = 2 * index + branch + 1;
         }
-        return (luIndex < kTypeHandlerCount) ? kTypeHandlers[luIndex] : NULL;
+        return index < kTypeHandlerCount ? kTypeHandlers[index] : NULL;
     }
 
     // TypeDesc::NameToType @0x821F0150 -- the full 64-bit key (StringToKey64); the earlier

@@ -1473,7 +1473,7 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
     {
         f32 lfTimestep = lrSharedInfo.mTimestep.Get(GetTimestepType());
         lCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
-        f32 lfTimeStepMod = lfTimestep * 60.0f;
+        f32 lfTimeStepMod = (lfTimestep * 60.0f);
 
         Vector3          lPlayerMovementDirection;
         const ::VecFloat lvfPlayerSpeed = rw::math::vpu::NormalizeReturnMagnitude(lrSharedInfo.mPlayerInfo.mRaceCarState.mLinearVelocity, lPlayerMovementDirection);

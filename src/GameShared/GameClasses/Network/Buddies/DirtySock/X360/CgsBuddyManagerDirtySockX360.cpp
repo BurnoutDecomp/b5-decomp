@@ -526,23 +526,11 @@ namespace CgsNetwork
 
         // The destination texture for the current buddy (stride == sizeof NetworkTexture).
         NetworkTexture* lpTexture = mpDownloadTextures + miCurrentProfile;
-        const u32 luHeight = static_cast<u32>(lpTexture->GetHeight());   // +0x0C
-        u8*       lpPixels  = reinterpret_cast<u8*>(lpTexture->GetTexture()); // +0x14
-        const u32 luPitch   = static_cast<u32>(lpTexture->GetStride());
-
-        // The picture key for this buddy. The record base is the pSettings pointer
-        // the XDK filled into the downloaded results buffer (asm: lwz r10, 0x2C(this)
-        // == mpProfileSettings), NOT the caller's per-picture flag array (mpGamerPicKeys
-        // @+0x20, which UpdatePictureDownload writes). Records are 40 bytes, with the
-        // gamercard picture key at +0x18 (asm: 40*(cur-first) + *(this+0x2C) + 0x18).
-        PXUSER_PROFILE_SETTING lpProfileSettings = static_cast<PXUSER_PROFILE_SETTING>(mpProfileSettings);
-        PXUSER_DATA lpPictureKey = &lpProfileSettings[miCurrentProfile - miFirstProfileInThisRequest].data;
-
-        // The local's name is the assert text's (ARTIST 0x8288CE20 streams "lDwErr == ERROR_IO_PENDING").
-        // STUCK 97.3: ARTIST sets r6 / r5 / r4 before the `mr r7,r28; mr r8,r30` pair, ours the pair first
-        // (no local, argument or statement-order variant moved it).
+        // The four values are passed as they are read: with the pitch in a local first, r7 and r8 are set in the other order (ARTIST 0x8288CDD8).
         const u32 lDwErr = XUserReadGamerPictureByKey(
-            lpPictureKey, FALSE, lpPixels, luPitch, luHeight, reinterpret_cast<PXOVERLAPPED>(&mGamerPicOverlapped));
+            &static_cast<PXUSER_PROFILE_SETTING>(mpProfileSettings)[miCurrentProfile - miFirstProfileInThisRequest].data, FALSE,
+            reinterpret_cast<u8*>(lpTexture->GetTexture()), lpTexture->GetStride(), lpTexture->GetHeight(),
+            reinterpret_cast<PXOVERLAPPED>(&mGamerPicOverlapped));
         CGS_ASSERT_AT(lDwErr == ERROR_IO_PENDING,
             "lDwErr == ERROR_IO_PENDING",
             CGS_ARTIST_FILE, 481 /* ARTIST 0x8288CE20 */);

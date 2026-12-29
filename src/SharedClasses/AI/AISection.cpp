@@ -151,7 +151,8 @@ namespace BrnAI
         VecFloat lfR;
         VecFloat lfS;
 
-        for (s32 liCornerIndex = 0; liCornerIndex < KI_AI_SECTION_EDGES; ++liCornerIndex)
+        // The step advances the corner and the edge's start together: ARTIST counts at 0x82677548, between the two copies.
+        for (s32 liCornerIndex = 0; liCornerIndex < KI_AI_SECTION_EDGES; ++liCornerIndex, lfAX = lfBX, lfAY = lfBY)
         {
             lfBX = GetCornerX(liCornerIndex);
             lfBY = GetCornerZ(liCornerIndex);
@@ -173,8 +174,6 @@ namespace BrnAI
                 }
             }
 
-            lfAX = lfBX;
-            lfAY = lfBY;
         }
 
         return false;
