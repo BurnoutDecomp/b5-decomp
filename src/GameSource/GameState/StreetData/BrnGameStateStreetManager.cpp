@@ -2003,7 +2003,9 @@ namespace BrnGameState
                     lNodeVector = rw::math::fpu::Normalize( lNextNodePos - lNodePos );
                     CGS_ASSERT_AT( rw::math::fpu::IsValid( lNodeVector ), "RwMathFPU::IsValid( lNodeVector )" , CGS_ARTIST_FILE, 1479);
 
-                    lfDot = rw::math::fpu::Dot( lNodeVector, mCurrentPlayerSectionExitRight );
+                    // Written out: DWARF lists no Dot here and the PS3 puts the three products on this one line (:1467).
+                    lfDot = lNodeVector.x * mCurrentPlayerSectionExitRight.x + lNodeVector.y * mCurrentPlayerSectionExitRight.y
+                        + lNodeVector.z * mCurrentPlayerSectionExitRight.z;
                     if ( lfDot < 0.0f )
                     {
                         liLeftRoadIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;

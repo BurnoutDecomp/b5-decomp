@@ -174,6 +174,13 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
 // ----------------------------------------------------------------------------
 __forceinline bool DeveloperChallengeManager::IsChallengeCompleted(s32 liChallengeIndex) const
 {
+    // The range pair of SetChallengeCompleted (:682 / :683, three lines above its :685 / :686), here three lines above :664 / :665.
+    // Every caller passes a constant, so ARTIST folds both away; what stays is the order in which OnTakedown 0x8238E208 hoists
+    // StrStream's two vtables behind CgsFastBitArray.h's path (0x8238E3A4..0x8238E3BC).
+    CGS_ASSERT_STREAM_AT(liChallengeIndex >= 0, "Out of range developer challnge" << liChallengeIndex << ".\n",
+                         CGS_ARTIST_FILE, 661);
+    CGS_ASSERT_STREAM_AT(liChallengeIndex < E_DEV_CHALLENGE_COUNT, "Out of range developer challnge" << liChallengeIndex << ".\n",
+                         CGS_ARTIST_FILE, 662);
     CGS_ASSERT_AT(mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 664);
     CGS_ASSERT_AT(mpProgressionManager->GetProfile(), "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
     return mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(liChallengeIndex);
