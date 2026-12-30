@@ -183,7 +183,7 @@ public:
     void RenderHardNoGoMap(RacingLine* lpRacingLine);                               // :190 @0x82790278 [PARK]
     bool GetPointFarAhead(RacingLine* lpRacingLine, f32 lfDistanceAhead, Vector2 lFrom2D,
                           Vector2& lrOutPosition, Vector2& lrOutDirection);         // :198 @0x827900A0 [R2]
-    void DrawCentreLine(RacingLine* lpRacingLine, Vector2 lPosition);               // :203 [PARK]
+    void DrawCentreLine(RacingLine* lpRacingLine, Vector2 lPlayerDirection);        // :203
     void RenderSectionDetails(RacingLine* lpRacingLine, Vector2 lPosition);         // :208 [PARK]
     bool SpreadHNGBackOneStep(RacingLine* lpRacingLine);                            // :212 @0x8278F680 [R2]
 

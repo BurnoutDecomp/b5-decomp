@@ -216,6 +216,7 @@ protected:
     virtual ~AptScriptFunctionBase() {}
 
     friend class AptActionInterpreter;   // reads mpParentAnim directly (ARTIST 0x82B03310, 0x82B0361C)
+    friend class AptCIH;                 // queueClipEvents takes the address of mpCIH (ARTIST 0x82AF26E8)
 
     // +0x20 -- the bound character-instance-handle value (AddRef'd; "CIH").
     AptValue* mpCIH;

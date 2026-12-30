@@ -1483,25 +1483,27 @@ bool AptCIH::queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferre
                 if (pValue && pValue->getIsDefined())
                 {
                     AptScriptFunctionBase* pFunction = static_cast<AptScriptFunctionBase*>(pValue);
-                    if (pFunction->GetCIH() != this)
+                    if (pFunction->mpCIH != this)
                     {
                         // The handler was found on another clip: this one gets its own copy, which belongs to that clip's animation.
-                        AptScriptFunctionBase* const pOriginal = pFunction;
-                        pFunction = pFunction->Duplicate(this);
-                        AptCIH* pCIH = static_cast<AptCIH*>(pOriginal->GetCIH());
-                        static_cast<AptCIH*>(pFunction->GetParentAnim())->DecZombieCount();
-                        pFunction->GetParentAnim()->Release();
-                        pFunction->SetParentAnim(pCIH->GetRootAnimation());
-                        static_cast<AptCIH*>(pFunction->GetParentAnim())->IncZombieCount();
-                        pFunction->GetParentAnim()->AddRef();
-                        pFunction->setGCRoot(1);
+                        // ARTIST keeps the address of the first function's CIH (0x82AF26E8) over the call, puts the copy where the value was
+                        // (0x82AF270C) and reads the CIH through the address (0x82AF2710).
+                        AptValue*& rpCIH = pFunction->mpCIH;
+                        pValue = pFunction->Duplicate(this);
+                        AptCIH* pCIH = static_cast<AptCIH*>(rpCIH);
+                        static_cast<AptCIH*>(static_cast<AptScriptFunctionBase*>(pValue)->GetParentAnim())->DecZombieCount();
+                        static_cast<AptScriptFunctionBase*>(pValue)->GetParentAnim()->Release();
+                        static_cast<AptScriptFunctionBase*>(pValue)->SetParentAnim(pCIH->GetRootAnimation());
+                        static_cast<AptCIH*>(static_cast<AptScriptFunctionBase*>(pValue)->GetParentAnim())->IncZombieCount();
+                        static_cast<AptScriptFunctionBase*>(pValue)->GetParentAnim()->AddRef();
+                        static_cast<AptScriptFunctionBase*>(pValue)->setGCRoot(1);
                     }
 
                     if (saClipEvents[nEvent].nEventMask == 0x4000 || saClipEvents[nEvent].nEventMask == 0x2000
                         || saClipEvents[nEvent].nEventMask == 0x1)
-                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionBack(this, pFunction, 0, nFrameId);
+                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionBack(this, pValue, 0, nFrameId);
                     else
-                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionFront(this, pFunction, 0, nFrameId);
+                        GetTargetSim()->GetAnimationTarget()->mpActionQueue->AddFunctionFront(this, pValue, 0, nFrameId);
                     bResult = true;
                 }
             }

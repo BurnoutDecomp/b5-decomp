@@ -64,6 +64,8 @@
 #include "SharedClasses/AI/AISectionsResourceType.h"     // AISection / AISectionsData
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT + Begin/Fire/End
 #include "GameShared/GameClasses/Development/CgsStrStream.h"          // CgsDev::StrStream
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"   // DebugInterface (DrawCentreLine)
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // Start/StopMonitor
 
 // FOLDED FROM BrnRacingLineGenerator_Curve.cpp
@@ -1663,6 +1665,92 @@ s32 RacingLineGenerator::GetNearSectionID(RacingLine* lpRacingLine, Vector2 lVPU
 
     CgsDev::PerfMonCpu::StopMonitor(miGenerateInSectionPM);
     return BrnWorld::KI_INVALID_SECTION_INDEX;
+}
+
+// =================================================================================================
+// DrawCentreLine  (DWARF :1601; PS3 0x9F7414)
+//
+// Debug arrows along the cached centre line, green where the road runs in the player's direction and red where it does not.
+// ARTIST holds no copy: its linker dropped the uncalled function, but the 0.85 it reads stands at 0x820C7EC8, behind the strings of
+// InitialiseRacingLine, and AIDriver::HardShoulderSpeed (0x827930EC) reads that word. The body is the PS3 build's, line by line.
+// Constants, from the PS3's words (ARTIST has no reader left): 0.34 0x1016204, 0.1 0x1015140, 2.0 0x1015128, 1.5 0x1015390,
+// 0.25 0x1015314, 6.0 0x10155C0, 0.85 0x10161F8, the difference to 0.5 0x10161FC, 255.0 0x1016200.
+// =================================================================================================
+void RacingLineGenerator::DrawCentreLine(RacingLine* lpRacingLine, Vector2 lPlayerDirection)
+{
+    s32 liIndex;
+    CgsDev::DebugInterface lDebugInterface;
+
+    for (liIndex = lpRacingLine->mFirstSectionInCache; liIndex < lpRacingLine->mLastSectionInCache; ++liIndex)   // :1609
+    {
+        Vector3 lA3D;
+        Vector3 lB3D;
+        Vector3 lC3D;
+        Vector3 lD3D;
+        SectionData* lpCurrentSectionData = GetSectionPointer(lpRacingLine, liIndex);
+        Vector2 lInVector;
+        Vector2 lOutVector;
+        GenerateInOutVectors(lpRacingLine, liIndex, lInVector, lOutVector);                                      // :1623
+        Vector2 lVertA = lpCurrentSectionData->GetSectionEntrance();
+        Vector2 lVertB = lpCurrentSectionData->GetSectionExit();
+        f32 lfDrawInterp;
+
+        for (lfDrawInterp = 0.0f; lfDrawInterp < 1.0f; lfDrawInterp += 0.34f)                                    // :1630
+        {
+            Vector2 lA, lB, lC;
+            GetSimpleHermite(lVertA, lVertB, lInVector, lOutVector, VecFloat(lfDrawInterp + 0.1f), lA);          // :1634
+            GetSimpleHermite(lVertA, lVertB, lInVector, lOutVector, VecFloat(lfDrawInterp), lB);                 // :1635
+
+            Vector2 lStep = lB - lA;
+            if (!rw::math::vpu::IsZero(lStep))
+            {
+                lStep = rw::math::vpu::Normalize(lStep) * 2.0f;
+                lB = lA + lStep * 1.5f;                                                                          // :1649
+                lC = lA + lStep;
+
+                Vector3 lPerp;
+                f32 lfTurning = rw::math::vpu::Cross(lStep, lPlayerDirection);
+                lPerp.SetX((lB.Y() - lA.Y()) * 0.25f);
+                lPerp.SetY(lfTurning);
+                lPerp.SetZ((lA.X() - lB.X()) * 0.25f);
+                lPerp = rw::math::vpu::Normalize(lPerp);
+
+                Convert2DVectorTo3D(lA, lpRacingLine->mCarPos.GetY() + 6.0f, lA3D);                              // :1663
+                Convert2DVectorTo3D(lB, lpRacingLine->mCarPos.GetY() + 6.0f, lB3D);
+                Convert2DVectorTo3D(lC, lpRacingLine->mCarPos.GetY() + 6.0f, lC3D);
+                Convert2DVectorTo3D(lB, lpRacingLine->mCarPos.GetY() + 6.0f, lD3D);
+                lB3D += lPerp;
+                lD3D -= lPerp;
+
+                f32 lfAheadness = rw::math::vpu::Dot(lPlayerDirection, -lStep);                                  // :1671
+                u8 liGreen;
+                u8 liRed;
+                const f32 KF_START_FADE_OUT = 0.85f;                                                             // :1676
+                const f32 KF_END_FADE_OUT = 0.5f;                                                                // :1677
+                if (lfAheadness > KF_START_FADE_OUT)                                                             // :1679
+                {
+                    liGreen = 255;
+                    liRed = 0;
+                }
+                else if (lfAheadness > KF_END_FADE_OUT)                                                          // :1684
+                {
+                    f32 lfInterp;
+                    lfInterp = (KF_START_FADE_OUT - lfAheadness) / (KF_START_FADE_OUT - KF_END_FADE_OUT);        // :1690
+                    liGreen = static_cast<u8>(rw::math::vpu::Lerp(VecFloat(0.0f), VecFloat(255.0f), VecFloat(lfInterp)).GetFloat());
+                    liRed = static_cast<u8>(rw::math::vpu::Lerp(VecFloat(255.0f), VecFloat(0.0f), VecFloat(lfInterp)).GetFloat());
+                }
+                else
+                {
+                    liGreen = 0;
+                    liRed = 255;
+                }
+
+                lDebugInterface.GetRender().DrawSolidQuad(lA3D, lB3D, lC3D, lD3D, rw::RGBA(liRed, liGreen, 0, 255));                      // :1700
+                lDebugInterface.GetRender().DrawSolidQuad(lA3D, lD3D, lC3D, lB3D, rw::RGBA(liRed, liGreen, 0, 255));
+                lDebugInterface.GetRender().DrawQuad(lA3D, lB3D, lC3D, lD3D, rw::RGBA(liRed, liGreen, 0, 255));
+            }
+        }
+    }
 }
 
 // =================================================================================================
