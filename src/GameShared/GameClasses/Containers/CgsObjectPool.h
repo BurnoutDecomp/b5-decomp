@@ -78,17 +78,11 @@ public:
     // DWARF CgsObjectPool.h:157 `bool Prepare()` (:143 Construct, :150 Destruct, :165 Release, :172 Clear). The
     // pass ARTIST runs between Construct and Clear in HUDMessageLogic::Construct (0x8236F580..0x8236F5AC: the
     // occupancy clear, the descending free-queue refill and the free count) is Clear()'s own sequence.
-    // Written out rather than calling Clear: where an owner runs Prepare, ARTIST keeps the fill as a loop however small N
-    // is (4 at 0x826FAA98, 7 at 0x82338B68, 8 at 0x8223DBF8), while every Clear of a small pool is unrolled into N stores
-    // (0x8232D0AC, 0x82366558). The XDK leaves a loop alone when its bound stands on the left of the comparison.
+    // DWARF gives Prepare no local and Clear the loop's liI, so Prepare calls Clear. Where an owner runs it, ARTIST keeps the fill as a loop
+    // however small N is (4 at 0x826FAA98, 7 at 0x82338B68, 8 at 0x8223DBF8): those owners assert its result, which folds away.
     bool Prepare()
     {
-        mObjectsAllocated.UnSetAll();
-        for (s32 liI = 0; N > liI; ++liI)
-        {
-            maiObjectFreeQueue[liI] = static_cast<TIndex>(N - 1 - liI);
-        }
-        miNumObjectsFree = N;
+        Clear();
         return true;
     }
 

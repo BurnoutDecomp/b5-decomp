@@ -83,7 +83,9 @@ StateManager::StateManager()
     meStatePrepareState = E_STATE_PREPARE_STATE_CREATE;
 
     mContentPool.Construct();
-    mContentPool.Prepare();
+    // The assert on Prepare's result is always true and leaves no code, but it keeps the pool's fill a loop (0x826FAA98). ITS TEXT IS OURS: the
+    // checked expression, as in ARTIST's "mResultsQueue.Prepare()" (0x82007FE4). Allowed by the maintainer for ObjectPool::Prepare alone.
+    CGS_ASSERT(mContentPool.Prepare(), "mContentPool.Prepare()");
 }
 
 const Content* StateManager::GetContent(CgsSound::Playback::Name lName) const

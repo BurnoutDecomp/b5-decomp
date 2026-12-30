@@ -166,9 +166,11 @@ namespace Camera
     // ------------------------------------------------------------------------
     bool BehaviourManager::Prepare()
     {
-        mLargeBehaviourPool.Prepare();      // free queue @+32016, count @+32048
-        mSmallBehaviourPool.Prepare();      // free queue @+64080, count @+64160
-        mBehaviourHelperPool.Prepare();     // free queue @+74928, count @+75040
+        // The assert on Prepare's result is always true and leaves no code, but it keeps the pool's fill a loop (0x8223DBF8). ITS TEXT IS OURS: the
+        // checked expression, as in ARTIST's "mResultsQueue.Prepare()" (0x82007FE4). Allowed by the maintainer for ObjectPool::Prepare alone.
+        CGS_ASSERT(mLargeBehaviourPool.Prepare(), "mLargeBehaviourPool.Prepare()");
+        CGS_ASSERT(mSmallBehaviourPool.Prepare(), "mSmallBehaviourPool.Prepare()");
+        CGS_ASSERT(mBehaviourHelperPool.Prepare(), "mBehaviourHelperPool.Prepare()");
 
         mfLastHandbrakeTime = FLT_MAX;   // +91072 (FLT_MAX)
         return true;

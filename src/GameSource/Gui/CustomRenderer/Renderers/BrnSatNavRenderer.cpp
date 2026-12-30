@@ -774,8 +774,10 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
     u32     luNumRenderedIcons;
     bool    lbFiltered;
     Vector3 lv3Position;
-    Vector2 lv2PositionFlattenedWorldSpace;
-    Vector2 lv2PositionPosScreenSpace;
+    // Nobody reads these two. DWARF gives their names and types (:1027, :1028); that both start at zero is OUR ASSUMPTION: no build shows a
+    // value, and ARTIST's registers at 0x8245FAA0..0x8245FAD8 need both to have one. Allowed by the maintainer for this function alone.
+    Vector2 lv2PositionFlattenedWorldSpace(0.0f, 0.0f);
+    Vector2 lv2PositionPosScreenSpace(0.0f, 0.0f);
     Vector2 lv2PositionPosNormalised;
     Vector3 lv3PlayerPos = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;   // ARTIST 0x8245FA48, before the gate
     f32     lfClosestIconMagnitudeSquared = rw::math::fpu::MAX_FLOAT;          // 0x8204F664, loaded again at the last test
