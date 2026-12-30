@@ -718,8 +718,12 @@ int GinsuPlayer::PlayHandler(Command *pCommand)
 // channel 2 is crossfade staging and channel 3 is resampler scratch. (Channel 1 is not
 // touched by this body.)
 // -------------------------------------------------------------------------------------
-int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
+BufferStatus GinsuPlayer::Process(PlugIn *pPlugIn, Mixer *ctx, bool /*isLastInput*/)
 {
+    GinsuPlayer *self = static_cast<GinsuPlayer *>(pPlugIn);
+    // Local constants and signature of the X360 audio debug data. Both are floats: ARTIST adds the second widened to a double (0x8268C500).
+    static const f32 XFADE_INTERVAL = 0.0005f;    // 0x820ADBF8
+    static const f32 NOJUMP_INTERVAL = 0.01f;
     if (!self->mPlaying)
         return BUFFERSTATUS_UNAVAILABLE;
 
@@ -746,7 +750,7 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
     SampleBuffer *lpDst = ctx->mpDstBuffer;
     f32 *lpScratch = lpDst->LockChannel(CHANNEL_FOR_RESAMPLE_BUFFER);
 
-    int xfadeSamples = static_cast<int>(self->mSampleRate * OVERLAP_DURATION);
+    int xfadeSamples = static_cast<int>(self->mSampleRate * XFADE_INTERVAL);
     int liProduced = 0;
 
     // ---- the periodic cycle jump ---------------------------------------------------
@@ -803,7 +807,7 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
             liNewPos = self->mPlaybackPos;   // too close to be worth jumping
         }
 
-        self->mNextJumpTime = ctx->mdStreamTime + 0.01 /* 0x820ADBF0 */;   // 0x8268C500..0x8268C510
+        self->mNextJumpTime = ctx->mdStreamTime + NOJUMP_INTERVAL;   // 0x8268C500..0x8268C510
 
         if (liNewPos != self->mPlaybackPos)
         {
@@ -818,9 +822,9 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
             f32 *lpOutput = lpDst->LockChannel(0);
 
             // Fade out the old position.
-            self->mSynthData.GetSamples(self->mPlaybackPos,
-                static_cast<int>(self->mSynthData.CyclePeriod(lfCurrentCycle) * static_cast<f32>(xfadeSamples)
-                                 / lfSamplesPerCycle),
+            int inputSamplesToGetThisTime = static_cast<int>(self->mSynthData.CyclePeriod(lfCurrentCycle) * static_cast<f32>(xfadeSamples)
+                                 / lfSamplesPerCycle);
+            self->mSynthData.GetSamples(self->mPlaybackPos, inputSamplesToGetThisTime,
                 xfadeSamples, lpCrossfade, lpScratch, true, self->mpSystemUseGetSystemAccessor);
             f32 *lpFrom = lpCrossfade;
             f32 *lpTo = lpOutput;
@@ -832,7 +836,7 @@ int GinsuPlayer::Process(GinsuPlayer *self, Mixer *ctx, bool /*isLastInput*/)
 
             // Fade in the new position.
             self->mPlaybackPos = liNewPos;
-            const int inputSamplesToGetThisTime = static_cast<int>(
+            inputSamplesToGetThisTime = static_cast<int>(
                 self->mSynthData.CyclePeriod(self->mSynthData.SampleToCycle(self->mPlaybackPos))
                 * static_cast<f32>(xfadeSamples) / lfSamplesPerCycle);
             self->mSynthData.GetSamples(self->mPlaybackPos, inputSamplesToGetThisTime, xfadeSamples,

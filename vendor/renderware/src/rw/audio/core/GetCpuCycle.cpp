@@ -7,7 +7,6 @@
 // =====================================================================================
 
 #include "types.hpp"
-#include <xtl.h>
 
 namespace rw
 {
@@ -16,9 +15,13 @@ namespace audio
 namespace core
 {
 
+// Inline assembly in the original: the two instructions are mftb r3 / blr (0x82B64558, and 8 bytes in the audio PDB too),
+// and the PDB's type returns an unsigned int. For that type each XDK compiler reads the timebase through __mftb() into r11
+// and narrows it into r3, three instructions. A function with an __asm block is also never expanded, as here.
 u32 GetCpuCycle()
 {
-    return __mftb32();
+    // ARTIST 0x82B64558 (mftb r3): the original wrote assembly here, see above.
+    __asm { mftb r3 }
 }
 
 } // namespace core

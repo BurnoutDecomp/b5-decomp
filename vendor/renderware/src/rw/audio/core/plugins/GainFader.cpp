@@ -182,10 +182,10 @@ int GainFader::StartFadeHandler(Command *apCommand)
 // vector is built in the DESTINATION buffer as scratch and applied IN PLACE to the source;
 // this plug-in does NOT swap the buffer slots.
 // -------------------------------------------------------------------------------------
-// X360 audio PDB: VectorProductInPlace(float *pSrc1Dst, float *pSrc2, int numSamples), inline, 132 bytes. The bottom-tested
+// X360 audio PDB: VectorProductInPlace(float *__restrict pSrc1Dst, float *__restrict pSrc2, int numSamples), inline, 132 bytes. The bottom-tested
 // loop over the sample index gives that size; ARTIST expands it at 0x82B97570. It does not match yet: ARTIST bases the
 // sample pointer on the third vector of a group (0x82B9756C), this form on the second.
-static inline void VectorProductInPlace(f32 *pSrc1Dst, f32 *pSrc2, int numSamples)
+static inline void VectorProductInPlace(f32 *__restrict pSrc1Dst, f32 *__restrict pSrc2, int numSamples)
 {
     f32 *pDst = pSrc1Dst;
     int i = 0;

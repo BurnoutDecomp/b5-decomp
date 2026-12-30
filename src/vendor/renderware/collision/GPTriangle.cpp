@@ -515,6 +515,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     f32 lfTime;
     Fraction lPlane;
     Vector3 lPoint;
+    u32 luSteps = 5;   // set in front of everything else, 0x82BBADD0
 
     lpResult->lineParam = 0.0f;
 
@@ -623,7 +624,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 
     // Regions 0 to 2 are the vertices, 3 to 5 the edges.
     Fraction lDistance;
-    for (u32 luSteps = 5; luSteps; --luSteps)
+    while (luSteps--)   // counted at the top, tested behind the body (0x82BBB234, 0x82BBB578)
     {
         if (liRegion <= 2)
         {

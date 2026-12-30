@@ -132,7 +132,7 @@ public:
     static bool CreateInstance(PlugIn* instance, void* context);                // @0x826C3418
     static int    PreProcess(GinsuPlayer *self, Mixer *ctx, bool discontinuity,
                              int outputSamplesRequested);                  // @0x8268C1D8
-    static int    Process(GinsuPlayer *self, Mixer *ctx, bool isLastInput); // @0x8268C1E8
+    static BufferStatus Process(PlugIn *pPlugIn, Mixer *ctx, bool isLastInput); // @0x8268C1E8
     static int    PlayHandler(Command *apCommand);                            // @0x826A4100
     static int    StopHandler(Command *apCommand);                            // @0x8268B1B8
 
