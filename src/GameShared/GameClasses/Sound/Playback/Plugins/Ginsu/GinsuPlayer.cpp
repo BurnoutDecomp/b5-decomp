@@ -564,7 +564,8 @@ bool GinsuPlayer::GinsuSynthData::GetSamples(int aiStartSample, int aiNumInputSa
 void GinsuPlayer::GinsuSynthData::StoreDataForCrossfades(int playbackPos)
 {
     mOldDataBlockIndex = playbackPos >> 5;
-    std::memcpy(mOldDataBlock, mSampleData + mOldDataBlockIndex * KI_GINSU_RECORD_BYTES, KI_GINSU_OLD_BYTES);
+    const int liOffset = mOldDataBlockIndex * KI_GINSU_RECORD_BYTES;
+    std::memcpy(mOldDataBlock, mSampleData + liOffset, KI_GINSU_OLD_BYTES);
 }
 
 // =====================================================================================
