@@ -1226,7 +1226,7 @@ struct PropSmashReportAction : public GameAction<E_ACTION_PROP_SMASH_PROGRESSION
 {
     typedef CgsContainers::BitArray<300000u> HitPropsBitArray;
 
-    void SetHitProps(const HitPropsBitArray* lpabHitPropBitArray) { mpabHitPropBitArray = lpabHitPropBitArray; }   // :691
+    void SetHitProps(const HitPropsBitArray& labHitPropBitArray) { mpabHitPropBitArray = &labHitPropBitArray; }   // :691
 
     const HitPropsBitArray& GetHitProps() const { return *mpabHitPropBitArray; }   // :687
 

@@ -71,13 +71,12 @@ struct CGS_ALIGN(16) cVector
     // with references; cParticleBehaviour::Lerp 0x8290B204). Mul / Add / Lerp / Lerp4 are expanded at every call and
     // ARTIST keeps no copy of them, hence the __forceinline (Lerp's 29 calls, 0x8290B204..0x8290BF50).
     //
-    // ⛔ NO CONSTRUCTORS. The DWARF declares cVector(FP32) and cVector(FP32,FP32,FP32,FP32)
-    // and the console builds the weight splat with the first of them, but this type is
-    // brace-initialised as an aggregate all over the reconstructed Lion runtime
-    // (ParticleEmitter.cpp:2176/2177/2183/2320/2696/2697/2710). A user-provided constructor
-    // would make it a non-aggregate and break every one of those. `Set` is the DWARF's own
-    // spelling (Vector.h:85) and does the same four stores the splat constructor does.
+    // CONSTRUCTORS. DWARF (vector.h:59 / :64 / :65 / :66) declares cVector(), (FP32, FP32, FP32),
+    // (FP32, FP32, FP32, FP32) and (FP32). The default one sets nothing, but it is there: without it a cVector is a
+    // plain aggregate whose copies are scheduled another way (cParticleEmitter::Emit, ARTIST 0x82914D38). The others
+    // have no caller here yet; `Set` (Vector.h:85) does the four stores of the splat.
     // ------------------------------------------------------------------------------------
+    cVector() {}                                    // vector.h:59
     f32  GetX() const { return x; }                 // Vector.h:68
     void SetX(const f32 afX) { x = afX; }           // Vector.h:69
     f32  GetY() const { return y; }                 // Vector.h:71

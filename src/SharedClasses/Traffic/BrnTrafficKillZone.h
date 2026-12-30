@@ -22,8 +22,8 @@ namespace BrnTraffic
         u8  muEndRung;   // :87  +0x04  (+1 trailing pad -> 6)
 
         // DWARF lists the four as inlines of FireKillZone and DrawKillZone.
-        u32 GetHull() const { return muHull; }
-        u32 GetSection() const { return muSection; }
+        u16 GetHull() const { return muHull; }
+        u8 GetSection() const { return muSection; }
         u32 GetStartRung() const { return muStartRung; }
         u32 GetEndRung() const { return muEndRung; }
 

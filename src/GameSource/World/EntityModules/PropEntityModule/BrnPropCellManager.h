@@ -268,8 +268,8 @@ namespace BrnWorld
         // free-slot). The float is the elapsed time step.
         void FreePhysicalPropSlot(s32 liPhysicsIndex);
         void FreePhysicalPartSlot(s32 liPhysicsIndex);
-        void IncrementPropsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep);
-        void IncrementPartsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep);
+        void IncrementPropsTimeInSim(s32 liPhysicalPropIndex, f32 lfTimeStep);
+        void IncrementPartsTimeInSim(s32 liPhysicalPartIndex, f32 lfTimeStep);
 
         // @ 0x822BBE08 -- resolve a prop-part entity id to its part instance:
         // &mpaPropParts[ liEntityId.GetPartIndex() + mpaProps[liEntityId.GetEntityIndex()]
@@ -409,18 +409,18 @@ namespace BrnWorld
 
     // @ 0x822BC230. Accumulate the frame time step into a physical prop's time-in-sim.
     // The asm asserts the < 15 bounds (inlined IsBitSet[]) then that the slot bit is set.
-    inline void PropCellManager::IncrementPropsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep)
+    inline void PropCellManager::IncrementPropsTimeInSim(s32 liPhysicalPropIndex, f32 lfTimeStep)
     {
-        CGS_ASSERT_AT(mPhysicalProps.IsBitSet(luPhysicsIndex),
+        CGS_ASSERT_AT(mPhysicalProps.IsBitSet(liPhysicalPropIndex),
                    "mPhysicalProps.IsBitSet( liPhysicalPropIndex )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 639);               // BrnPropCellManager.h:639
-        maPhysicalPropParams[luPhysicsIndex].mfTimeInSim += lfTimeStep;
+        maPhysicalPropParams[liPhysicalPropIndex].mfTimeInSim += lfTimeStep;
     }
 
     // @ 0x822BC380. Accumulate the frame time step into a physical part's time-in-sim.
-    inline void PropCellManager::IncrementPartsTimeInSim(u32 luPhysicsIndex, f32 lfTimeStep)
+    inline void PropCellManager::IncrementPartsTimeInSim(s32 liPhysicalPartIndex, f32 lfTimeStep)
     {
-        CGS_ASSERT_AT(mPhysicalParts.IsBitSet(luPhysicsIndex),
+        CGS_ASSERT_AT(mPhysicalParts.IsBitSet(liPhysicalPartIndex),
                    "mPhysicalParts.IsBitSet( liPhysicalPartIndex )", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 652);               // BrnPropCellManager.h:652
-        maPhysicalPartParams[luPhysicsIndex].mfTimeInSim += lfTimeStep;
+        maPhysicalPartParams[liPhysicalPartIndex].mfTimeInSim += lfTimeStep;
     }
 }

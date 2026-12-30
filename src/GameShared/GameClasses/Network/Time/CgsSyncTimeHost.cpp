@@ -78,7 +78,7 @@ namespace CgsNetwork
     // manager's GetNextLocalPlayerID() (read of mLocalPlayerID) and the message manager's
     // GetNextRecievedMessage() (the scan over the seven receive slots) into this body;
     // reversed back into the named calls the DWARF source hints record.
-    void SyncTimeHost::Update(u16 lu16FrameNumber, CgsSystem::Time& lTime)
+    void SyncTimeHost::Update(u16 lu16FrameNumber, CgsSystem::Time lTime)
     {
         CGS_ASSERT_AT(mpPlayerManager,
             "mpPlayerManager",

@@ -48,8 +48,8 @@ namespace BrnProgression
         // GetId is DEFINED INLINE: the X360 emits no symbol for it -- every caller reads
         // CarData+0x00 directly (Profile::AddCar / FindCar / the CarSelect walk all inline it).
         CgsID GetId() const { return mId; }
-        void  SetColourIndex(s32 liColour);
-        void  SetPaletteIndex(s32 liPalette);
+        void  SetColourIndex(u32 luColourIndex);
+        void  SetPaletteIndex(u32 luPaletteIndex);
 
         //   WasUnlockSequenceAlreadyShown() -> mbUnlockSequenceAlreadyShown @+0x0A.
         //   GetUnlockType() / SetUnlockType()  -> meUnlockType @+0x10.
@@ -96,17 +96,17 @@ namespace BrnProgression
 #endif
 
 namespace BrnProgression {
-inline void CarData::SetColourIndex(s32 liColour)
+inline void CarData::SetColourIndex(u32 luColourIndex)
 {
-    CGS_ASSERT_AT((u32)liColour < 256,
+    CGS_ASSERT_AT(luColourIndex < 256,
         "luColourIndex < 256", CGS_ARTIST_BRNPROFILE_H_FILE, 1560 /* ARTIST 0x823548BC */);
-    mu8ColourIndex = (u8)liColour;
+    mu8ColourIndex = (u8)luColourIndex;
 }
 
-inline void CarData::SetPaletteIndex(s32 liPalette)
+inline void CarData::SetPaletteIndex(u32 luPaletteIndex)
 {
-    CGS_ASSERT_AT((u32)liPalette < 256,
+    CGS_ASSERT_AT(luPaletteIndex < 256,
         "luPaletteIndex < 256", CGS_ARTIST_BRNPROFILE_H_FILE, 1568 /* ARTIST 0x8235491C */);
-    mu8PaletteIndex = (u8)liPalette;
+    mu8PaletteIndex = (u8)luPaletteIndex;
 }
 }

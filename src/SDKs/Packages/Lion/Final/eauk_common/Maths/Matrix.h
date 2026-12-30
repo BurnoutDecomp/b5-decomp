@@ -45,11 +45,12 @@
 const CGS_ALIGN(16) u32 gSelectXYZ[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u };
 const CGS_ALIGN(16) f32 gOneVec[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-// DWARF Matrix.h:51. Aggregate (no user-declared constructor) so the reconstructed bodies
-// can brace-initialise it and so it stays trivially copyable, which is what the console's
-// four `lvx/stvx` row copies are.
+// DWARF Matrix.h:51, which declares the empty default constructor too. The copy stays the compiler's own: the console's
+// four `lvx/stvx` row copies.
 struct cMatrix
 {
+    cMatrix() {}
+
     cVector xa;   // +0x00  DWARF Matrix.h:143
     cVector ya;   // +0x10
     cVector za;   // +0x20

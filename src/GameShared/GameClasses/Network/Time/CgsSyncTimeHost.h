@@ -47,7 +47,7 @@ namespace CgsNetwork
         bool Prepare();
         bool Release();
 
-        void Update(u16 lu16FrameNumber, CgsSystem::Time& lTime);
+        void Update(u16 lu16FrameNumber, CgsSystem::Time lTime);
 
     private:
         // --- layout (shape + order from the DWARF member list) -----------------------

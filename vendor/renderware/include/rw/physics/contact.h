@@ -98,9 +98,9 @@ struct CGS_ALIGN(16) Contact
     Vector3U_32 mTorqueB;   // +0xF0  bodyB mTorque.xyz
     u32         mCoolB;     // +0xFC  bodyB mCool
 
-    f32 GetStaticFriction() const  { return mMus; }   // contactmethods.h:267
-    f32 GetDynamicFriction() const { return mMud; }   // contactmethods.h:292
-    f32 GetRestitution() const     { return mRes; }   // contactmethods.h:317
+    const f32& GetStaticFriction() const  { return mMus; }   // contactmethods.h:267
+    const f32& GetDynamicFriction() const { return mMud; }   // contactmethods.h:292
+    const f32& GetRestitution() const     { return mRes; }   // contactmethods.h:317
     u32 GetTag() const             { return mTag; }   // contactmethods.h:143
     void SetFriction(const f32 s, const f32 d) { mMus = s; mMud = d; }   // contactmethods.h:564
     void SetRestitution(const f32 r)           { mRes = r; }             // contactmethods.h:594

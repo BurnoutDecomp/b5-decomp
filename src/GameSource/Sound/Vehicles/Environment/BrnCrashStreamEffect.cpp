@@ -210,7 +210,7 @@ void CrashStreamEffect::UpdateParams(f32 lf32TimeStep)
         CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
     mParams.mContentSpecName = static_cast<u32>(GetContentSpecToPlay(mbShowTime.GetCurrent()).GetValue());
     mParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-    mParams.mSubMixVoiceID = static_cast<u32>(mSubmix.GetIdent());
+    mParams.mSubMixVoiceID = mSubmix.GetIdent();
     BrnSound::Logic::Streaming::StreamRequest lRequest(this, 1, 0.1f);  // 0x820ABB14
     lpStreamingStateMgr->PostStreamRequest(lRequest);
 }

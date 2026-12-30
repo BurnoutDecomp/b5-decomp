@@ -437,13 +437,13 @@ bool DualGinsuEffect::Attach()
             miCarSubmixPeakingFreq = 0;
             miCarSubmixPeakingGain = 1;
             miCarSubmixPeakingQ = 2;
-            mSubmixIdent = static_cast<u32>(mCarSubmix.GetIdent());
+            mSubmixIdent = mCarSubmix.GetIdent();
         }
         else if (GetStateId() == 2)
         {
             mAICarReverbSubmix.Construct(GetLogicModule(), lRwacFactory,
                                          static_cast<u32>(CgsSound::Playback::Name("AIReverbSubmixvoiceSpec").GetValue()));
-            mSubmixIdent = static_cast<u32>(mAICarReverbSubmix.GetIdent());
+            mSubmixIdent = mAICarReverbSubmix.GetIdent();
             mCarSubmix.Construct(GetLogicModule(), lRwacFactory,
                                  static_cast<u32>(CgsSound::Playback::Name("AICarSubmixVoiceSpec").GetValue()));
             miCarSubmixSend01Index = 0;
@@ -483,7 +483,7 @@ bool DualGinsuEffect::Attach()
             mCarSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()), 1);
             mAICarReverbSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("ReverbSend").GetValue()), 2);
             mAICarReverbSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()),
-                                       static_cast<u32>(mCarSubmix.GetIdent()));
+                                       mCarSubmix.GetIdent());
         }
 
         mCarSubmix.SetParameter(miCarSubmixPanningDistanceIndex, KF_PANNING_DISTANCE, K_PanningDistance);

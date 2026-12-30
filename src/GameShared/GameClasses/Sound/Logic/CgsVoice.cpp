@@ -111,7 +111,7 @@ void Voice::Connect(Ident luSendNameHash, Ident luSubmixIdent)
 //   (CgsHandle.h:296), then return the playback voice's ident at +0x0C.
 //     asm: if(!*(a1+4)) <assert>; return *(*(a1+4)+12);
 // ----------------------------------------------------------------------------
-s32 Voice::GetIdent() const
+u32 Voice::GetIdent() const
 {
     CGS_ASSERT_AT(mVoiceHandle, "Content not yet created!", CGS_VOICE_ARTIST_H, 629);
     CGS_ASSERT_AT(mVoiceHandle, "mpObject", CGS_HANDLE_ARTIST_H, 296);

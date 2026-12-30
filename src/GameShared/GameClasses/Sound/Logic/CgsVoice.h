@@ -123,7 +123,7 @@ public:
     void Connect(Ident luSendNameHash, Ident luSubmixIdent);
 
     // GetIdent  @ 0x826AD988. Return the wrapped Playback::Voice's ident (obj+0x0C).
-    s32 GetIdent() const;
+    u32 GetIdent() const;
 
     // GetGain(send)  @ 0x826AD808. Find the named send on the playback voice and
     // return its gain (send+0x04); the CRT quiet NaN at 0x82F93D88 when not found.

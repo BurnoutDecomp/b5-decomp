@@ -290,9 +290,9 @@ namespace Camera
                                                    const BehaviourHandle<BehaviourInterpolate>& lrHandle);
 
         // X360-attested (BrnBehaviourManager.h:517): is the behaviour a handle owns (identified
-        // by its allocation key) still queued for its first Prepare. The committed arbitrator
-        // states call this with the handle's u32 allocation key.
-        bool IsBehaviourWaitingToPrepare(u32 luAllocationKey) const;
+        // by its helper index) still queued for its first Prepare. The index is passed as its class
+        // (DWARF: IsBehaviourWaitingToPrepare(BehaviourHelperIndex)).
+        bool IsBehaviourWaitingToPrepare(BehaviourHelperIndex lBehaviourIndex) const;
 
         void DebugDumpToTTY() const;
 
@@ -836,7 +836,7 @@ namespace Camera
     // is the owned behaviour still queued for its first Prepare. The X360 asm asserts the
     // handle is allocated (assert text "mbIsAllocated", BrnBehaviourManager.h:517), then loads
     // mBehaviourHelperIndex (+0x04) and mpManager (+0x0C) and tail-calls the manager's
-    // IsBehaviourWaitingToPrepare(u32). The dynamic gpcMessageBuffer assert is folded to
+    // IsBehaviourWaitingToPrepare(BehaviourHelperIndex). The dynamic gpcMessageBuffer assert is folded to
     // CGS_ASSERT per the project rule; the manager query side effect is preserved exactly.
     // ------------------------------------------------------------------------
     template <typename TBehaviour>
@@ -928,14 +928,12 @@ namespace CgsContainers
 #endif
 
 namespace BrnDirector { namespace Camera {
-    inline bool BehaviourManager::IsBehaviourWaitingToPrepare(u32 luAllocationKey) const
+    inline bool BehaviourManager::IsBehaviourWaitingToPrepare(BehaviourHelperIndex lBehaviourIndex) const
     {
-        const BehaviourHelperIndex lBehaviourIndex(static_cast<s32>(luAllocationKey));
-
         CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex),
                    "mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex)", CGS_ARTIST_BRNBEHAVIOURMANAGER_H_FILE, 218);
 
-        return mBehaviourNeedsPreparingFlags.IsBitSet(luAllocationKey);
+        return mBehaviourNeedsPreparingFlags.IsBitSet(lBehaviourIndex);
     }
 }}
 

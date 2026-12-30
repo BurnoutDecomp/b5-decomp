@@ -203,8 +203,8 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             lChangeCarColourAction.muColourIndex  = lpChangePlayerCarColourEvent->muColourIndex;
             if (lpCarData != 0)
             {
-                lpCarData->SetColourIndex(static_cast<s32>(lChangeCarColourAction.muColourIndex));
-                lpCarData->SetPaletteIndex(static_cast<s32>(lChangeCarColourAction.muPaletteIndex));
+                lpCarData->SetColourIndex(lChangeCarColourAction.muColourIndex);
+                lpCarData->SetPaletteIndex(lChangeCarColourAction.muPaletteIndex);
             }
             lpOutputActionQueue->AddGameAction(lChangeCarColourAction);
             break;
@@ -2303,7 +2303,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
     if (mbPropSystemNeedsProgression == true)
     {
         PropSmashReportAction lAction;
-        lAction.SetHitProps(&mProgressionManager.GetProfile()->GetHitProps());
+        lAction.SetHitProps(mProgressionManager.GetProfile()->GetHitProps());
         lpOutputActionQueue->AddGameAction(lAction);
         mbPropSystemNeedsProgression = false;
     }

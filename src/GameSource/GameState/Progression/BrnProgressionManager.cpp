@@ -4594,7 +4594,7 @@ void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
     // DWARF cpp:3566 / :3567. ARTIST reads through lpRival and the saved record without a null test
     // (0x8238B0CC `ld r7, 0(r31)`, 0x8238B100 `lbz r11, 0x14(r31)`); the asserts below fall through.
     const RivalData* lpRivalSavedData = mProfile.FindRival(lpRival->GetId());
-    const s32 leRivalDistrict = static_cast<s32>(lpRival->GetDistrict());
+    const BrnWorld::EDistrict leRivalDistrict = lpRival->GetDistrict();
 
     if (lpRivalSavedData == 0)
     {

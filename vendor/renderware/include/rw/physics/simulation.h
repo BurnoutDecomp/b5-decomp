@@ -359,7 +359,7 @@ public:
 
     // DWARF accessors (simulation.h:351..371 / :548). All inlined away on the console.
     f32                           GetTimeStep() const       { return m_TimeStep; }
-    const rw::math::vpu::Vector3& GetGravity() const        { return m_Gravity; }
+    rw::math::vpu::Vector3 GetGravity() const               { return m_Gravity; }
     u32                           GetCoolDown() const       { return m_CoolDown; }
     f32                           GetFreezingEnergy() const { return m_MinEnergy; }
     u32                           GetMaxIteration() const   { return m_MaxIteration; }

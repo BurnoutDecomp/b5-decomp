@@ -214,7 +214,7 @@ public:
     // does (ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection ARTIST 0x82786398:
     // `lwz +0x34 ; clrlwi 16`); the indexed getter's assert is inlined at 0x827863CC (AISectionsData.h:1215).
     const SectionResetPair* GetSectionResetPair(u32 luSectionResetPair) const;   // :601
-    const Portal*    GetPortal(u32 luSectionIndex, u8 luPortalIndex) const;      // header-inline, body below
+    const Portal*    GetPortal(u16 luSectionIndex, u8 luPortalIndex) const;      // header-inline, body below
     u16              GetSectionResetPairCount() const { return static_cast<u16>(muNumSectionResetPairs); }   // :604
     Vector3          GetMiddle(u16 luSectionIndex) const;              // :613
     f32              GetMinSectionSpeed(SectionSpeed leSectionSpeed) const { return mafSectionMinSpeeds[leSectionSpeed]; }   // :631
@@ -293,7 +293,7 @@ inline const AISection* AISectionsData::GetAISection(u32 luSectionIndex) const
 
 // GetPortal is header-inline (DWARF lists it in RouteMapModule::ProcessExtrapolatedRoute; PS3 lines AISectionsData.h:1230 / :1231
 // with GetAISection's :1201 inside; ARTIST 0x8278C59C..0x8278C5F8).
-inline const Portal* AISectionsData::GetPortal(u32 luSectionIndex, u8 luPortalIndex) const
+inline const Portal* AISectionsData::GetPortal(u16 luSectionIndex, u8 luPortalIndex) const
 {
     CGS_ASSERT_AT(luSectionIndex < muNumSections, "luSectionIndex < muNumSections",
                   CGS_ARTIST_AISECTIONSDATA_H_FILE, 1230);
