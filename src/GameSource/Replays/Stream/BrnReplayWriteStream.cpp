@@ -215,7 +215,7 @@ namespace BrnReplays
         }
 
         if (lbIsKeyFrame)
-            luFlags = KU_FLAG_KEYFRAME;
+            luFlags |= KU_FLAG_KEYFRAME;
         lpNewEntry->mfFrameTime = lfFrameTime;
         lpNewEntry->miFrameNumber = liFrameIndex;
         lpNewEntry->mxFlags = luFlags;

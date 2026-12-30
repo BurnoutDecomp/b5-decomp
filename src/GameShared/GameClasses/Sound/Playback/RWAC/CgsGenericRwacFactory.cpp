@@ -365,7 +365,7 @@ GenericRwacVoiceConfig* GenericRwacFactory::SetupConfig(
             lVoiceConfigOut.SetConfig(lu32CurrentConfig++, lImplementation.GetPluginInfoHandle(lu32I),
                                       static_cast<uint8_t>(lu32Channels), lpParams);
         }
-        lu32CurrentPlugin = 1;
+        ++lu32CurrentPlugin;
     }
 
     uint32_t lu32FeatureCount = lVoiceSpec.GetVoiceSchema().GetFeatureSchemaCount();
