@@ -45,8 +45,8 @@ int VP6_StartDecoder(xPB_INST* pbi, u32 ImageWidth, u32 ImageHeight, bool UseJob
             new (&(*pbi)->Jobs[liPair * 2 + 1]) EA::Jobs::Job("VP6 Data Transfer Job");
         }
 
-        (*pbi)->CallbackJobData = static_cast<VP6_CALLBACK_JOB_DATA*>(
-            duck_mallocAlign(2 * sizeof(VP6_CALLBACK_JOB_DATA), 16, 0));
+        (*pbi)->CallbackJobData = static_cast<DecodeCallBackJobParams*>(
+            duck_mallocAlign(2 * sizeof(DecodeCallBackJobParams), 16, 0));
         (*pbi)->DecodeJobData = static_cast<VP6_DECODE_JOB_DATA*>(
             duck_mallocAlign(2 * sizeof(VP6_DECODE_JOB_DATA), 16, 0));
 
@@ -161,14 +161,14 @@ int VP6_DecodeFrameToYUV(xPB_INST pbi, char* VideoBufferPtr, unsigned int /*Byte
 // Completion job: hand the finished picture to the caller's callback, then release the frame.
 int DecodeCallBackJob(EA::Jobs::Param, EA::Jobs::Param lData, EA::Jobs::Param, EA::Jobs::Param)
 {
-    VP6_CALLBACK_JOB_DATA* lpData = static_cast<VP6_CALLBACK_JOB_DATA*>(lData.mpValue);
+    DecodeCallBackJobParams* lpData = static_cast<DecodeCallBackJobParams*>(lData.mpValue);
     YUV_BUFFER_CONFIG lYuvConfig;
 
     VP6_GetYUVConfig(lpData->pbi, &lYuvConfig);
     lpData->pbi->JobSlotSemaphore->Post(1);
 
-    lpData->Callback(lpData->FrameNumber, lYuvConfig.YBufferStart, lYuvConfig.YWidth, lYuvConfig.YHeight,
-                     lpData->Context, lpData->Param0, lpData->Param1);
+    lpData->decodeCallback(static_cast<int>(lpData->frameNumber), lYuvConfig.YBufferStart, lYuvConfig.YWidth, lYuvConfig.YHeight,
+                     lpData->cbUserData1, lpData->cbUserData2, lpData->cbUserData3);
 
     lpData->pbi->FrameReleasedSemaphore->Post(1);
     return 0;   // ARTIST 0x82B58318 `li r3,0`
@@ -188,7 +188,8 @@ void XenonDecodeJob(EA::Jobs::Param, EA::Jobs::Param lData, EA::Jobs::Param, EA:
 // completion job.
 int VP6_DecodeFrameToYUV_JOB(xPB_INST pbi, char* VideoBufferPtr, unsigned int ByteCount,
                              u32 /*ImageWidth*/, u32 /*ImageHeight*/, int FrameNumber,
-                             VP6_DECODE_CALLBACK Callback, void* Context, int Param0, int Param1)
+                             VP6_DECODE_CALLBACK decodeCallbackFcn, void* cbUserData1, void* cbUserData2,
+                             void* cbUserData3)
 {
     const int liPair = pbi->CurrentJob;
     EA::Jobs::Job* lpDecodeJob = &pbi->Jobs[liPair * 2];
@@ -206,17 +207,17 @@ int VP6_DecodeFrameToYUV_JOB(xPB_INST pbi, char* VideoBufferPtr, unsigned int By
     pbi->DecodeJobData[liPair].FrameNumber = FrameNumber;
 
     pbi->CallbackJobData[liPair].pbi = pbi;
-    pbi->CallbackJobData[liPair].FrameNumber = FrameNumber;
-    pbi->CallbackJobData[liPair].Callback = Callback;
-    pbi->CallbackJobData[liPair].Context = Context;
-    pbi->CallbackJobData[liPair].Param0 = Param0;
-    pbi->CallbackJobData[liPair].Param1 = Param1;
+    pbi->CallbackJobData[liPair].frameNumber = FrameNumber;
+    pbi->CallbackJobData[liPair].decodeCallback = decodeCallbackFcn;
+    pbi->CallbackJobData[liPair].cbUserData1 = cbUserData1;
+    pbi->CallbackJobData[liPair].cbUserData2 = cbUserData2;
+    pbi->CallbackJobData[liPair].cbUserData3 = cbUserData3;
 
     lpDecodeJob->SetData(&pbi->DecodeJobData[liPair], sizeof(VP6_DECODE_JOB_DATA));
     lpDecodeJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL, reinterpret_cast<const void*>(&XenonDecodeJob), 0);
     lpDecodeJob->GetEntryPoint().SetAffinity(static_cast<EA::Jobs::JobAffinity>(pbi->JobAffinity));
 
-    lpCallbackJob->SetData(&pbi->CallbackJobData[liPair], sizeof(VP6_CALLBACK_JOB_DATA));
+    lpCallbackJob->SetData(&pbi->CallbackJobData[liPair], sizeof(DecodeCallBackJobParams));
     lpCallbackJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL, reinterpret_cast<const void*>(&DecodeCallBackJob), 0);
     lpCallbackJob->SetAllowSleepOn(true);
     lpCallbackJob->DependsOn(*lpDecodeJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);

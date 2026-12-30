@@ -141,7 +141,7 @@ void ConvertBoolTrees(PB_INSTANCE* pbi)
             BoolTreeToHuffCodes(pbi->DcProbs[liPlane], pbi->DcHuffProbs[liPlane]);
             VP6_BuildHuffTree(pbi->DcHuffTree[liPlane], pbi->DcHuffProbs[liPlane], KI_DCT_TOKENS);
             VP6_BuildHuffLookupTable(pbi->DcHuffTree[liPlane], pbi->DcHuffLUT[liPlane]);
-            VP6_BuildDCUnpackLookupTable(pbi->DcHuffTree[liPlane], pbi->DcTokenLUT[liPlane]);
+            VP6_BuildDCUnpackLookupTable(pbi->DcHuffTree[liPlane], pbi->DcUnpackLUT[liPlane]);
             VP6_CreateCodeArray(pbi->DcHuffTree[liPlane], 0, pbi->DcHuffCode[liPlane], pbi->DcHuffLength[liPlane], 0, 0);
         }
 
@@ -176,7 +176,7 @@ void ConvertBoolTrees(PB_INSTANCE* pbi)
             BoolTreeToHuffCodes(pbi->DcProbs[liPlane], pbi->DcHuffProbs[liPlane]);
             VP6_BuildHuffTree(pbi->DcHuffTree[liPlane], pbi->DcHuffProbs[liPlane], KI_DCT_TOKENS);
             VP6_BuildHuffLookupTable(pbi->DcHuffTree[liPlane], pbi->DcHuffLUT[liPlane]);
-            VP6_BuildDCUnpackLookupTable(pbi->DcHuffTree[liPlane], pbi->DcTokenLUT[liPlane]);
+            VP6_BuildDCUnpackLookupTable(pbi->DcHuffTree[liPlane], pbi->DcUnpackLUT[liPlane]);
         }
 
         for (int liPlane = 0; liPlane < 2; ++liPlane)
@@ -400,7 +400,7 @@ void VP6_DecodeFrameMbs(PB_INSTANCE* pbi)
     }
 
     VP6_ResetAboveContext(pbi);
-    memset(pbi->Coeffs, 0, 6 * 64 * sizeof(short));
+    memset(pbi->mbi.Coeffs, 0, 6 * 64 * sizeof(short));
 
     pbi->CurrentDcRunLen[0] = 0;
     pbi->CurrentDcRunLen[1] = 0;

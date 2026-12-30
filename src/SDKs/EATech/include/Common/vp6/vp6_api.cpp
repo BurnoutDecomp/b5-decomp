@@ -29,13 +29,13 @@ void VP6_DeleteTmpBuffers(PB_INSTANCE* pbi)
         duck_freeAlign(pbi->PredictionBuffer);
     if (pbi->TmpDataBuffer)
         duck_freeAlign(pbi->TmpDataBuffer);
-    if (pbi->FilterTmpBuffer)
-        duck_freeAlign(pbi->FilterTmpBuffer);
+    if (pbi->tempAlignedBuffer)
+        duck_freeAlign(pbi->tempAlignedBuffer);
 
     pbi->ReconDataBuffer = 0;
     pbi->PredictionBuffer = 0;
     pbi->TmpDataBuffer = 0;
-    pbi->FilterTmpBuffer = 0;
+    pbi->tempAlignedBuffer = 0;
 }
 
 int VP6_AllocateTmpBuffers(PB_INSTANCE* pbi)
@@ -63,8 +63,8 @@ int VP6_AllocateTmpBuffers(PB_INSTANCE* pbi)
         return 0;
     }
 
-    pbi->FilterTmpBuffer = duck_mallocAlign(512, 128, 0);
-    if (!pbi->FilterTmpBuffer)
+    pbi->tempAlignedBuffer = static_cast<int*>(duck_mallocAlign(512, 128, 0));
+    if (!pbi->tempAlignedBuffer)
     {
         VP6_DeleteTmpBuffers(pbi);
         return 0;

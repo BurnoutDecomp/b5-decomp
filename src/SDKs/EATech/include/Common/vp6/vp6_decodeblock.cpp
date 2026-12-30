@@ -22,7 +22,7 @@ const int VP6_DctRangeMinVals[12] =
 }
 
 // 0x82149B38: band of each scan position for the Huffman-coded tokens.
-static const int KAI_COEFF_TO_HUFF_BAND[64] =
+static const int VP6_CoeffToHuffBand[65] =
 {
     -1, 0, 1, 1, 1, 2, 2, 2,
     2, 2, 2, 3, 3, 3, 3, 3,
@@ -32,6 +32,7 @@ static const int KAI_COEFF_TO_HUFF_BAND[64] =
     3, 3, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3,
+    3,
 };
 
 extern "C"
@@ -56,7 +57,7 @@ const unsigned char VP6_DefaultInterlacedScanBands[64] =
 };
 
 // Reference frame of each macroblock coding mode (0 intra, 1 previous, 2 golden).
-const int VP6_Mode2Frame[10] =
+const int VP6_Mode2Frame[16] =
 {
     1, 0, 1, 1, 1, 2, 2, 1,
     2, 2,
@@ -65,7 +66,7 @@ const int VP6_Mode2Frame[10] =
 }
 
 // 0x82149D00: (1 << n) - 1 for n = 0..32.
-static const unsigned int KAU_LO_MASK[33] =
+static const unsigned int loMaskTbl_VP60[33] =
 {
     0x00000000u, 0x00000001u, 0x00000003u, 0x00000007u, 0x0000000Fu, 0x0000001Fu, 0x0000003Fu, 0x0000007Fu,
     0x000000FFu, 0x000001FFu, 0x000003FFu, 0x000007FFu, 0x00000FFFu, 0x00001FFFu, 0x00003FFFu, 0x00007FFFu,
@@ -74,56 +75,60 @@ static const unsigned int KAU_LO_MASK[33] =
     0xFFFFFFFFu,
 };
 
+// The vector filters and the reconstruction stand in this object too: ARTIST addresses their constants (0x82149E00-0x82149E70)
+// and those of the transforms from one anchor, and the X360 audio debug data lists all of them in one module.
+#include "SDKs/EATech/include/Common/vp6/vp6_recon_xenon.inl"
+
 // Vector constants of the inverse transforms. ZERO has its own address load and is read twice (0x82B5DE48, 0x82B5DE6C,
 // 0x82B5DE80): it is not static.
 // The cosine factors are cos(n * pi / 16) * 65536; the ROW masks take
 // a half row of the raster block (A columns 0-3, B columns 4-7) out of the zigzag-ordered coefficient vectors.
-extern __declspec(align(16)) const unsigned int KAU_IDCT_ZERO[4] = { 0x00000000, 0x00000000, 0x00000000, 0x00000000 };   // 0x82149E80
-static __declspec(align(16)) const unsigned int KAU_IDCT_DC_ROUND[4] = { 0x0000000F, 0x0000000F, 0x0000000F, 0x0000000F };   // 0x82149E90: 15, the rounding of a lone DC
-static __declspec(align(16)) const unsigned int KAU_IDCT_FACTOR_SHIFT[4] = { 0x00000010, 0x00000010, 0x00000010, 0x00000010 };   // 0x82149EA0: 16, after a multiplication by a cosine
-static __declspec(align(16)) const unsigned int KAU_IDCT_RESULT_SHIFT[4] = { 0x00000004, 0x00000004, 0x00000004, 0x00000004 };   // 0x82149EB0: 4, after the second pass
-static __declspec(align(16)) const unsigned int KAU_IDCT_DC_SHIFT[4] = { 0x00000005, 0x00000005, 0x00000005, 0x00000005 };   // 0x82149EC0: 5, after a lone DC
-static __declspec(align(16)) const unsigned int KAU_IDCT_RESULT_ROUND[4] = { 0x00000008, 0x00000008, 0x00000008, 0x00000008 };   // 0x82149ED0: 8, the rounding of the second pass
-static __declspec(align(16)) const unsigned int KAU_IDCT_C1S7[4] = { 0x0000FB15, 0x0000FB15, 0x0000FB15, 0x0000FB15 };   // 0x82149EE0: 64277
-static __declspec(align(16)) const unsigned int KAU_IDCT_C2S6[4] = { 0x0000EC83, 0x0000EC83, 0x0000EC83, 0x0000EC83 };   // 0x82149EF0: 60547
-static __declspec(align(16)) const unsigned int KAU_IDCT_C3S5[4] = { 0x0000D4DB, 0x0000D4DB, 0x0000D4DB, 0x0000D4DB };   // 0x82149F00: 54491
-static __declspec(align(16)) const unsigned int KAU_IDCT_C4S4[4] = { 0x0000B505, 0x0000B505, 0x0000B505, 0x0000B505 };   // 0x82149F10: 46341
-static __declspec(align(16)) const unsigned int KAU_IDCT_C5S3[4] = { 0x00008E3A, 0x00008E3A, 0x00008E3A, 0x00008E3A };   // 0x82149F20: 36410
-static __declspec(align(16)) const unsigned int KAU_IDCT_C6S2[4] = { 0x000061F8, 0x000061F8, 0x000061F8, 0x000061F8 };   // 0x82149F30: 25080
-static __declspec(align(16)) const unsigned int KAU_IDCT_C7S1[4] = { 0x000031F1, 0x000031F1, 0x000031F1, 0x000031F1 };   // 0x82149F40: 12785
-static __declspec(align(16)) const unsigned int KAU_IDCT_HIGH_DOUBLES[4] = { 0x00010203, 0x04050607, 0x10111213, 0x14151617 };   // 0x82149F50: transpose: the high halves of both operands
-static __declspec(align(16)) const unsigned int KAU_IDCT_LOW_DOUBLES[4] = { 0x08090A0B, 0x0C0D0E0F, 0x18191A1B, 0x1C1D1E1F };   // 0x82149F60: transpose: the low halves
-static __declspec(align(16)) const unsigned int KAU_IDCT_JOIN[4] = { 0x00010203, 0x04050607, 0x18191A1B, 0x1C1D1E1F };   // 0x82149F70: the high half of the first operand, the low half of the second
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW0A[4] = { 0x00010203, 0x08090A0B, 0x0C0D0E0F, 0x14151617 };   // 0x82149F80
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW0B_0[4] = { 0x08090A0B, 0x10111213, 0x14151617, 0x00000000 };   // 0x82149F90
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW0B_1[4] = { 0x00010203, 0x04050607, 0x08090A0B, 0x1C1D1E1F };   // 0x82149FA0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW1A_0[4] = { 0x04050607, 0x00000000, 0x10111213, 0x1C1D1E1F };   // 0x82149FB0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW1A_1[4] = { 0x00010203, 0x10111213, 0x08090A0B, 0x0C0D0E0F };   // 0x82149FC0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW1B_0[4] = { 0x0C0D0E0F, 0x18191A1B, 0x00000000, 0x00000000 };   // 0x82149FD0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW1B_1[4] = { 0x00000000, 0x00000000, 0x08090A0B, 0x10111213 };   // 0x82149FE0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW2A_0[4] = { 0x04050607, 0x0C0D0E0F, 0x10111213, 0x00000000 };   // 0x82149FF0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW2A_1[4] = { 0x00010203, 0x04050607, 0x08090A0B, 0x18191A1B };   // 0x8214A000
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW2B_0[4] = { 0x0C0D0E0F, 0x14151617, 0x00000000, 0x00000000 };   // 0x8214A010
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW2B_1[4] = { 0x00000000, 0x00000000, 0x04050607, 0x10111213 };   // 0x8214A020
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW3A_0[4] = { 0x08090A0B, 0x14151617, 0x00000000, 0x00000000 };   // 0x8214A030
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW3A_1[4] = { 0x00000000, 0x00000000, 0x04050607, 0x10111213 };   // 0x8214A040
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW3B_0[4] = { 0x00010203, 0x18191A1B, 0x00000000, 0x00000000 };   // 0x8214A050
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW3B_1[4] = { 0x00000000, 0x00000000, 0x0C0D0E0F, 0x14151617 };   // 0x8214A060
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW4A_0[4] = { 0x08090A0B, 0x10111213, 0x00000000, 0x00000000 };   // 0x8214A070
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW4A_1[4] = { 0x00000000, 0x00000000, 0x04050607, 0x1C1D1E1F };   // 0x8214A080
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW4B_0[4] = { 0x0C0D0E0F, 0x18191A1B, 0x00000000, 0x00000000 };   // 0x8214A090
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW4B_1[4] = { 0x00000000, 0x00000000, 0x08090A0B, 0x14151617 };   // 0x8214A0A0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW5A_0[4] = { 0x0C0D0E0F, 0x18191A1B, 0x00000000, 0x00000000 };   // 0x8214A0B0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW5A_1[4] = { 0x00000000, 0x00000000, 0x08090A0B, 0x10111213 };   // 0x8214A0C0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW5B_0[4] = { 0x04050607, 0x00000000, 0x10111213, 0x18191A1B };   // 0x8214A0D0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW5B_1[4] = { 0x00010203, 0x1C1D1E1F, 0x08090A0B, 0x0C0D0E0F };   // 0x8214A0E0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW6A_0[4] = { 0x0C0D0E0F, 0x14151617, 0x00000000, 0x00000000 };   // 0x8214A0F0
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW6A_1[4] = { 0x00000000, 0x00000000, 0x04050607, 0x10111213 };   // 0x8214A100
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW6B_0[4] = { 0x00010203, 0x0C0D0E0F, 0x1C1D1E1F, 0x00000000 };   // 0x8214A110
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW6B_1[4] = { 0x00010203, 0x04050607, 0x08090A0B, 0x18191A1B };   // 0x8214A120
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW7A_0[4] = { 0x00010203, 0x18191A1B, 0x1C1D1E1F, 0x00000000 };   // 0x8214A130
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW7A_1[4] = { 0x00010203, 0x04050607, 0x08090A0B, 0x14151617 };   // 0x8214A140
-static __declspec(align(16)) const unsigned int KAU_IDCT_ROW7B[4] = { 0x08090A0B, 0x10111213, 0x14151617, 0x1C1D1E1F };   // 0x8214A150
+extern const Vector4Int vZero_IDCT = { { 0x00000000, 0x00000000, 0x00000000, 0x00000000 } };   // 0x82149E80
+static const Vector4Int vConst15 = { { 0x0000000F, 0x0000000F, 0x0000000F, 0x0000000F } };   // 0x82149E90: 15, the rounding of a lone DC
+static const Vector4Int vConst16 = { { 0x00000010, 0x00000010, 0x00000010, 0x00000010 } };   // 0x82149EA0: 16, after a multiplication by a cosine
+static const Vector4Int vConst4 = { { 0x00000004, 0x00000004, 0x00000004, 0x00000004 } };   // 0x82149EB0: 4, after the second pass
+static const Vector4Int vConst5 = { { 0x00000005, 0x00000005, 0x00000005, 0x00000005 } };   // 0x82149EC0: 5, after a lone DC
+static const Vector4Int vIDCTAdjust = { { 0x00000008, 0x00000008, 0x00000008, 0x00000008 } };   // 0x82149ED0: 8, the rounding of the second pass
+static const Vector4Int vC1S7 = { { 0x0000FB15, 0x0000FB15, 0x0000FB15, 0x0000FB15 } };   // 0x82149EE0: 64277
+static const Vector4Int vC2S6 = { { 0x0000EC83, 0x0000EC83, 0x0000EC83, 0x0000EC83 } };   // 0x82149EF0: 60547
+static const Vector4Int vC3S5 = { { 0x0000D4DB, 0x0000D4DB, 0x0000D4DB, 0x0000D4DB } };   // 0x82149F00: 54491
+static const Vector4Int vC4S4 = { { 0x0000B505, 0x0000B505, 0x0000B505, 0x0000B505 } };   // 0x82149F10: 46341
+static const Vector4Int vC5S3 = { { 0x00008E3A, 0x00008E3A, 0x00008E3A, 0x00008E3A } };   // 0x82149F20: 36410
+static const Vector4Int vC6S2 = { { 0x000061F8, 0x000061F8, 0x000061F8, 0x000061F8 } };   // 0x82149F30: 25080
+static const Vector4Int vC7S1 = { { 0x000031F1, 0x000031F1, 0x000031F1, 0x000031F1 } };   // 0x82149F40: 12785
+static const Vector4Int vPermIndex1 = { { 0x00010203, 0x04050607, 0x10111213, 0x14151617 } };   // 0x82149F50: transpose: the high halves of both operands
+static const Vector4Int vPermIndex2 = { { 0x08090A0B, 0x0C0D0E0F, 0x18191A1B, 0x1C1D1E1F } };   // 0x82149F60: transpose: the low halves
+static const Vector4Int vPermCoeff_01_67 = { { 0x00010203, 0x04050607, 0x18191A1B, 0x1C1D1E1F } };   // 0x82149F70: the high half of the first operand, the low half of the second
+static const Vector4Int vPermCoeff_row0_block0_1 = { { 0x00010203, 0x08090A0B, 0x0C0D0E0F, 0x14151617 } };   // 0x82149F80
+static const Vector4Int vPermCoeff_row0_block1_1 = { { 0x08090A0B, 0x10111213, 0x14151617, 0x00000000 } };   // 0x82149F90
+static const Vector4Int vPermCoeff_row0_block1_2 = { { 0x00010203, 0x04050607, 0x08090A0B, 0x1C1D1E1F } };   // 0x82149FA0
+static const Vector4Int vPermCoeff_row1_block0_1 = { { 0x04050607, 0x00000000, 0x10111213, 0x1C1D1E1F } };   // 0x82149FB0
+static const Vector4Int vPermCoeff_row1_block0_2 = { { 0x00010203, 0x10111213, 0x08090A0B, 0x0C0D0E0F } };   // 0x82149FC0
+static const Vector4Int vPermCoeff_row1_block1_1 = { { 0x0C0D0E0F, 0x18191A1B, 0x00000000, 0x00000000 } };   // 0x82149FD0
+static const Vector4Int vPermCoeff_row1_block1_2 = { { 0x00000000, 0x00000000, 0x08090A0B, 0x10111213 } };   // 0x82149FE0
+static const Vector4Int vPermCoeff_row2_block0_1 = { { 0x04050607, 0x0C0D0E0F, 0x10111213, 0x00000000 } };   // 0x82149FF0
+static const Vector4Int vPermCoeff_row2_block0_2 = { { 0x00010203, 0x04050607, 0x08090A0B, 0x18191A1B } };   // 0x8214A000
+static const Vector4Int vPermCoeff_row2_block1_1 = { { 0x0C0D0E0F, 0x14151617, 0x00000000, 0x00000000 } };   // 0x8214A010
+static const Vector4Int vPermCoeff_row2_block1_2 = { { 0x00000000, 0x00000000, 0x04050607, 0x10111213 } };   // 0x8214A020
+static const Vector4Int vPermCoeff_row3_block0_1 = { { 0x08090A0B, 0x14151617, 0x00000000, 0x00000000 } };   // 0x8214A030
+static const Vector4Int vPermCoeff_row3_block0_2 = { { 0x00000000, 0x00000000, 0x04050607, 0x10111213 } };   // 0x8214A040
+static const Vector4Int vPermCoeff_row3_block1_1 = { { 0x00010203, 0x18191A1B, 0x00000000, 0x00000000 } };   // 0x8214A050
+static const Vector4Int vPermCoeff_row3_block1_2 = { { 0x00000000, 0x00000000, 0x0C0D0E0F, 0x14151617 } };   // 0x8214A060
+static const Vector4Int vPermCoeff_row4_block0_1 = { { 0x08090A0B, 0x10111213, 0x00000000, 0x00000000 } };   // 0x8214A070
+static const Vector4Int vPermCoeff_row4_block0_2 = { { 0x00000000, 0x00000000, 0x04050607, 0x1C1D1E1F } };   // 0x8214A080
+static const Vector4Int vPermCoeff_row4_block1_1 = { { 0x0C0D0E0F, 0x18191A1B, 0x00000000, 0x00000000 } };   // 0x8214A090
+static const Vector4Int vPermCoeff_row4_block1_2 = { { 0x00000000, 0x00000000, 0x08090A0B, 0x14151617 } };   // 0x8214A0A0
+static const Vector4Int vPermCoeff_row5_block0_1 = { { 0x0C0D0E0F, 0x18191A1B, 0x00000000, 0x00000000 } };   // 0x8214A0B0
+static const Vector4Int vPermCoeff_row5_block0_2 = { { 0x00000000, 0x00000000, 0x08090A0B, 0x10111213 } };   // 0x8214A0C0
+static const Vector4Int vPermCoeff_row5_block1_1 = { { 0x04050607, 0x00000000, 0x10111213, 0x18191A1B } };   // 0x8214A0D0
+static const Vector4Int vPermCoeff_row5_block1_2 = { { 0x00010203, 0x1C1D1E1F, 0x08090A0B, 0x0C0D0E0F } };   // 0x8214A0E0
+static const Vector4Int vPermCoeff_row6_block0_1 = { { 0x0C0D0E0F, 0x14151617, 0x00000000, 0x00000000 } };   // 0x8214A0F0
+static const Vector4Int vPermCoeff_row6_block0_2 = { { 0x00000000, 0x00000000, 0x04050607, 0x10111213 } };   // 0x8214A100
+static const Vector4Int vPermCoeff_row6_block1_1 = { { 0x00010203, 0x0C0D0E0F, 0x1C1D1E1F, 0x00000000 } };   // 0x8214A110
+static const Vector4Int vPermCoeff_row6_block1_2 = { { 0x00010203, 0x04050607, 0x08090A0B, 0x18191A1B } };   // 0x8214A120
+static const Vector4Int vPermCoeff_row7_block0_1 = { { 0x00010203, 0x18191A1B, 0x1C1D1E1F, 0x00000000 } };   // 0x8214A130
+static const Vector4Int vPermCoeff_row7_block0_2 = { { 0x00010203, 0x04050607, 0x08090A0B, 0x14151617 } };   // 0x8214A140
+static const Vector4Int vPermCoeff_row7_block1_1 = { { 0x08090A0B, 0x10111213, 0x14151617, 0x1C1D1E1F } };   // 0x8214A150
 
 namespace
 {
@@ -265,7 +270,7 @@ namespace
     __forceinline unsigned int HuffReadBits(HUFF_BIT_READER* br, int liBits)
     {
         unsigned int luHighBits = 0;
-        br->Value &= KAU_LO_MASK[br->BitsLeft];
+        br->Value &= loMaskTbl_VP60[br->BitsLeft];
         liBits -= br->BitsLeft;
         if (liBits > 0)
         {
@@ -334,7 +339,7 @@ namespace
     __forceinline unsigned char HuffReadTokens(PB_INSTANCE* pbi, short* Coeffs, int liPlane)
     {
         HUFF_BIT_READER* br = &pbi->br3;
-        int liPrec;
+        unsigned int liPrec;
         int liPosition = 1;
 
         if (pbi->CurrentDcRunLen[liPlane] > 0)
@@ -344,16 +349,16 @@ namespace
         }
         else
         {
-            const TOKEN_LUT_ENTRY& lEntry = pbi->DcTokenLUT[liPlane][HuffPeekBits(br, 8)];
-            if (lEntry.Bits)
+            const _DcUnpackLut& lEntry = pbi->DcUnpackLUT[liPlane][HuffPeekBits(br, 8)];
+            if (lEntry.NumBitsToConsume)
             {
-                HuffConsume(br, lEntry.Bits);
-                if (lEntry.Eob)
+                HuffConsume(br, lEntry.NumBitsToConsume);
+                if (lEntry.DctEobToken)
                     return pbi->EobOffsetTable[0];
 
-                pbi->CurrentDcRunLen[liPlane] = lEntry.Run;
-                Coeffs[0] = lEntry.Value;
-                liPrec = lEntry.Context;
+                pbi->CurrentDcRunLen[liPlane] = lEntry.CurrentDcRunLen;
+                liPrec = lEntry.Prec;
+                Coeffs[0] = lEntry.Coeff;
             }
             else
             {
@@ -385,7 +390,7 @@ namespace
 
         do
         {
-            const int liBand = KAI_COEFF_TO_HUFF_BAND[liPosition];
+            const int liBand = VP6_CoeffToHuffBand[liPosition];
             const int liToken = HuffDecodeToken(br, pbi->AcHuffLUT[liPrec][liPlane][liBand],
                                                 pbi->AcHuffTree[liPrec][liPlane][liBand]);
             int liValue = VP6_DctRangeMinVals[liToken];
@@ -425,14 +430,24 @@ namespace
     // ARTIST has no copy of them: it expands all three in VP6_DecodeBlock (0x82B5DC50-0x82B5DCF0,
     // 0x82B5DD04-0x82B5E36C, 0x82B5E3D4-0x82B5F1F0).
 
-    // A constant as a vector. An expression, not a function: as calls these reads used up the inlining budget of
-    // VP6_DecodeBlock, and UnpackBlock_C stayed a call where ARTIST expands it. The name is ours.
-    #define IDCT_CONSTANT(lauWords) (*reinterpret_cast<const __vector4*>(lauWords))
 
-    // The product with a 16.16 cosine factor, taken in float and truncated.
-    __forceinline __vector4 IdctScale(__vector4 lFactor, __vector4 lValue, __vector4 lShift)
+    // The products with the 16.16 cosine factors, taken in float and truncated: names and parameters from the X360 audio
+    // debug data (a_times_b_shifted, .._plus_.., .._minus_..).
+    __forceinline __vector4 a_times_b_shifted(__vector4 a, __vector4 b)
     {
-        return __vsraw(__vctsxs(__vmulfp(lFactor, __vcfsx(lValue, 0)), 0), lShift);
+        return __vsraw(__vctsxs(__vmulfp(__vcfsx(a, 0), __vcfsx(b, 0)), 0), vConst16.mVec);
+    }
+
+    __forceinline __vector4 a_times_b_plus_c_times_d_shifted(__vector4 a, __vector4 b, __vector4 c, __vector4 d)
+    {
+        return __vaddsws(__vsraw(__vctsxs(__vmulfp(__vcfsx(a, 0), __vcfsx(b, 0)), 0), vConst16.mVec),
+                         __vsraw(__vctsxs(__vmulfp(__vcfsx(c, 0), __vcfsx(d, 0)), 0), vConst16.mVec));
+    }
+
+    __forceinline __vector4 a_times_b_minus_c_times_d_shifted(__vector4 a, __vector4 b, __vector4 c, __vector4 d)
+    {
+        return __vsubsws(__vsraw(__vctsxs(__vmulfp(__vcfsx(a, 0), __vcfsx(b, 0)), 0), vConst16.mVec),
+                         __vsraw(__vctsxs(__vmulfp(__vcfsx(c, 0), __vcfsx(d, 0)), 0), vConst16.mVec));
     }
 
     // One row of eight coefficients times its factors, as two vectors. The two offsets are references: ARTIST
@@ -457,47 +472,23 @@ namespace
         liDequant += 32;
     }
 
-    struct IDCT_FACTORS
-    {
-        __vector4 C1S7;
-        __vector4 C2S6;
-        __vector4 C3S5;
-        __vector4 C4S4;
-        __vector4 C5S3;
-        __vector4 C6S2;
-        __vector4 C7S1;
-        __vector4 Shift;
-    };
-
-    __forceinline void IdctLoadFactors(IDCT_FACTORS& lC)
-    {
-        lC.C1S7 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C1S7), 0);
-        lC.C7S1 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C7S1), 0);
-        lC.C3S5 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C3S5), 0);
-        lC.C5S3 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C5S3), 0);
-        lC.C4S4 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C4S4), 0);
-        lC.C2S6 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C2S6), 0);
-        lC.C6S2 = __vcfsx(IDCT_CONSTANT(KAU_IDCT_C6S2), 0);
-        lC.Shift = IDCT_CONSTANT(KAU_IDCT_FACTOR_SHIFT);
-    }
-
     // One pass over four columns, eight input rows; the results go two vectors apart (A and B halves).
-    __forceinline void IdctPassFull(IDCT_FACTORS lC, const __vector4* Ip, __vector4* Op)
+    __forceinline void IdctPassFull(const __vector4* Ip, __vector4* Op)
     {
-        const __vector4 A = __vaddsws(IdctScale(lC.C1S7, Ip[1], lC.Shift), IdctScale(lC.C7S1, Ip[7], lC.Shift));
-        const __vector4 B = __vsubsws(IdctScale(lC.C7S1, Ip[1], lC.Shift), IdctScale(lC.C1S7, Ip[7], lC.Shift));
-        const __vector4 C = __vaddsws(IdctScale(lC.C3S5, Ip[3], lC.Shift), IdctScale(lC.C5S3, Ip[5], lC.Shift));
-        const __vector4 D = __vsubsws(IdctScale(lC.C3S5, Ip[5], lC.Shift), IdctScale(lC.C5S3, Ip[3], lC.Shift));
+        const __vector4 A = a_times_b_plus_c_times_d_shifted(vC1S7.mVec, Ip[1], vC7S1.mVec, Ip[7]);
+        const __vector4 B = a_times_b_minus_c_times_d_shifted(vC7S1.mVec, Ip[1], vC1S7.mVec, Ip[7]);
+        const __vector4 C = a_times_b_plus_c_times_d_shifted(vC3S5.mVec, Ip[3], vC5S3.mVec, Ip[5]);
+        const __vector4 D = a_times_b_minus_c_times_d_shifted(vC3S5.mVec, Ip[5], vC5S3.mVec, Ip[3]);
 
-        const __vector4 Ad = IdctScale(lC.C4S4, __vsubsws(A, C), lC.Shift);
-        const __vector4 Bd = IdctScale(lC.C4S4, __vsubsws(B, D), lC.Shift);
+        const __vector4 Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        const __vector4 Bd = a_times_b_shifted(vC4S4.mVec, __vsubsws(B, D));
         const __vector4 Cd = __vaddsws(A, C);
         const __vector4 Dd = __vaddsws(B, D);
 
-        const __vector4 E = IdctScale(lC.C4S4, __vaddsws(Ip[0], Ip[4]), lC.Shift);
-        const __vector4 F = IdctScale(lC.C4S4, __vsubsws(Ip[0], Ip[4]), lC.Shift);
-        const __vector4 G = __vaddsws(IdctScale(lC.C2S6, Ip[2], lC.Shift), IdctScale(lC.C6S2, Ip[6], lC.Shift));
-        const __vector4 H = __vsubsws(IdctScale(lC.C6S2, Ip[2], lC.Shift), IdctScale(lC.C2S6, Ip[6], lC.Shift));
+        const __vector4 E = a_times_b_shifted(vC4S4.mVec, __vaddsws(Ip[0], Ip[4]));
+        const __vector4 F = a_times_b_shifted(vC4S4.mVec, __vsubsws(Ip[0], Ip[4]));
+        const __vector4 G = a_times_b_plus_c_times_d_shifted(vC2S6.mVec, Ip[2], vC6S2.mVec, Ip[6]);
+        const __vector4 H = a_times_b_minus_c_times_d_shifted(vC6S2.mVec, Ip[2], vC2S6.mVec, Ip[6]);
 
         const __vector4 Ed = __vsubsws(E, G);
         const __vector4 Gd = __vaddsws(E, G);
@@ -517,21 +508,21 @@ namespace
     }
 
     // The same for inputs whose rows 4-7 are zero, in place (ARTIST stores the rows first, 0x82B5DE04-0x82B5DE7C).
-    __forceinline void IdctPassShort(IDCT_FACTORS lC, __vector4* Ip)
+    __forceinline void IdctPassShort(__vector4* Ip)
     {
-        const __vector4 A = IdctScale(lC.C1S7, Ip[2], lC.Shift);
-        const __vector4 B = IdctScale(lC.C7S1, Ip[2], lC.Shift);
-        const __vector4 C = IdctScale(lC.C3S5, Ip[6], lC.Shift);
-        const __vector4 D = IdctScale(lC.C5S3, Ip[6], lC.Shift);
+        const __vector4 A = a_times_b_shifted(vC1S7.mVec, Ip[2]);
+        const __vector4 B = a_times_b_shifted(vC7S1.mVec, Ip[2]);
+        const __vector4 C = a_times_b_shifted(vC3S5.mVec, Ip[6]);
+        const __vector4 D = a_times_b_shifted(vC5S3.mVec, Ip[6]);
 
-        const __vector4 Ad = IdctScale(lC.C4S4, __vsubsws(A, C), lC.Shift);
-        const __vector4 Bd = IdctScale(lC.C4S4, __vaddsws(B, D), lC.Shift);
+        const __vector4 Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        const __vector4 Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
         const __vector4 Cd = __vaddsws(A, C);
         const __vector4 Dd = __vsubsws(B, D);
 
-        const __vector4 E = IdctScale(lC.C4S4, Ip[0], lC.Shift);
-        const __vector4 G = IdctScale(lC.C2S6, Ip[4], lC.Shift);
-        const __vector4 H = IdctScale(lC.C6S2, Ip[4], lC.Shift);
+        const __vector4 E = a_times_b_shifted(vC4S4.mVec, Ip[0]);
+        const __vector4 G = a_times_b_shifted(vC2S6.mVec, Ip[4]);
+        const __vector4 H = a_times_b_shifted(vC6S2.mVec, Ip[4]);
 
         const __vector4 Ed = __vsubsws(E, G);
         const __vector4 Gd = __vaddsws(E, G);
@@ -551,24 +542,24 @@ namespace
     }
 
     // The second passes work in place, round and scale down by sixteen.
-    __forceinline void IdctSecondPassFull(IDCT_FACTORS lC, __vector4* Ip)
+    __forceinline void IdctSecondPassFull(__vector4* Ip)
     {
-        const __vector4 A = __vaddsws(IdctScale(lC.C1S7, Ip[2], lC.Shift), IdctScale(lC.C7S1, Ip[14], lC.Shift));
-        const __vector4 B = __vsubsws(IdctScale(lC.C7S1, Ip[2], lC.Shift), IdctScale(lC.C1S7, Ip[14], lC.Shift));
-        const __vector4 C = __vaddsws(IdctScale(lC.C3S5, Ip[6], lC.Shift), IdctScale(lC.C5S3, Ip[10], lC.Shift));
-        const __vector4 D = __vsubsws(IdctScale(lC.C3S5, Ip[10], lC.Shift), IdctScale(lC.C5S3, Ip[6], lC.Shift));
+        const __vector4 A = a_times_b_plus_c_times_d_shifted(vC1S7.mVec, Ip[2], vC7S1.mVec, Ip[14]);
+        const __vector4 B = a_times_b_minus_c_times_d_shifted(vC7S1.mVec, Ip[2], vC1S7.mVec, Ip[14]);
+        const __vector4 C = a_times_b_plus_c_times_d_shifted(vC3S5.mVec, Ip[6], vC5S3.mVec, Ip[10]);
+        const __vector4 D = a_times_b_minus_c_times_d_shifted(vC3S5.mVec, Ip[10], vC5S3.mVec, Ip[6]);
 
-        const __vector4 Ad = IdctScale(lC.C4S4, __vsubsws(A, C), lC.Shift);
-        const __vector4 Bd = IdctScale(lC.C4S4, __vsubsws(B, D), lC.Shift);
+        const __vector4 Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        const __vector4 Bd = a_times_b_shifted(vC4S4.mVec, __vsubsws(B, D));
         const __vector4 Cd = __vaddsws(A, C);
         const __vector4 Dd = __vaddsws(B, D);
 
-        const __vector4 lRound = IDCT_CONSTANT(KAU_IDCT_RESULT_ROUND);
-        const __vector4 lShift = IDCT_CONSTANT(KAU_IDCT_RESULT_SHIFT);
-        const __vector4 E = IdctScale(lC.C4S4, __vaddsws(Ip[0], Ip[8]), lC.Shift);
-        const __vector4 F = IdctScale(lC.C4S4, __vsubsws(Ip[0], Ip[8]), lC.Shift);
-        const __vector4 G = __vaddsws(IdctScale(lC.C2S6, Ip[4], lC.Shift), IdctScale(lC.C6S2, Ip[12], lC.Shift));
-        const __vector4 H = __vsubsws(IdctScale(lC.C6S2, Ip[4], lC.Shift), IdctScale(lC.C2S6, Ip[12], lC.Shift));
+        const __vector4 lRound = vIDCTAdjust.mVec;
+        const __vector4 lShift = vConst4.mVec;
+        const __vector4 E = a_times_b_shifted(vC4S4.mVec, __vaddsws(Ip[0], Ip[8]));
+        const __vector4 F = a_times_b_shifted(vC4S4.mVec, __vsubsws(Ip[0], Ip[8]));
+        const __vector4 G = a_times_b_plus_c_times_d_shifted(vC2S6.mVec, Ip[4], vC6S2.mVec, Ip[12]);
+        const __vector4 H = a_times_b_minus_c_times_d_shifted(vC6S2.mVec, Ip[4], vC2S6.mVec, Ip[12]);
 
         const __vector4 Ed = __vaddsws(__vsubsws(E, G), lRound);
         const __vector4 Gd = __vaddsws(__vaddsws(E, G), lRound);
@@ -587,23 +578,23 @@ namespace
         Ip[12] = __vsraw(__vsubsws(Fd, Bdd), lShift);
     }
 
-    __forceinline void IdctSecondPassShort(IDCT_FACTORS lC, __vector4* Ip)
+    __forceinline void IdctSecondPassShort(__vector4* Ip)
     {
-        const __vector4 A = IdctScale(lC.C1S7, Ip[2], lC.Shift);
-        const __vector4 B = IdctScale(lC.C7S1, Ip[2], lC.Shift);
-        const __vector4 C = IdctScale(lC.C3S5, Ip[6], lC.Shift);
-        const __vector4 D = IdctScale(lC.C5S3, Ip[6], lC.Shift);
+        const __vector4 A = a_times_b_shifted(vC1S7.mVec, Ip[2]);
+        const __vector4 B = a_times_b_shifted(vC7S1.mVec, Ip[2]);
+        const __vector4 C = a_times_b_shifted(vC3S5.mVec, Ip[6]);
+        const __vector4 D = a_times_b_shifted(vC5S3.mVec, Ip[6]);
 
-        const __vector4 Ad = IdctScale(lC.C4S4, __vsubsws(A, C), lC.Shift);
-        const __vector4 Bd = IdctScale(lC.C4S4, __vaddsws(B, D), lC.Shift);
+        const __vector4 Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        const __vector4 Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
         const __vector4 Cd = __vaddsws(A, C);
         const __vector4 Dd = __vsubsws(B, D);
 
-        const __vector4 lRound = IDCT_CONSTANT(KAU_IDCT_RESULT_ROUND);
-        const __vector4 lShift = IDCT_CONSTANT(KAU_IDCT_RESULT_SHIFT);
-        const __vector4 E = IdctScale(lC.C4S4, Ip[0], lC.Shift);
-        const __vector4 G = IdctScale(lC.C2S6, Ip[4], lC.Shift);
-        const __vector4 H = IdctScale(lC.C6S2, Ip[4], lC.Shift);
+        const __vector4 lRound = vIDCTAdjust.mVec;
+        const __vector4 lShift = vConst4.mVec;
+        const __vector4 E = a_times_b_shifted(vC4S4.mVec, Ip[0]);
+        const __vector4 G = a_times_b_shifted(vC2S6.mVec, Ip[4]);
+        const __vector4 H = a_times_b_shifted(vC6S2.mVec, Ip[4]);
 
         const __vector4 Ed = __vaddsws(__vsubsws(E, G), lRound);
         const __vector4 Gd = __vaddsws(__vaddsws(E, G), lRound);
@@ -625,8 +616,8 @@ namespace
     // Four rows of four words, two vectors apart, turned into columns.
     __forceinline void IdctTranspose(const __vector4* Ip, __vector4* Op)
     {
-        const __vector4 lHigh = IDCT_CONSTANT(KAU_IDCT_HIGH_DOUBLES);
-        const __vector4 lLow = IDCT_CONSTANT(KAU_IDCT_LOW_DOUBLES);
+        const __vector4 lHigh = vPermIndex1.mVec;
+        const __vector4 lLow = vPermIndex2.mVec;
         __vector4 lFirst = __vmrghw(Ip[0], Ip[2]);
         __vector4 lSecond = __vmrghw(Ip[4], Ip[6]);
         Op[0] = __vperm(lFirst, lSecond, lHigh);
@@ -651,107 +642,226 @@ namespace
     }
 
     // A block with a DC only.
-    __forceinline void IDct1(const short* Coeffs, const short* Dequant, short* ReconData)
+    __forceinline void IDct1_Xenon(const short* __restrict InputData, const short* __restrict QuantCoeff, short* __restrict OutputData)
     {
-        __vector4 lDc = __vmulfp(__vcfsx(__vupkhsh(__lvx(Coeffs, 0)), 0), __vcfsx(__vupkhsh(__lvx(Dequant, 0)), 0));
-        lDc = __vaddsws(__vctsxs(lDc, 0), IDCT_CONSTANT(KAU_IDCT_DC_ROUND));
-        lDc = __vspltw(__vsraw(lDc, IDCT_CONSTANT(KAU_IDCT_DC_SHIFT)), 0);
+        __vector4 lDc = __lvx(InputData, 0);
+        __vector4 lQuant = __lvx(QuantCoeff, 0);
+        lDc = __vupkhsh(lDc);
+        lQuant = __vupkhsh(lQuant);
+        lDc = __vcfsx(lDc, 0);
+        lQuant = __vcfsx(lQuant, 0);
+        lDc = __vmulfp(lDc, lQuant);
+        lDc = __vctsxs(lDc, 0);
+        lDc = __vaddsws(lDc, vConst15.mVec);
+        lDc = __vsraw(lDc, vConst5.mVec);
+        lDc = __vspltw(lDc, 0);
         lDc = __vpkswss(lDc, lDc);
-        __stvx(lDc, ReconData, 0);
-        __stvx(lDc, ReconData, 16);
-        __stvx(lDc, ReconData, 32);
-        __stvx(lDc, ReconData, 48);
-        __stvx(lDc, ReconData, 64);
-        __stvx(lDc, ReconData, 80);
-        __stvx(lDc, ReconData, 96);
-        __stvx(lDc, ReconData, 112);
+        __stvx(lDc, OutputData, 0);
+        __stvx(lDc, OutputData, 16);
+        __stvx(lDc, OutputData, 32);
+        __stvx(lDc, OutputData, 48);
+        __stvx(lDc, OutputData, 64);
+        __stvx(lDc, OutputData, 80);
+        __stvx(lDc, OutputData, 96);
+        __stvx(lDc, OutputData, 112);
     }
 
     // A block whose coefficients end within the first ten scan positions.
-    __forceinline void IDct10(const short* Coeffs, const float* Dequant, short* ReconData, void* TmpBuffer)
+    __forceinline void IDct10_Xenon(const short* __restrict InputData, const float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
     {
-        int liCoeff = 0;
         int liDequant = 0;
-        __vector4* lpTmp = static_cast<__vector4*>(TmpBuffer);
+        int liCoeff = 0;
+        __vector4* lpTmp = reinterpret_cast<__vector4*>(TempBuffer);
         __dcbz128(0, lpTmp);
         __dcbz128(128, lpTmp);
 
         __vector4 laQ[4];
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[0], laQ[1]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[2], laQ[3]);
+        __vector4 lRow;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[0] = lRow;
+        laQ[1] = lRow;
+        liCoeff += 16;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[2] = lRow;
+        liCoeff += 16;
+        laQ[0] = __vupkhsh(laQ[0]);
+        laQ[1] = __vupklsh(laQ[1]);
+        laQ[2] = __vupkhsh(laQ[2]);
+        laQ[0] = __vcfsx(laQ[0], 0);
+        laQ[1] = __vcfsx(laQ[1], 0);
+        laQ[2] = __vcfsx(laQ[2], 0);
+        laQ[0] = __vmulfp(laQ[0], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[1] = __vmulfp(laQ[1], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[2] = __vmulfp(laQ[2], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        liDequant += 32;
+        laQ[0] = __vctsxs(laQ[0], 0);
+        laQ[1] = __vctsxs(laQ[1], 0);
+        laQ[2] = __vctsxs(laQ[2], 0);
+        lpTmp[0] = __vperm(laQ[0], laQ[2], vPermCoeff_row0_block0_1.mVec);
+        lpTmp[2] = __vperm(__vperm(laQ[0], laQ[2], vPermCoeff_row1_block0_1.mVec), laQ[1], vPermCoeff_row1_block0_2.mVec);
+        lpTmp[4] = __vperm(laQ[1], vZero_IDCT.mVec, vPermCoeff_row2_block0_1.mVec);
+        lpTmp[6] = __vperm(laQ[1], vZero_IDCT.mVec, vPermCoeff_row3_block0_1.mVec);
 
-        lpTmp[0] = __vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW0A));
-        lpTmp[2] = __vperm(__vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW1A_0)), laQ[1], IDCT_CONSTANT(KAU_IDCT_ROW1A_1));
-        lpTmp[4] = __vperm(laQ[1], IDCT_CONSTANT(KAU_IDCT_ZERO), IDCT_CONSTANT(KAU_IDCT_ROW2A_0));
-        lpTmp[6] = __vperm(laQ[1], IDCT_CONSTANT(KAU_IDCT_ZERO), IDCT_CONSTANT(KAU_IDCT_ROW3A_0));
-
-        IDCT_FACTORS lC;
-        IdctLoadFactors(lC);
-        IdctPassShort(lC, lpTmp);
+        IdctPassShort(lpTmp);
 
         // The transposes start from the parameter again (0x82B5DE54-0x82B5DE78).
-        const __vector4* lpRows = static_cast<__vector4*>(TmpBuffer);
-        __vector4* lpOut = static_cast<__vector4*>(TmpBuffer) + 16;
+        const __vector4* lpRows = reinterpret_cast<__vector4*>(TempBuffer);
+        __vector4* lpOut = reinterpret_cast<__vector4*>(TempBuffer) + 16;
         IdctTranspose(lpRows, lpOut);
         IdctTranspose(lpRows + 8, lpOut + 1);
-        IdctSecondPassShort(lC, lpOut);
-        IdctSecondPassShort(lC, lpOut + 1);
-        IdctPack(lpOut, ReconData);
+        IdctSecondPassShort(lpOut);
+        IdctSecondPassShort(lpOut + 1);
+        IdctPack(lpOut, OutputData);
     }
 
-    __forceinline void IDctSlow(const short* Coeffs, const float* Dequant, short* ReconData, void* TmpBuffer)
+    __forceinline void IDctSlow_Xenon(const short* __restrict InputData, const float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
     {
-        int liCoeff = 0;
         int liDequant = 0;
-        __vector4* lpTmp = static_cast<__vector4*>(TmpBuffer);
+        int liCoeff = 0;
+        __vector4* lpTmp = reinterpret_cast<__vector4*>(TempBuffer);
         __dcbz128(0, lpTmp);
         __dcbz128(128, lpTmp);
 
         __vector4 laQ[16];
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[0], laQ[1]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[2], laQ[3]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[4], laQ[5]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[6], laQ[7]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[8], laQ[9]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[10], laQ[11]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[12], laQ[13]);
-        IdctDequantise(Coeffs, Dequant, liCoeff, liDequant, laQ[14], laQ[15]);
-
-        const __vector4 lJoin = IDCT_CONSTANT(KAU_IDCT_JOIN);
+        __vector4 lRow;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[0] = lRow;
+        laQ[1] = lRow;
+        liCoeff += 16;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[2] = lRow;
+        laQ[3] = lRow;
+        liCoeff += 16;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[4] = lRow;
+        laQ[5] = lRow;
+        liCoeff += 16;
+        laQ[0] = __vupkhsh(laQ[0]);
+        laQ[1] = __vupklsh(laQ[1]);
+        laQ[2] = __vupkhsh(laQ[2]);
+        laQ[3] = __vupklsh(laQ[3]);
+        laQ[4] = __vupkhsh(laQ[4]);
+        laQ[5] = __vupklsh(laQ[5]);
+        laQ[0] = __vcfsx(laQ[0], 0);
+        laQ[1] = __vcfsx(laQ[1], 0);
+        laQ[2] = __vcfsx(laQ[2], 0);
+        laQ[3] = __vcfsx(laQ[3], 0);
+        laQ[4] = __vcfsx(laQ[4], 0);
+        laQ[5] = __vcfsx(laQ[5], 0);
+        laQ[0] = __vmulfp(laQ[0], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[1] = __vmulfp(laQ[1], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[2] = __vmulfp(laQ[2], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[3] = __vmulfp(laQ[3], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[4] = __vmulfp(laQ[4], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[5] = __vmulfp(laQ[5], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[0] = __vctsxs(laQ[0], 0);
+        laQ[1] = __vctsxs(laQ[1], 0);
+        laQ[2] = __vctsxs(laQ[2], 0);
+        laQ[3] = __vctsxs(laQ[3], 0);
+        laQ[4] = __vctsxs(laQ[4], 0);
+        laQ[5] = __vctsxs(laQ[5], 0);
+        lRow = __lvx(InputData, liCoeff);
+        laQ[6] = lRow;
+        laQ[7] = lRow;
+        liCoeff += 16;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[8] = lRow;
+        laQ[9] = lRow;
+        liCoeff += 16;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[10] = lRow;
+        laQ[11] = lRow;
+        liCoeff += 16;
+        laQ[6] = __vupkhsh(laQ[6]);
+        laQ[7] = __vupklsh(laQ[7]);
+        laQ[8] = __vupkhsh(laQ[8]);
+        laQ[9] = __vupklsh(laQ[9]);
+        laQ[10] = __vupkhsh(laQ[10]);
+        laQ[11] = __vupklsh(laQ[11]);
+        laQ[6] = __vcfsx(laQ[6], 0);
+        laQ[7] = __vcfsx(laQ[7], 0);
+        laQ[8] = __vcfsx(laQ[8], 0);
+        laQ[9] = __vcfsx(laQ[9], 0);
+        laQ[10] = __vcfsx(laQ[10], 0);
+        laQ[11] = __vcfsx(laQ[11], 0);
+        laQ[6] = __vmulfp(laQ[6], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[7] = __vmulfp(laQ[7], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[8] = __vmulfp(laQ[8], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[9] = __vmulfp(laQ[9], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[10] = __vmulfp(laQ[10], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[11] = __vmulfp(laQ[11], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[6] = __vctsxs(laQ[6], 0);
+        laQ[7] = __vctsxs(laQ[7], 0);
+        laQ[8] = __vctsxs(laQ[8], 0);
+        laQ[9] = __vctsxs(laQ[9], 0);
+        laQ[10] = __vctsxs(laQ[10], 0);
+        laQ[11] = __vctsxs(laQ[11], 0);
+        lRow = __lvx(InputData, liCoeff);
+        laQ[12] = lRow;
+        laQ[13] = lRow;
+        liCoeff += 16;
+        lRow = __lvx(InputData, liCoeff);
+        laQ[14] = lRow;
+        laQ[15] = lRow;
+        liCoeff += 16;
+        laQ[12] = __vupkhsh(laQ[12]);
+        laQ[13] = __vupklsh(laQ[13]);
+        laQ[14] = __vupkhsh(laQ[14]);
+        laQ[15] = __vupklsh(laQ[15]);
+        laQ[12] = __vcfsx(laQ[12], 0);
+        laQ[13] = __vcfsx(laQ[13], 0);
+        laQ[14] = __vcfsx(laQ[14], 0);
+        laQ[15] = __vcfsx(laQ[15], 0);
+        laQ[12] = __vmulfp(laQ[12], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[13] = __vmulfp(laQ[13], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[14] = __vmulfp(laQ[14], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        laQ[15] = __vmulfp(laQ[15], __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        liDequant += 32;
+        laQ[12] = __vctsxs(laQ[12], 0);
+        laQ[13] = __vctsxs(laQ[13], 0);
+        laQ[14] = __vctsxs(laQ[14], 0);
+        laQ[15] = __vctsxs(laQ[15], 0);
+        const __vector4 lJoin = vPermCoeff_01_67.mVec;
         __vector4 laIpA[8];
         __vector4 laIpB[8];
-        laIpA[0] = __vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW0A));
-        laIpB[0] = __vperm(__vperm(laQ[2], laQ[5], IDCT_CONSTANT(KAU_IDCT_ROW0B_0)), laQ[8], IDCT_CONSTANT(KAU_IDCT_ROW0B_1));
-        laIpA[1] = __vperm(__vperm(laQ[0], laQ[2], IDCT_CONSTANT(KAU_IDCT_ROW1A_0)), laQ[1], IDCT_CONSTANT(KAU_IDCT_ROW1A_1));
-        laIpB[1] = __vperm(__vperm(laQ[4], laQ[5], IDCT_CONSTANT(KAU_IDCT_ROW1B_0)), __vperm(laQ[8], laQ[9], IDCT_CONSTANT(KAU_IDCT_ROW1B_1)), lJoin);
-        laIpA[2] = __vperm(__vperm(laQ[1], laQ[3], IDCT_CONSTANT(KAU_IDCT_ROW2A_0)), laQ[4], IDCT_CONSTANT(KAU_IDCT_ROW2A_1));
-        laIpB[2] = __vperm(__vperm(laQ[5], laQ[8], IDCT_CONSTANT(KAU_IDCT_ROW2B_0)), __vperm(laQ[9], laQ[12], IDCT_CONSTANT(KAU_IDCT_ROW2B_1)), lJoin);
-        laIpA[3] = __vperm(__vperm(laQ[1], laQ[3], IDCT_CONSTANT(KAU_IDCT_ROW3A_0)), __vperm(laQ[4], laQ[6], IDCT_CONSTANT(KAU_IDCT_ROW3A_1)), lJoin);
-        laIpB[3] = __vperm(__vperm(laQ[8], laQ[9], IDCT_CONSTANT(KAU_IDCT_ROW3B_0)), __vperm(laQ[11], laQ[12], IDCT_CONSTANT(KAU_IDCT_ROW3B_1)), lJoin);
-        laIpA[4] = __vperm(__vperm(laQ[3], laQ[4], IDCT_CONSTANT(KAU_IDCT_ROW4A_0)), __vperm(laQ[6], laQ[7], IDCT_CONSTANT(KAU_IDCT_ROW4A_1)), lJoin);
-        laIpB[4] = __vperm(__vperm(laQ[9], laQ[11], IDCT_CONSTANT(KAU_IDCT_ROW4B_0)), __vperm(laQ[12], laQ[14], IDCT_CONSTANT(KAU_IDCT_ROW4B_1)), lJoin);
-        laIpA[5] = __vperm(__vperm(laQ[3], laQ[6], IDCT_CONSTANT(KAU_IDCT_ROW5A_0)), __vperm(laQ[7], laQ[10], IDCT_CONSTANT(KAU_IDCT_ROW5A_1)), lJoin);
-        laIpB[5] = __vperm(__vperm(laQ[11], laQ[14], IDCT_CONSTANT(KAU_IDCT_ROW5B_0)), laQ[12], IDCT_CONSTANT(KAU_IDCT_ROW5B_1));
-        laIpA[6] = __vperm(__vperm(laQ[6], laQ[7], IDCT_CONSTANT(KAU_IDCT_ROW6A_0)), __vperm(laQ[10], laQ[11], IDCT_CONSTANT(KAU_IDCT_ROW6A_1)), lJoin);
-        laIpB[6] = __vperm(__vperm(laQ[13], laQ[14], IDCT_CONSTANT(KAU_IDCT_ROW6B_0)), laQ[15], IDCT_CONSTANT(KAU_IDCT_ROW6B_1));
-        laIpA[7] = __vperm(__vperm(laQ[7], laQ[10], IDCT_CONSTANT(KAU_IDCT_ROW7A_0)), laQ[13], IDCT_CONSTANT(KAU_IDCT_ROW7A_1));
-        laIpB[7] = __vperm(laQ[13], laQ[15], IDCT_CONSTANT(KAU_IDCT_ROW7B));
+        laIpA[0] = __vperm(laQ[0], laQ[2], vPermCoeff_row0_block0_1.mVec);
+        laIpB[0] = __vperm(__vperm(laQ[2], laQ[5], vPermCoeff_row0_block1_1.mVec), laQ[8], vPermCoeff_row0_block1_2.mVec);
+        laIpA[1] = __vperm(__vperm(laQ[0], laQ[2], vPermCoeff_row1_block0_1.mVec), laQ[1], vPermCoeff_row1_block0_2.mVec);
+        laIpB[1] = __vperm(__vperm(laQ[4], laQ[5], vPermCoeff_row1_block1_1.mVec), __vperm(laQ[8], laQ[9], vPermCoeff_row1_block1_2.mVec), lJoin);
+        laIpA[2] = __vperm(__vperm(laQ[1], laQ[3], vPermCoeff_row2_block0_1.mVec), laQ[4], vPermCoeff_row2_block0_2.mVec);
+        laIpB[2] = __vperm(__vperm(laQ[5], laQ[8], vPermCoeff_row2_block1_1.mVec), __vperm(laQ[9], laQ[12], vPermCoeff_row2_block1_2.mVec), lJoin);
+        laIpA[3] = __vperm(__vperm(laQ[1], laQ[3], vPermCoeff_row3_block0_1.mVec), __vperm(laQ[4], laQ[6], vPermCoeff_row3_block0_2.mVec), lJoin);
+        laIpB[3] = __vperm(__vperm(laQ[8], laQ[9], vPermCoeff_row3_block1_1.mVec), __vperm(laQ[11], laQ[12], vPermCoeff_row3_block1_2.mVec), lJoin);
+        laIpA[4] = __vperm(__vperm(laQ[3], laQ[4], vPermCoeff_row4_block0_1.mVec), __vperm(laQ[6], laQ[7], vPermCoeff_row4_block0_2.mVec), lJoin);
+        laIpB[4] = __vperm(__vperm(laQ[9], laQ[11], vPermCoeff_row4_block1_1.mVec), __vperm(laQ[12], laQ[14], vPermCoeff_row4_block1_2.mVec), lJoin);
+        laIpA[5] = __vperm(__vperm(laQ[3], laQ[6], vPermCoeff_row5_block0_1.mVec), __vperm(laQ[7], laQ[10], vPermCoeff_row5_block0_2.mVec), lJoin);
+        laIpB[5] = __vperm(__vperm(laQ[11], laQ[14], vPermCoeff_row5_block1_1.mVec), laQ[12], vPermCoeff_row5_block1_2.mVec);
+        laIpA[6] = __vperm(__vperm(laQ[6], laQ[7], vPermCoeff_row6_block0_1.mVec), __vperm(laQ[10], laQ[11], vPermCoeff_row6_block0_2.mVec), lJoin);
+        laIpB[6] = __vperm(__vperm(laQ[13], laQ[14], vPermCoeff_row6_block1_1.mVec), laQ[15], vPermCoeff_row6_block1_2.mVec);
+        laIpA[7] = __vperm(__vperm(laQ[7], laQ[10], vPermCoeff_row7_block0_1.mVec), laQ[13], vPermCoeff_row7_block0_2.mVec);
+        laIpB[7] = __vperm(laQ[13], laQ[15], vPermCoeff_row7_block1_1.mVec);
 
-        IDCT_FACTORS lC;
-        IdctLoadFactors(lC);
-        IdctPassFull(lC, laIpA, lpTmp);
-        IdctPassFull(lC, laIpB, lpTmp + 1);
+        IdctPassFull(laIpA, lpTmp);
+        IdctPassFull(laIpB, lpTmp + 1);
 
         // The transposes start from the parameter again (0x82B5DE54-0x82B5DE78).
-        const __vector4* lpRows = static_cast<__vector4*>(TmpBuffer);
-        __vector4* lpOut = static_cast<__vector4*>(TmpBuffer) + 16;
+        const __vector4* lpRows = reinterpret_cast<__vector4*>(TempBuffer);
+        __vector4* lpOut = reinterpret_cast<__vector4*>(TempBuffer) + 16;
         IdctTranspose(lpRows, lpOut);
         IdctTranspose(lpRows + 1, lpOut + 8);
         IdctTranspose(lpRows + 8, lpOut + 1);
         IdctTranspose(lpRows + 9, lpOut + 9);
-        IdctSecondPassFull(lC, lpOut);
-        IdctSecondPassFull(lC, lpOut + 1);
-        IdctPack(lpOut, ReconData);
+        IdctSecondPassFull(lpOut);
+        IdctSecondPassFull(lpOut + 1);
+        IdctPack(lpOut, OutputData);
     }
     // ---- reconstruction --------------------------------------------------------------------
 
@@ -771,30 +881,30 @@ namespace
     // Motion-compensated prediction. The PS3 build keeps VP6_PredictFilteredBlock out of line (0xE5B5D4).
     __forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, int bp)
     {
-        const int MvShift = pbi->MvShift;
-        const int MvModMask = pbi->MvMask;
+        const int MvShift = pbi->mbi.MvShift;
+        const int MvModMask = pbi->mbi.MvModMask;
         unsigned char* ReferenceFrame = pbi->LastFrameRecon;
-        if (VP6_Mode2Frame[pbi->Mode] == KI_GOLDEN_FRAME)
+        if (VP6_Mode2Frame[pbi->mbi.Mode] == KI_GOLDEN_FRAME)
             ReferenceFrame = pbi->GoldenFrame;
 
-        const int Stride = pbi->CurrentStride;
+        const int Stride = pbi->mbi.FrameReconStride;
         int MotionOffset = 0;
 
         // Whole-pixel part of the vector (rounded toward zero) and its sub-pixel fraction. ARTIST rounds the vector in
         // place and masks a copy (0x82B5F2D8-0x82B5F2FC).
-        int MvX = pbi->Mv[bp].x;
-        int MvY = pbi->Mv[bp].y;
+        int MvX = pbi->mbi.Mv[bp].x;
+        int MvY = pbi->mbi.Mv[bp].y;
         int ModX = MvX & MvModMask;
         int ModY = MvY & MvModMask;
         MvX += (MvX >> 31) & MvModMask;
         MvY += (MvY >> 31) & MvModMask;
-        unsigned char* ReferencePtr = ReferenceFrame + (MvY >> MvShift) * Stride + (MvX >> MvShift) + pbi->ReconOffset;
+        unsigned char* ReferencePtr = ReferenceFrame + (MvY >> MvShift) * Stride + (MvX >> MvShift) + pbi->mbi.Recon;
 
         // Offset of the second reference sample towards the fraction.
         if (ModX)
-            MotionOffset = (pbi->Mv[bp].x > 0 ? 1 : 0) * 2 - 1;
+            MotionOffset = (pbi->mbi.Mv[bp].x > 0 ? 1 : 0) * 2 - 1;
         if (ModY)
-            MotionOffset += ((pbi->Mv[bp].y > 0 ? 1 : 0) * 2 - 1) * Stride;
+            MotionOffset += ((pbi->mbi.Mv[bp].y > 0 ? 1 : 0) * 2 - 1) * Stride;
 
         if (MotionOffset)
         {
@@ -825,7 +935,7 @@ namespace
             __dcbt(Stride + 16, FirstPtr);
             __dcbt(Stride * 2 + 16, FirstPtr);
             __dcbt(Stride * 3 + 16, FirstPtr);
-            FilterBlock_Xenon(FirstPtr, ReferencePtr, OutputPtr, Stride, ModX, ModY, 0, static_cast<float*>(pbi->FilterTmpBuffer));
+            FilterBlock_Xenon(FirstPtr, ReferencePtr, OutputPtr, Stride, ModX, ModY, 0, reinterpret_cast<float*>(pbi->tempAlignedBuffer));
         }
         else
         {
@@ -836,29 +946,29 @@ namespace
     // The PS3 build keeps VP6_ReconstructBlock out of line (0xE5B8E8).
     __forceinline void VP6_ReconstructBlock(PB_INSTANCE* pbi, unsigned int bp)
     {
-        if (pbi->Mode == KI_CODE_INTER_NO_MV)
+        if (pbi->mbi.Mode == KI_CODE_INTER_NO_MV)
         {
             const unsigned char* lpLastFrame = pbi->LastFrameRecon;
-            PrefetchReference(lpLastFrame + pbi->ReconOffset, pbi->ReconStride);
-            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->ReconOffset, lpLastFrame + pbi->ReconOffset,
-                                   pbi->ReconDataBuffer, pbi->ReconStride);
+            PrefetchReference(lpLastFrame + pbi->mbi.Recon, pbi->mbi.CurrentReconStride);
+            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpLastFrame + pbi->mbi.Recon,
+                                   pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
-        else if (VP6_ModeUsesMC[pbi->Mode])
+        else if (VP6_ModeUsesMC[pbi->mbi.Mode])
         {
             VP6_PredictFilteredBlock(pbi, pbi->PredictionBuffer, bp);
-            ReconBlock_Xenon(pbi->PredictionBuffer, pbi->ReconDataBuffer, pbi->ThisFrameRecon + pbi->ReconOffset,
-                             pbi->ReconStride);
+            ReconBlock_Xenon(pbi->PredictionBuffer, pbi->ReconDataBuffer, pbi->ThisFrameRecon + pbi->mbi.Recon,
+                             pbi->mbi.CurrentReconStride);
         }
-        else if (pbi->Mode == KI_CODE_USING_GOLDEN)
+        else if (pbi->mbi.Mode == KI_CODE_USING_GOLDEN)
         {
             const unsigned char* lpGoldenFrame = pbi->GoldenFrame;
-            PrefetchReference(lpGoldenFrame + pbi->ReconOffset, pbi->ReconStride);
-            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->ReconOffset, lpGoldenFrame + pbi->ReconOffset,
-                                   pbi->ReconDataBuffer, pbi->ReconStride);
+            PrefetchReference(lpGoldenFrame + pbi->mbi.Recon, pbi->mbi.CurrentReconStride);
+            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpGoldenFrame + pbi->mbi.Recon,
+                                   pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
         else
         {
-            ScalarReconIntra_Xenon(pbi->ThisFrameRecon + pbi->ReconOffset, pbi->ReconDataBuffer, pbi->ReconStride);
+            ScalarReconIntra_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
     }
 }
@@ -992,7 +1102,7 @@ int nDecodeBool(BOOL_CODER* br, int probability)
 // last DC of that frame) and remember the result.
 void VP6_PredictDC(PB_INSTANCE* pbi, unsigned int bp, short* LastDc, BLOCK_CONTEXT* Above, BLOCK_CONTEXT* Left)
 {
-    const unsigned char Frame = static_cast<unsigned char>(VP6_Mode2Frame[pbi->Mode]);
+    const unsigned char Frame = static_cast<unsigned char>(VP6_Mode2Frame[pbi->mbi.Mode]);
     unsigned char Count = 0;
     int Acc = 0;
 
@@ -1015,8 +1125,8 @@ void VP6_PredictDC(PB_INSTANCE* pbi, unsigned int bp, short* LastDc, BLOCK_CONTE
         Acc >>= 1;
     }
 
-    pbi->Coeffs[bp * 64] += static_cast<short>(Acc);
-    LastDc[Frame] = pbi->Coeffs[bp * 64];
+    pbi->mbi.Coeffs[bp * 64] += static_cast<short>(Acc);
+    LastDc[Frame] = pbi->mbi.Coeffs[bp * 64];
 }
 
 // Mode of one luma block of a four-vector macroblock.
@@ -1097,18 +1207,18 @@ void VP6_decodeMotionVector(PB_INSTANCE* pbi, MOTION_VECTOR* mv, int Mode)
 
     if (Mode == KI_CODE_INTER_PLUS_MV)
     {
-        if (pbi->NearestMvIndex < 2)
+        if (pbi->mbi.NearestMvIndex < 2)
         {
-            BaseX = pbi->NearestInterMv.x;
-            BaseY = pbi->NearestInterMv.y;
+            BaseX = pbi->mbi.NearestInterMVect.x;
+            BaseY = pbi->mbi.NearestInterMVect.y;
         }
     }
     else
     {
-        if (pbi->NearestGoldMvIndex < 2)
+        if (pbi->mbi.NearestGMvIndex < 2)
         {
-            BaseX = pbi->NearestGoldMv.x;
-            BaseY = pbi->NearestGoldMv.y;
+            BaseX = pbi->mbi.NearestGoldMVect.x;
+            BaseY = pbi->mbi.NearestGoldMVect.y;
         }
     }
 
@@ -1221,65 +1331,67 @@ void VP6_FindNearestandNextNearest(PB_INSTANCE* pbi, unsigned int MBrow, unsigne
     if (Frame == 1)
     {
         *Type = ThisType;
-        pbi->NearestMvIndex = NearestIndex;
-        pbi->NearestInterMv.AsInt = Nearest.AsInt;
-        pbi->NearInterMv.AsInt = Near.AsInt;
+        pbi->mbi.NearestMvIndex = NearestIndex;
+        pbi->mbi.NearestInterMVect.AsInt = Nearest.AsInt;
+        pbi->mbi.NearInterMVect.AsInt = Near.AsInt;
     }
     else
     {
-        pbi->NearestGoldMvIndex = NearestIndex;
-        pbi->NearestGoldMv.AsInt = Nearest.AsInt;
-        pbi->NearGoldMv.AsInt = Near.AsInt;
+        pbi->mbi.NearestGMvIndex = NearestIndex;
+        pbi->mbi.NearestGoldMVect.AsInt = Nearest.AsInt;
+        pbi->mbi.NearGoldMVect.AsInt = Near.AsInt;
     }
 }
 
 // ARTIST 0x82B5CCC0, 10,204 bytes: the Huffman token reader, the three transforms and the reconstruction are
-// expanded here. Not exact: the order of the vector instructions in the transforms and the bit reader's reloads
-// of its word still differ. The helper names HuffRead*, Idct* and PrefetchReference are ours.
+// expanded here. Not exact: the token reader and IDct1_Xenon have ARTIST's instructions; in IDct10_Xenon and
+// IDctSlow_Xenon ARTIST keeps a copy of each loaded row for each half (vmr, 0x82B5DD70, 0x82B5E43C), which no form gives, and
+// the schedule differs after it. The helper names HuffRead*, Idct* and PrefetchReference are ours, and so are the locals.
 void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MBcol*/, unsigned int bp)
 {
     int Eob;
+    _MACROBLOCK_INFO* mbi = &pbi->mbi;   // local of the debug data
 
     if (pbi->UseHuffman)
-        Eob = HuffReadTokens(pbi, pbi->Coeffs + bp * 64, pbi->CurrentPlane != 0);
+        Eob = HuffReadTokens(pbi, mbi->Coeffs + bp * 64, mbi->Plane != 0);
     else
-        Eob = VP6_ReadTokensPredictA(pbi, pbi->Coeffs + bp * 64, pbi->CurrentPlane != 0, &pbi->AboveContext->Token,
-                                     &pbi->LeftContext->Token);
+        Eob = VP6_ReadTokensPredictA(pbi, mbi->Coeffs + bp * 64, mbi->Plane != 0, &mbi->Above->Token,
+                                     &mbi->Left->Token);
 
-    VP6_PredictDC(pbi, bp, pbi->LastDc, pbi->AboveContext, pbi->LeftContext);
+    VP6_PredictDC(pbi, bp, mbi->LastDc, mbi->Above, mbi->Left);
 
     // Leave this block's context for its neighbours.
-    pbi->LeftContext->BlockMode = pbi->BlockMode[bp];
-    pbi->AboveContext->BlockMode = pbi->LeftContext->BlockMode;
-    pbi->LeftContext->Dc = pbi->Coeffs[bp * 64];
-    pbi->AboveContext->Dc = pbi->LeftContext->Dc;
-    pbi->LeftContext->Frame = static_cast<unsigned short>(VP6_Mode2Frame[pbi->Mode]);
-    pbi->AboveContext->Frame = pbi->LeftContext->Frame;
+    mbi->Left->BlockMode = mbi->BlockMode[bp];
+    mbi->Above->BlockMode = mbi->Left->BlockMode;
+    mbi->Left->Dc = mbi->Coeffs[bp * 64];
+    mbi->Above->Dc = mbi->Left->Dc;
+    mbi->Left->Frame = static_cast<unsigned short>(VP6_Mode2Frame[mbi->Mode]);
+    mbi->Above->Frame = mbi->Left->Frame;
 
     // Inverse transform into the residual, sized by how far the coefficients reach; then clear what was used.
     if (Eob <= 1)
     {
-        IDct1(pbi->Coeffs + bp * 64, pbi->quantizer->DequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer);
-        pbi->Coeffs[bp * 64] = 0;
+        IDct1_Xenon(mbi->Coeffs + bp * 64, pbi->quantizer->DequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer);
+        mbi->Coeffs[bp * 64] = 0;
     }
     else if (Eob <= 10)
     {
-        __dcbt(0, KAU_IDCT_ZERO);
-        IDct10(pbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
-               pbi->FilterTmpBuffer);
-        __int64* lpCoeffs = reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64);
+        __dcbt(0, &vZero_IDCT);
+        IDct10_Xenon(mbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
+               pbi->tempAlignedBuffer);
+        __int64* lpCoeffs = reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64);
         lpCoeffs[0] = 0;
         lpCoeffs[1] = 0;
-        reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64)[2] = 0;
-        reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64)[4] = 0;
-        reinterpret_cast<__int64*>(pbi->Coeffs + bp * 64)[6] = 0;
-        pbi->Coeffs[bp * 64 + 32] = 0;
+        reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64)[2] = 0;
+        reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64)[4] = 0;
+        reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64)[6] = 0;
+        mbi->Coeffs[bp * 64 + 32] = 0;
     }
     else
     {
-        IDctSlow(pbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
-                 pbi->FilterTmpBuffer);
-        __dcbz128(0, pbi->Coeffs + bp * 64);
+        IDctSlow_Xenon(mbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
+                 pbi->tempAlignedBuffer);
+        __dcbz128(0, mbi->Coeffs + bp * 64);
     }
 
     VP6_ReconstructBlock(pbi, bp);
@@ -1304,21 +1416,21 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
         unsigned char lucProb = static_cast<unsigned char>(pbi->ProbInterlaced);
         if (MBcol > 3)
         {
-            if (pbi->MbInterlaced)
+            if (pbi->mbi.Interlaced)
                 lucProb = static_cast<unsigned char>(lucProb - ((lucProb >> 1) & 0x7F));
             else
                 lucProb = static_cast<unsigned char>(lucProb + ((256 - lucProb) >> 1));
         }
-        pbi->MbInterlaced = nDecodeBool(&pbi->br, lucProb);
+        pbi->mbi.Interlaced = nDecodeBool(&pbi->br, lucProb);
     }
     else
     {
-        pbi->MbInterlaced = 0;
+        pbi->mbi.Interlaced = 0;
     }
 
     if (pbi->FrameType == 0)
     {
-        pbi->Mode = KI_CODE_INTRA;
+        pbi->mbi.Mode = KI_CODE_INTRA;
     }
     else
     {
@@ -1327,60 +1439,60 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
         liMode = VP6_DecodeMode(pbi, pbi->LastMode, liType);
         pbi->LastMode = liMode;
         pbi->MbModes[MBrow * pbi->MBCols + MBcol] = static_cast<signed char>(liMode);
-        pbi->Mode = liMode;
+        pbi->mbi.Mode = liMode;
 
         if (liMode == KI_CODE_INTER_FOURMV)
         {
-            pbi->BlockMode[0] = VP6_DecodeBlockMode(pbi);
-            pbi->BlockMode[1] = VP6_DecodeBlockMode(pbi);
-            pbi->BlockMode[2] = VP6_DecodeBlockMode(pbi);
-            pbi->BlockMode[3] = VP6_DecodeBlockMode(pbi);
-            pbi->BlockMode[4] = KI_CODE_INTER_FOURMV;
-            pbi->BlockMode[5] = KI_CODE_INTER_FOURMV;
+            pbi->mbi.BlockMode[0] = VP6_DecodeBlockMode(pbi);
+            pbi->mbi.BlockMode[1] = VP6_DecodeBlockMode(pbi);
+            pbi->mbi.BlockMode[2] = VP6_DecodeBlockMode(pbi);
+            pbi->mbi.BlockMode[3] = VP6_DecodeBlockMode(pbi);
+            pbi->mbi.BlockMode[4] = KI_CODE_INTER_FOURMV;
+            pbi->mbi.BlockMode[5] = KI_CODE_INTER_FOURMV;
 
             liX = 0;
             liY = 0;
             for (liBlock = 0; liBlock < 4; ++liBlock)
             {
-                if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NO_MV)
+                if (pbi->mbi.BlockMode[liBlock] == KI_CODE_INTER_NO_MV)
                 {
-                    pbi->Mv[liBlock].x = 0;
-                    pbi->Mv[liBlock].y = 0;
+                    pbi->mbi.Mv[liBlock].x = 0;
+                    pbi->mbi.Mv[liBlock].y = 0;
                 }
-                else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NEAREST_MV)
+                else if (pbi->mbi.BlockMode[liBlock] == KI_CODE_INTER_NEAREST_MV)
                 {
-                    pbi->Mv[liBlock].x = pbi->NearestInterMv.x;
-                    pbi->Mv[liBlock].y = pbi->NearestInterMv.y;
-                    liX += pbi->NearestInterMv.x;
-                    liY += pbi->NearestInterMv.y;
+                    pbi->mbi.Mv[liBlock].x = pbi->mbi.NearestInterMVect.x;
+                    pbi->mbi.Mv[liBlock].y = pbi->mbi.NearestInterMVect.y;
+                    liX += pbi->mbi.NearestInterMVect.x;
+                    liY += pbi->mbi.NearestInterMVect.y;
                 }
-                else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_NEAR_MV)
+                else if (pbi->mbi.BlockMode[liBlock] == KI_CODE_INTER_NEAR_MV)
                 {
-                    pbi->Mv[liBlock].x = pbi->NearInterMv.x;
-                    pbi->Mv[liBlock].y = pbi->NearInterMv.y;
-                    liX += pbi->NearInterMv.x;
-                    liY += pbi->NearInterMv.y;
+                    pbi->mbi.Mv[liBlock].x = pbi->mbi.NearInterMVect.x;
+                    pbi->mbi.Mv[liBlock].y = pbi->mbi.NearInterMVect.y;
+                    liX += pbi->mbi.NearInterMVect.x;
+                    liY += pbi->mbi.NearInterMVect.y;
                 }
-                else if (pbi->BlockMode[liBlock] == KI_CODE_INTER_PLUS_MV)
+                else if (pbi->mbi.BlockMode[liBlock] == KI_CODE_INTER_PLUS_MV)
                 {
                     VP6_decodeMotionVector(pbi, &lMv, KI_CODE_INTER_PLUS_MV);
-                    pbi->Mv[liBlock].x = lMv.x;
-                    pbi->Mv[liBlock].y = lMv.y;
+                    pbi->mbi.Mv[liBlock].x = lMv.x;
+                    pbi->mbi.Mv[liBlock].y = lMv.y;
                     liX += lMv.x;
                     liY += lMv.y;
                 }
             }
 
-            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].x = pbi->Mv[3].x;
-            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].y = pbi->Mv[3].y;
+            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].x = pbi->mbi.Mv[3].x;
+            pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].y = pbi->mbi.Mv[3].y;
 
             // Chroma uses the rounded average of the four luma vectors.
             liX = (liX + (liX >= 0) + 1) >> 2;
             liY = (liY + (liY >= 0) + 1) >> 2;
-            pbi->Mv[4].x = static_cast<short>(liX);
-            pbi->Mv[4].y = static_cast<short>(liY);
-            pbi->Mv[5].x = static_cast<short>(liX);
-            pbi->Mv[5].y = static_cast<short>(liY);
+            pbi->mbi.Mv[4].x = static_cast<short>(liX);
+            pbi->mbi.Mv[4].y = static_cast<short>(liY);
+            pbi->mbi.Mv[5].x = static_cast<short>(liX);
+            pbi->mbi.Mv[5].y = static_cast<short>(liY);
         }
         else
         {
@@ -1392,12 +1504,12 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
                 liY = lMv.y;
                 break;
             case KI_CODE_INTER_NEAREST_MV:
-                liX = pbi->NearestInterMv.x;
-                liY = pbi->NearestInterMv.y;
+                liX = pbi->mbi.NearestInterMVect.x;
+                liY = pbi->mbi.NearestInterMVect.y;
                 break;
             case KI_CODE_INTER_NEAR_MV:
-                liX = pbi->NearInterMv.x;
-                liY = pbi->NearInterMv.y;
+                liX = pbi->mbi.NearInterMVect.x;
+                liY = pbi->mbi.NearInterMVect.y;
                 break;
             case KI_CODE_GOLDEN_MV:
                 VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 2, &liType);
@@ -1407,13 +1519,13 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
                 break;
             case KI_CODE_GOLD_NEAREST_MV:
                 VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 2, &liType);
-                liX = pbi->NearestGoldMv.x;
-                liY = pbi->NearestGoldMv.y;
+                liX = pbi->mbi.NearestGoldMVect.x;
+                liY = pbi->mbi.NearestGoldMVect.y;
                 break;
             case KI_CODE_GOLD_NEAR_MV:
                 VP6_FindNearestandNextNearest(pbi, MBrow, MBcol, 2, &liType);
-                liX = pbi->NearGoldMv.x;
-                liY = pbi->NearGoldMv.y;
+                liX = pbi->mbi.NearGoldMVect.x;
+                liY = pbi->mbi.NearGoldMVect.y;
                 break;
             default:
                 liX = 0;
@@ -1425,77 +1537,77 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
             pbi->MbMotionVectors[MBrow * pbi->MBCols + MBcol].y = static_cast<short>(liY);
             for (liBlock = 0; liBlock < 6; ++liBlock)
             {
-                pbi->Mv[liBlock].x = static_cast<short>(liX);
-                pbi->Mv[liBlock].y = static_cast<short>(liY);
-                pbi->BlockMode[liBlock] = liMode;
+                pbi->mbi.Mv[liBlock].x = static_cast<short>(liX);
+                pbi->mbi.Mv[liBlock].y = static_cast<short>(liY);
+                pbi->mbi.BlockMode[liBlock] = liMode;
             }
         }
     }
 
     // Luma: four 8x8 blocks; a field-coded macroblock interleaves its two fields, so the lower
     // blocks start one line down and every block steps two lines.
-    if (pbi->MbInterlaced == 0)
+    if (pbi->mbi.Interlaced == 0)
     {
         liLowerRowOffset = 8;
-        pbi->ReconStride = pbi->Configuration.YStride;
+        pbi->mbi.CurrentReconStride = pbi->Configuration.YStride;
     }
     else
     {
-        pbi->ReconStride = pbi->Configuration.YStride * 2;
+        pbi->mbi.CurrentReconStride = pbi->Configuration.YStride * 2;
         liLowerRowOffset = 1;
     }
 
-    pbi->CurrentStride = pbi->Configuration.YStride;
-    pbi->CurrentPlane = 0;
-    pbi->PixelRow = MBrow * 16;
-    pbi->PixelColumn = MBcol * 16;
-    liYOffset = pbi->PixelRow * pbi->CurrentStride + pbi->ReconYDataOffset + pbi->PixelColumn;
-    pbi->ReconOffset = liYOffset;
-    pbi->LastDc = pbi->LastDcValues[0];
-    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2];
-    pbi->LeftContext = &pbi->LeftBlockContexts[0];
-    pbi->MvShift = 2;
-    pbi->MvMask = 3;
+    pbi->mbi.FrameReconStride = pbi->Configuration.YStride;
+    pbi->mbi.Plane = 0;
+    pbi->mbi.SourceY = MBrow * 16;
+    pbi->mbi.SourceX = MBcol * 16;
+    liYOffset = pbi->mbi.SourceY * pbi->mbi.FrameReconStride + pbi->ReconYDataOffset + pbi->mbi.SourceX;
+    pbi->mbi.Recon = liYOffset;
+    pbi->mbi.LastDc = pbi->LastDcValues[0];
+    pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2];
+    pbi->mbi.Left = &pbi->LeftBlockContexts[0];
+    pbi->mbi.MvShift = 2;
+    pbi->mbi.MvModMask = 3;
     VP6_DecodeBlock(pbi, MBrow, MBcol, 0);
 
-    pbi->LeftContext = &pbi->LeftBlockContexts[0];
-    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
-    pbi->ReconOffset += 8;
-    pbi->PixelColumn += 8;
+    pbi->mbi.Left = &pbi->LeftBlockContexts[0];
+    pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
+    pbi->mbi.Recon += 8;
+    pbi->mbi.SourceX += 8;
     VP6_DecodeBlock(pbi, MBrow, MBcol, 1);
 
-    pbi->LeftContext = &pbi->LeftBlockContexts[1];
-    pbi->ReconOffset = pbi->Configuration.YStride * liLowerRowOffset + liYOffset;
-    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2];
-    pbi->PixelColumn -= 8;
-    pbi->PixelRow += liLowerRowOffset;
+    pbi->mbi.Left = &pbi->LeftBlockContexts[1];
+    pbi->mbi.Recon = pbi->Configuration.YStride * liLowerRowOffset + liYOffset;
+    pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2];
+    pbi->mbi.SourceX -= 8;
+    pbi->mbi.SourceY += liLowerRowOffset;
     VP6_DecodeBlock(pbi, MBrow, MBcol, 2);
 
-    pbi->LeftContext = &pbi->LeftBlockContexts[1];
-    pbi->AboveContext = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
-    pbi->ReconOffset += 8;
-    pbi->PixelColumn += 8;
+    pbi->mbi.Left = &pbi->LeftBlockContexts[1];
+    pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
+    pbi->mbi.Recon += 8;
+    pbi->mbi.SourceX += 8;
     VP6_DecodeBlock(pbi, MBrow, MBcol, 3);
 
     // Chroma: one 8x8 block per plane.
-    pbi->MvShift = 3;
-    pbi->MvMask = 7;
-    pbi->CurrentPlane = 1;
-    pbi->LeftContext = &pbi->LeftBlockContexts[2];
-    pbi->CurrentStride = pbi->Configuration.UVStride;
-    pbi->PixelRow = MBrow * 8;
-    pbi->AboveContext = &pbi->AboveBlockContexts[1][MBcol];
-    pbi->LastDc = pbi->LastDcValues[1];
-    pbi->PixelColumn = MBcol * 8;
-    pbi->ReconStride = pbi->Configuration.UVStride;
-    pbi->ReconOffset = pbi->PixelRow * pbi->Configuration.UVStride + pbi->ReconUDataOffset + pbi->PixelColumn;
+    pbi->mbi.MvShift = 3;
+    pbi->mbi.MvModMask = 7;
+    pbi->mbi.Plane = 1;
+    pbi->mbi.Left = &pbi->LeftBlockContexts[2];
+    pbi->mbi.FrameReconStride = pbi->Configuration.UVStride;
+    pbi->mbi.SourceY = MBrow * 8;
+    pbi->mbi.Above = &pbi->AboveBlockContexts[1][MBcol];
+    pbi->mbi.LastDc = pbi->LastDcValues[1];
+    pbi->mbi.SourceX = MBcol * 8;
+    pbi->mbi.CurrentReconStride = pbi->Configuration.UVStride;
+    pbi->mbi.Recon = pbi->mbi.SourceY * pbi->Configuration.UVStride + pbi->ReconUDataOffset + pbi->mbi.SourceX;
     VP6_DecodeBlock(pbi, MBrow, MBcol, 4);
 
-    pbi->LeftContext = &pbi->LeftBlockContexts[3];
-    pbi->LastDc = pbi->LastDcValues[2];
-    pbi->CurrentPlane = 2;
-    pbi->AboveContext = &pbi->AboveBlockContexts[2][MBcol];
-    pbi->ReconOffset = pbi->PixelRow * pbi->Configuration.UVStride + pbi->ReconVDataOffset + pbi->PixelColumn;
+    pbi->mbi.Left = &pbi->LeftBlockContexts[3];
+    pbi->mbi.LastDc = pbi->LastDcValues[2];
+    pbi->mbi.Plane = 2;
+    pbi->mbi.Above = &pbi->AboveBlockContexts[2][MBcol];
+    pbi->mbi.Recon = pbi->mbi.SourceY * pbi->Configuration.UVStride + pbi->ReconVDataOffset + pbi->mbi.SourceX;
     VP6_DecodeBlock(pbi, MBrow, MBcol, 5);
 }
 

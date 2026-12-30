@@ -78,13 +78,13 @@ struct HUFF_NODE
 // Eight-bit look-ahead table entry of the DC token tree, fully unpacked: the coefficient value,
 // the zero run (minus one) or the end-of-block flag, the context for the next token and how many
 // bits the token consumed (0 when the eight bits do not hold a whole token).
-struct TOKEN_LUT_ENTRY
+struct _DcUnpackLut
 {
-    short          Value;
-    unsigned short Bits    : 6;   // the top bits (ARTIST 0x82B5FE6C)
-    unsigned short Context : 2;
-    unsigned short Run     : 7;
-    unsigned short Eob     : 1;
+    unsigned short Coeff            : 16;
+    unsigned short NumBitsToConsume : 6;   // the top bits (ARTIST 0x82B5FE6C)
+    unsigned short Prec             : 2;
+    unsigned short CurrentDcRunLen  : 7;
+    unsigned short DctEobToken      : 1;
 };
 
 // ---- macroblock coding modes ----------------------------------------------------------------
@@ -184,45 +184,58 @@ struct VP6_DECODE_JOB_DATA
     u32          ImageHeight;    // +0x14
 };
 
-// Data block of a completion job.
-struct VP6_CALLBACK_JOB_DATA
+// Data block of a completion job: names and types from the X360 audio debug data.
+struct DecodeCallBackJobParams
 {
-    s64                 FrameNumber;  // +0x00
-    VP6_DECODE_CALLBACK Callback;     // +0x08
-    void*               Context;      // +0x0C
-    int                 Param0;       // +0x10
-    int                 Param1;       // +0x14
+    u64                 frameNumber;     // +0x00
+    VP6_DECODE_CALLBACK decodeCallback;  // +0x08
+    void*               cbUserData1;     // +0x0C
+    void*               cbUserData2;     // +0x10
+    void*               cbUserData3;     // +0x14
     xPB_INST            pbi;          // +0x18
+};
+
+// State of the macroblock and block being decoded, the first member of the instance: names and types from the X360 audio debug
+// data.
+struct _MACROBLOCK_INFO
+{
+    short*         Coeffs;               // +0x000 six blocks of 64 coefficients
+    BLOCK_CONTEXT* Above;                // +0x004 contexts of the block being decoded
+    BLOCK_CONTEXT* Left;                 // +0x008
+    short*         LastDc;               // +0x00C last DC per reference frame, this plane
+    int            Mode;                 // +0x010 macroblock coding mode
+    int            BlockMode[6];         // +0x014
+    MOTION_VECTOR  Mv[6];                // +0x02C
+    MOTION_VECTOR  NearestInterMVect;    // +0x044
+    MOTION_VECTOR  NearInterMVect;       // +0x048
+    int            NearestMvIndex;       // +0x04C neighbour index of NearestInterMVect, 12 if none
+    MOTION_VECTOR  NearestGoldMVect;     // +0x050
+    MOTION_VECTOR  NearGoldMVect;        // +0x054
+    int            NearestGMvIndex;      // +0x058
+    unsigned int   MBrow;                // +0x05C
+    unsigned int   MBcol;                // +0x060
+    int            bp;                   // +0x064
+    unsigned int   Source;               // +0x068
+    int            CurrentSourceStride;  // +0x06C
+    int            FrameSourceStride;    // +0x070
+    unsigned int   SourcePtr[6];         // +0x074
+    unsigned int   ReconPtr[6];          // +0x08C
+    unsigned int   SourceY;              // +0x0A4 position of the block in its plane
+    unsigned int   SourceX;              // +0x0A8
+    unsigned int   Recon;                // +0x0AC offset of the block in a frame buffer
+    int            CurrentReconStride;   // +0x0B0 destination stride (doubled when interlaced)
+    unsigned int   Plane;                // +0x0B4
+    int            MvShift;              // +0x0B8 2 luma, 3 chroma
+    int            MvModMask;            // +0x0BC 3 luma, 7 chroma
+    int            FrameReconStride;     // +0x0C0 stride of the plane
+    int            Interlaced;           // +0x0C4 the current macroblock is field coded
 };
 
 // ---- the playback instance -----------------------------------------------------------------
 
 struct PB_INSTANCE
 {
-    // Current macroblock / block.
-    short*         Coeffs;                      // +0x000 six blocks of 64 coefficients
-    BLOCK_CONTEXT* AboveContext;                // +0x004 context of the block being decoded
-    BLOCK_CONTEXT* LeftContext;                 // +0x008
-    short*         LastDc;                      // +0x00C last DC per reference frame, this plane
-    int            Mode;                        // +0x010 macroblock coding mode
-    int            BlockMode[6];                // +0x014
-    MOTION_VECTOR  Mv[6];                       // +0x02C
-    MOTION_VECTOR  NearestInterMv;              // +0x044
-    MOTION_VECTOR  NearInterMv;                 // +0x048
-    int            NearestMvIndex;              // +0x04C neighbour index of NearestInterMv, 12 if none
-    MOTION_VECTOR  NearestGoldMv;               // +0x050
-    MOTION_VECTOR  NearGoldMv;                  // +0x054
-    int            NearestGoldMvIndex;          // +0x058
-    unsigned char  Unused05C[0xA4 - 0x5C];
-    int            PixelRow;                    // +0x0A4 position of the block in its plane
-    int            PixelColumn;                 // +0x0A8
-    int            ReconOffset;                 // +0x0AC offset of the block in a frame buffer
-    int            ReconStride;                 // +0x0B0 destination stride (doubled when interlaced)
-    int            CurrentPlane;                // +0x0B4
-    int            MvShift;                     // +0x0B8 2 luma, 3 chroma
-    int            MvMask;                      // +0x0BC 3 luma, 7 chroma
-    int            CurrentStride;               // +0x0C0 stride of the plane
-    int            MbInterlaced;                // +0x0C4 the current macroblock is field coded
+    _MACROBLOCK_INFO mbi;                       // +0x000
     BLOCK_CONTEXT  LeftBlockContexts[4];        // +0x0C8 upper luma, lower luma, U, V
     BLOCK_CONTEXT* AboveBlockContexts[3];       // +0x108 per plane, two (luma) or one entry per macroblock
     void*          AboveBlockContextsAlloc[3];  // +0x114
@@ -301,7 +314,7 @@ struct PB_INSTANCE
     unsigned short DcHuffLUT[2][64];            // +0x2B80
     unsigned short AcHuffLUT[3][2][6][64];      // +0x2C80
     unsigned short ZeroHuffLUT[2][64];          // +0x3E80
-    TOKEN_LUT_ENTRY DcTokenLUT[2][256];         // +0x3F80
+    _DcUnpackLut   DcUnpackLUT[2][256];         // +0x3F80
     int            CurrentDcRunLen[2];          // +0x4780 pending zero-DC run, per plane
     int            CurrentAc1RunLen[2];         // +0x4788 pending zero-first-AC run, per plane
     unsigned char  Unused4790[0x47B0 - 0x4790];
@@ -327,13 +340,13 @@ struct PB_INSTANCE
     int            CurrentJob;                  // +0x4B98 job pair the next frame is queued on
     int            CreateCodeArrays;            // +0x4B9C
     EA::Jobs::Job* Jobs;                        // +0x4BA0 two { decode, completion } pairs
-    VP6_CALLBACK_JOB_DATA* CallbackJobData;     // +0x4BA4 one per pair
+    DecodeCallBackJobParams* CallbackJobData;     // +0x4BA4 one per pair
     VP6_DECODE_JOB_DATA*   DecodeJobData;       // +0x4BA8 one per pair
     EA::Thread::Semaphore* JobSlotSemaphore;    // +0x4BAC posted once a completion job has the picture
     EA::Thread::Semaphore* FrameReleasedSemaphore; // +0x4BB0 posted once a completion callback returned
     void*          JobSlotSemaphoreMemory;      // +0x4BB4
     void*          FrameReleasedSemaphoreMemory; // +0x4BB8
-    void*          FilterTmpBuffer;             // +0x4BBC 512-byte scratch of the vector filters and transforms
+    int*           tempAlignedBuffer;            // +0x4BBC 512-byte scratch of the vector filters and transforms
 };
 
 // ---- the library allocator -----------------------------------------------------------------
@@ -411,7 +424,7 @@ extern "C"
     void ConvertBoolTrees(PB_INSTANCE* pbi);
     void VP6_BuildHuffTree(HUFF_NODE* HuffTreeRoot, unsigned int* Counts, int Values);
     void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, unsigned short* HuffTable);
-    void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY* DcTable);
+    void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, _DcUnpackLut* DcTable);
     void VP6_CreateCodeArray(const HUFF_NODE* HuffRoot, int HuffTreeIndex, unsigned int* HuffCodeArray,
                              unsigned char* HuffCodeLengthArray, unsigned int CodeValue,
                              int CodeLength);
@@ -480,7 +493,7 @@ extern "C"
     extern const unsigned char VP6_DefaultScanBands[64];
     extern const unsigned char VP6_DefaultInterlacedScanBands[64];
     extern const int  VP6_ModeUsesMC[10];
-    extern const int  VP6_Mode2Frame[10];
+    extern const int  VP6_Mode2Frame[16];
     extern const unsigned char VP6_DcUpdateProbs[2][11];
     extern const unsigned char VP6_ScanBandUpdateProbs[64];
     extern const unsigned char VP6_ZeroRunUpdateProbs[2][14];

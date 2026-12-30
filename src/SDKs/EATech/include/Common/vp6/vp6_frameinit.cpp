@@ -19,9 +19,9 @@ extern "C"
 
 void VP6_DeleteFragmentInfo(PB_INSTANCE* pbi)
 {
-    if (pbi->Coeffs)
-        duck_freeAlign(pbi->Coeffs);
-    pbi->Coeffs = 0;
+    if (pbi->mbi.Coeffs)
+        duck_freeAlign(pbi->mbi.Coeffs);
+    pbi->mbi.Coeffs = 0;
 
     // ARTIST 82B589E8..82B58A40 releases the Y, U and V backing blocks in order.
     if (pbi->AboveBlockContextsAlloc[0])
@@ -67,8 +67,8 @@ int VP6_AllocateFragmentInfo(PB_INSTANCE* pbi)
 {
     VP6_DeleteFragmentInfo(pbi);
 
-    pbi->Coeffs = static_cast<short*>(duck_mallocAlign(6 * 64 * sizeof(short), 128, 0));
-    if (!pbi->Coeffs)
+    pbi->mbi.Coeffs = static_cast<short*>(duck_mallocAlign(6 * 64 * sizeof(short), 128, 0));
+    if (!pbi->mbi.Coeffs)
     {
         VP6_DeleteFragmentInfo(pbi);
         return 0;

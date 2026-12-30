@@ -103,7 +103,7 @@ namespace LocalBackend
     void JobThread::operator delete(void* pThread)
     {
         if (pThread)
-            EA::Jobs::GetAllocator()->Free(pThread, 0);
+            EA::Jobs::GetAllocator().Free(pThread, 0);
     }
 }
 }

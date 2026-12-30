@@ -135,7 +135,7 @@ void VP6_BuildHuffLookupTable(const HUFF_NODE* HuffTreeRoot, unsigned short* Huf
 
 // Fully decode every eight-bit pattern that holds a whole DC token (with its extra bits and sign,
 // or its zero-run length).
-void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY* DcTable)
+void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, _DcUnpackLut* DcTable)
 {
     for (int i = 0; i < 256; i++)
     {
@@ -143,11 +143,11 @@ void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY
         int Used = 0;
         int Bit;
 
-        DcTable[i].Value = 0;
-        DcTable[i].Eob = 0;
-        DcTable[i].Run = 0;
-        DcTable[i].Context = 0;
-        DcTable[i].Bits = 0;
+        DcTable[i].Coeff = 0;
+        DcTable[i].DctEobToken = 0;
+        DcTable[i].CurrentDcRunLen = 0;
+        DcTable[i].Prec = 0;
+        DcTable[i].NumBitsToConsume = 0;
 
         Node.Value = 0;
         Node.Leaf = 0;
@@ -169,8 +169,8 @@ void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY
 
             if (Token == KI_DCT_EOB_TOKEN)
             {
-                DcTable[i].Bits = Used;
-                DcTable[i].Eob = 1;
+                DcTable[i].NumBitsToConsume = Used;
+                DcTable[i].DctEobToken = 1;
             }
             else if (Token == KI_ZERO_TOKEN)
             {
@@ -207,9 +207,9 @@ void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY
                     }
                 }
 
-                DcTable[i].Run = Run - 1;
-                DcTable[i].Bits = Used;
-                DcTable[i].Context = 0;
+                DcTable[i].CurrentDcRunLen = Run - 1;
+                DcTable[i].NumBitsToConsume = Used;
+                DcTable[i].Prec = 0;
             }
             else
             {
@@ -238,18 +238,18 @@ void VP6_BuildDCUnpackLookupTable(const HUFF_NODE* HuffTreeRoot, TOKEN_LUT_ENTRY
                     continue;
                 Used += 1;
                 Sign = (i >> (8 - Used)) & 1;
-                DcTable[i].Value = static_cast<short>((Value ^ -Sign) + Sign);
-                DcTable[i].Context = (Value > 1) ? 2 : 1;
-                DcTable[i].Bits = Used;
+                DcTable[i].Coeff = static_cast<short>((Value ^ -Sign) + Sign);
+                DcTable[i].Prec = (Value > 1) ? 2 : 1;
+                DcTable[i].NumBitsToConsume = Used;
             }
         }
         else
         {
-            DcTable[i].Value = 0;
-            DcTable[i].Eob = 0;
-            DcTable[i].Run = 0;
-            DcTable[i].Context = 0;
-            DcTable[i].Bits = 0;
+            DcTable[i].Coeff = 0;
+            DcTable[i].DctEobToken = 0;
+            DcTable[i].CurrentDcRunLen = 0;
+            DcTable[i].Prec = 0;
+            DcTable[i].NumBitsToConsume = 0;
         }
     }
 }

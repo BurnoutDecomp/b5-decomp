@@ -70,12 +70,12 @@ namespace Jobs
 
         static void* operator new[](size_t size) throw()
         {
-            return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::PriorityQueueEntry", 0, 128, 0);
+            return EA::Jobs::GetAllocator().Alloc(size, "EA::Jobs::PriorityQueueEntry", 0, 128, 0);
         }
         static void operator delete[](void* p)
         {
             if (p)
-                EA::Jobs::GetAllocator()->Free(p, 0);
+                EA::Jobs::GetAllocator().Free(p, 0);
         }
 
         bool IsFree() const { return (mWords.mHighWord & 0xE0000000u) == 0x60000000u; }
@@ -109,17 +109,17 @@ namespace LocalBackend
 
         static void* operator new[](size_t size) throw()
         {
-            return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::LocalBackend::JobInstance", 1, 16, 0);
+            return EA::Jobs::GetAllocator().Alloc(size, "EA::Jobs::LocalBackend::JobInstance", 1, 16, 0);
         }
         static void operator delete(void* p)
         {
             if (p)
-                EA::Jobs::GetAllocator()->Free(p, 0);
+                EA::Jobs::GetAllocator().Free(p, 0);
         }
         static void operator delete[](void* p)
         {
             if (p)
-                EA::Jobs::GetAllocator()->Free(p, 0);
+                EA::Jobs::GetAllocator().Free(p, 0);
         }
 
         // @ 0x82BCAA18 -- copy the entry point, full submission timestamp and four
@@ -320,12 +320,12 @@ namespace LocalBackend
         // as JobScheduler and Job declare it (DWARF job_scheduler.h:40 / job.h:38).
         static void* operator new(size_t size) throw()
         {
-            return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::LocalBackend::LocalBackend", 1, 16, 0);
+            return EA::Jobs::GetAllocator().Alloc(size, "EA::Jobs::LocalBackend::LocalBackend", 1, 16, 0);
         }
         static void operator delete(void* p)
         {
             if (p)
-                EA::Jobs::GetAllocator()->Free(p, 0);
+                EA::Jobs::GetAllocator().Free(p, 0);
         }
 
         // -- Detail::SchedulerBackend overrides (vtable +0x28/+0x30/+0x34/+0x38/+0x3C) --

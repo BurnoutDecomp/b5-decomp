@@ -25,7 +25,7 @@ namespace Jobs
     // ---- file-scope statics (the X360 .data symbols the helpers touch) --------
     // off_8327F280 -- the process-wide Jobs allocator, installed by SetAllocator
     // and consumed by the rest of the job_manager SDK.
-    static Allocator* spAllocator = 0;
+    static Allocator* gAllocator = 0;
 
     // 0x8327F284 (DecFIGS gTimeOutCallback), null until a host installs one.
     static TimeOutCallback* gTimeOutCallback = 0;
@@ -45,17 +45,17 @@ namespace Jobs
     }
 
     // @ 0x82BC9830 -- store the supplied allocator into the file static.
-    void SetAllocator(void* pAllocator)
+    void SetAllocator(Allocator& allocator)
     {
-        spAllocator = static_cast<Allocator*>(pAllocator);
+        gAllocator = &allocator;
     }
 
     // Typed view of the installed allocator (off_8327F280) for the SDK's
     // scalar-deleting destructors. The stored object is the polymorphic Jobs
     // allocator; the host installs it via SetAllocator.
-    Allocator* GetAllocator()
+    Allocator& GetAllocator()
     {
-        return spAllocator;
+        return *gAllocator;
     }
 
     TimeOutCallback* GetTimeOutCallback()

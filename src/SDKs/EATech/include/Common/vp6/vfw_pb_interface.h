@@ -32,8 +32,10 @@ enum PB_COMMAND_TYPE
 // Completion callback of VP6_DecodeFrameToYUV_JOB: the frame number the decode was queued
 // with, the decoded luma plane (border included) and its visible size, then the three
 // caller values passed through unchanged.
-typedef int (*VP6_DECODE_CALLBACK)(s64 FrameNumber, char* YBufferStart, int YWidth, int YHeight,
-                                   void* Context, int Param0, int Param1);
+// The types are those of the X360 audio debug data; the frame number is an int: DecodeCallBackJob passes the record's 64-bit
+// number with a plain ld (0x82B582E0).
+typedef void (*VP6_DECODE_CALLBACK)(int frameNumber, char* YBufferStart, int YWidth, int YHeight,
+                                    void* cbUserData1, void* cbUserData2, void* cbUserData3);
 
 extern "C"
 {
@@ -50,8 +52,8 @@ extern "C"
                               u32 ImageWidth, u32 ImageHeight);
     int  VP6_DecodeFrameToYUV_JOB(xPB_INST pbi, char* VideoBufferPtr, unsigned int ByteCount,
                                   u32 ImageWidth, u32 ImageHeight, int FrameNumber,
-                                  VP6_DECODE_CALLBACK Callback, void* Context, int Param0,
-                                  int Param1);
+                                  VP6_DECODE_CALLBACK decodeCallbackFcn, void* cbUserData1,
+                                  void* cbUserData2, void* cbUserData3);
     int  VP6_StopDecoder(xPB_INST* pbi);
 }
 

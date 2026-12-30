@@ -14,7 +14,7 @@
 //
 //   AtomicIncrement(u32* puLocation)          @ 0x82BCC6C0
 //   AtomicStore(u32* puLocation, u32 uValue)  @ 0x82BCC6E8
-//   SetAllocator(void* pAllocator)            @ 0x82BC9830
+//   SetAllocator(Allocator& allocator)        @ 0x82BC9830
 //   TicksToSeconds(u64 uTicks)                @ 0x82BC9988
 //
 // Vendor EA code reconstructed in its canonical home; members/names follow the EA
@@ -33,8 +33,9 @@ namespace Jobs
     typedef EA::Allocator::ICoreAllocator Allocator;
 
     // @ 0x82BC9830 sibling -- typed view of the installed allocator (off_8327F280),
-    // for the SDK's scalar-deleting destructors. Null until SetAllocator runs.
-    Allocator* GetAllocator();
+    // for the SDK's class operator new and delete. A reference, as the X360 audio debug data declares it
+    // (?GetAllocator@Jobs@EA@@YAAAVICoreAllocator@Allocator@2@XZ).
+    Allocator& GetAllocator();
 
     // @ 0x82BCC6E8 -- atomically store uValue into *puLocation. On X360 this masks
     // interrupts (mfmsr/mtmsree) around a lwarx/stwcx. reservation pair, retrying
@@ -63,7 +64,7 @@ namespace Jobs
 
     // @ 0x82BC9830 -- install the process-wide Jobs allocator (stored in the
     // off_8327F280 file static read by the rest of the job_manager SDK).
-    void SetAllocator(void* pAllocator);
+    void SetAllocator(Allocator& allocator);
 
     // DecFIGS 0xDA26EC. The predicate at 0x8327F284 (the word after the allocator) decides whether an
     // overdue wait goes on; WaitOnYieldHelper and LocalBackend::AddNotReady consult it.

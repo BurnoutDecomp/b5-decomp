@@ -82,7 +82,7 @@ void CgsSystem::HardwareInit::InitializeHardware(s32 lnArgc, char** lapcArgv,
     }
 
     mJobManagerAllocator.Construct(macJobManagerBuffer, sizeof(macJobManagerBuffer));
-    EA::Jobs::SetAllocator(&mJobManagerAllocator);
+    EA::Jobs::SetAllocator(mJobManagerAllocator);
     mJobManager.SetProfiling(true);
     mJobManager.Initialize(128, 128);
 

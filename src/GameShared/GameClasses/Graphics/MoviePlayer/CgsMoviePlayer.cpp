@@ -68,10 +68,10 @@ static const u32 KU_TIMEOUT_NONE = 0xFFFFFFFFu;
 static EA::Thread::Semaphore sDecodeSemaphore;
 
 // Completion callback of every stream decode.
-static int DecodeCallback(s64 /*FrameNumber*/, char* /*YBufferStart*/, int /*YWidth*/, int /*YHeight*/,
-                          void* /*Context*/, int /*Param0*/, int /*Param1*/)
+static void DecodeCallback(int /*frameNumber*/, char* /*YUVBuffer*/, int /*srcWidth*/, int /*srcHeigh*/,
+                           void* /*userData1*/, void* /*userData2*/, void* /*userdata3*/)
 {
-    return sDecodeSemaphore.Post(1);
+    sDecodeSemaphore.Post(1);
 }
 
 namespace CgsGraphics

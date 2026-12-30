@@ -30,7 +30,7 @@ namespace Detail
     template <typename T, int N>
     void* BucketListNode<T, N>::operator new(size_t size) throw()
     {
-        return EA::Jobs::GetAllocator()->Alloc(size, "EA::Jobs::Detail::BucketListNode", 0, 16, 0);
+        return EA::Jobs::GetAllocator().Alloc(size, "EA::Jobs::Detail::BucketListNode", 0, 16, 0);
     }
 
     // ARTIST 82BCAFC0 / 82BCB040 pair scalar destruction with the Jobs allocator.
@@ -38,7 +38,7 @@ namespace Detail
     void BucketListNode<T, N>::operator delete(void* p)
     {
         if (p)
-            EA::Jobs::GetAllocator()->Free(p, 0);
+            EA::Jobs::GetAllocator().Free(p, 0);
     }
 
     // ARTIST 82BCADD0 uses the typed allocation and default construction for overflow. The overflow
