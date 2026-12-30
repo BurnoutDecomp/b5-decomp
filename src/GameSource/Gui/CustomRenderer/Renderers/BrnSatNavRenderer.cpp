@@ -887,7 +887,7 @@ void SatNavRenderer::RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRende
                 {
                     lfEventStartX = KF_CLAMPED_ICON_OFFSET;
                 }
-                else if (lfEventStartX > 0.975)   // the double at 0x82057F28; the other three limits are single
+                else if (lfEventStartX > 1.0 - KF_CLAMPED_ICON_OFFSET)   // in double: 0x82057F28 holds 1.0 - 0.025f, not 0.975; the other three limits are single
                 {
                     lfEventStartX = 1.0f - KF_CLAMPED_ICON_OFFSET;
                 }
