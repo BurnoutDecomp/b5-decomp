@@ -1,6 +1,9 @@
 // On2 VP6 decoder: one 8x8 block - its coefficient tokens (Huffman or arithmetic coded), DC
 // prediction, the inverse transform and the reconstruction into the current frame.
 
+// First: the library's kTimeoutNone (0x82149B00: 0xFFFFFFFF) stands in front of this object's tables. The word decides the padding
+// between loMaskTbl_VP60 and the constants on the 128-byte line behind it.
+#include "SDKs/EATech/eathread/eathread.h"
 #include "SDKs/EATech/include/Common/vp6/vp6_decoder.h"
 
 #include <ppcintrinsics.h>
@@ -707,119 +710,141 @@ namespace
         __dcbz128(0, lpTmp);
         __dcbz128(128, lpTmp);
 
-        // The row variable and the variables of each step as in IDct10_Xenon: ARTIST copies a row for each half it unpacks when a
-        // later row of the same group is loaded before (0x82B5E43C, 0x82B5E458, 0x82B5E4D0, 0x82B5E508, 0x82B5E5CC). The rows go in
-        // groups of three, which share the variables of the steps. The low half's factor is read first (0x82B5E444). The names are ours.
+        // Row by row: the line tags of dequant_slow_Xenon in the X360 audio debug data stand six lines apart (:158 :164 :170 :176 :188),
+        // then in pairs from :214 to :242, which fits eight rows and the sixteen outputs behind them. One row variable and one pair for
+        // each of the first two steps, set again for every row: ARTIST copies a row for each half it unpacks (0x82B5E43C, 0x82B5E458,
+        // 0x82B5E4D0, 0x82B5E508, 0x82B5E5CC). It begins outputs 1, 8 and 0 between rows 5 and 6 (0x82B5E5AC to 0x82B5E60C), which our
+        // code does only with a variable for every product and one pair for the inner permutes. The names are ours.
         __vector4 lRow;
-        __vector4 lUnpacked0, lUnpacked1, lUnpacked2, lUnpacked3, lUnpacked4, lUnpacked5;
-        __vector4 lFloat0, lFloat1, lFloat2, lFloat3, lFloat4, lFloat5;
-        __vector4 lScaled0, lScaled1, lScaled2, lScaled3, lScaled4, lScaled5;
+        __vector4 lUnpackedHigh, lUnpackedLow;
+        __vector4 lFloatHigh, lFloatLow;
+        __vector4 lScaled0, lScaled1, lScaled2, lScaled3, lScaled4, lScaled5, lScaled6, lScaled7, lScaled8, lScaled9, lScaled10, lScaled11, lScaled12, lScaled13, lScaled14, lScaled15;
         __vector4 lCoeff0, lCoeff1, lCoeff2, lCoeff3, lCoeff4, lCoeff5, lCoeff6, lCoeff7, lCoeff8, lCoeff9, lCoeff10, lCoeff11, lCoeff12, lCoeff13, lCoeff14, lCoeff15;
+        __vector4 lFirst, lSecond;
         lRow = __lvx(InputData, liCoeff);
-        liCoeff += 16;
-        lUnpacked0 = __vupkhsh(lRow);
-        lUnpacked1 = __vupklsh(lRow);
-        lRow = __lvx(InputData, liCoeff);
-        liCoeff += 16;
-        lUnpacked2 = __vupkhsh(lRow);
-        lUnpacked3 = __vupklsh(lRow);
-        lRow = __lvx(InputData, liCoeff);
-        liCoeff += 16;
-        lUnpacked4 = __vupkhsh(lRow);
-        lUnpacked5 = __vupklsh(lRow);
-        lFloat0 = __vcfsx(lUnpacked0, 0);
-        lFloat1 = __vcfsx(lUnpacked1, 0);
-        lFloat2 = __vcfsx(lUnpacked2, 0);
-        lFloat3 = __vcfsx(lUnpacked3, 0);
-        lFloat4 = __vcfsx(lUnpacked4, 0);
-        lFloat5 = __vcfsx(lUnpacked5, 0);
-        lScaled1 = __vmulfp(lFloat1, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled0 = __vmulfp(lFloat0, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-        liDequant += 32;
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled0 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled1 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
         lCoeff0 = __vctsxs(lScaled0, 0);
         lCoeff1 = __vctsxs(lScaled1, 0);
-        lScaled3 = __vmulfp(lFloat3, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled2 = __vmulfp(lFloat2, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        liCoeff += 16;
         liDequant += 32;
+
+        lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled2 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled3 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
         lCoeff2 = __vctsxs(lScaled2, 0);
         lCoeff3 = __vctsxs(lScaled3, 0);
-        lScaled5 = __vmulfp(lFloat5, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled4 = __vmulfp(lFloat4, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        liCoeff += 16;
         liDequant += 32;
+
+        lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled4 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled5 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
         lCoeff4 = __vctsxs(lScaled4, 0);
         lCoeff5 = __vctsxs(lScaled5, 0);
-        lRow = __lvx(InputData, liCoeff);
         liCoeff += 16;
-        lUnpacked0 = __vupkhsh(lRow);
-        lUnpacked1 = __vupklsh(lRow);
+        liDequant += 32;
+
         lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled6 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled7 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        lCoeff6 = __vctsxs(lScaled6, 0);
+        lCoeff7 = __vctsxs(lScaled7, 0);
         liCoeff += 16;
-        lUnpacked2 = __vupkhsh(lRow);
-        lUnpacked3 = __vupklsh(lRow);
+        liDequant += 32;
+
         lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled8 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled9 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        lCoeff8 = __vctsxs(lScaled8, 0);
+        lCoeff9 = __vctsxs(lScaled9, 0);
         liCoeff += 16;
-        lUnpacked4 = __vupkhsh(lRow);
-        lUnpacked5 = __vupklsh(lRow);
-        lFloat0 = __vcfsx(lUnpacked0, 0);
-        lFloat1 = __vcfsx(lUnpacked1, 0);
-        lFloat2 = __vcfsx(lUnpacked2, 0);
-        lFloat3 = __vcfsx(lUnpacked3, 0);
-        lFloat4 = __vcfsx(lUnpacked4, 0);
-        lFloat5 = __vcfsx(lUnpacked5, 0);
-        lScaled1 = __vmulfp(lFloat1, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled0 = __vmulfp(lFloat0, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
         liDequant += 32;
-        lCoeff6 = __vctsxs(lScaled0, 0);
-        lCoeff7 = __vctsxs(lScaled1, 0);
-        lScaled3 = __vmulfp(lFloat3, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled2 = __vmulfp(lFloat2, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-        liDequant += 32;
-        lCoeff8 = __vctsxs(lScaled2, 0);
-        lCoeff9 = __vctsxs(lScaled3, 0);
-        lScaled5 = __vmulfp(lFloat5, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled4 = __vmulfp(lFloat4, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-        liDequant += 32;
-        lCoeff10 = __vctsxs(lScaled4, 0);
-        lCoeff11 = __vctsxs(lScaled5, 0);
+
         lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled10 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled11 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        lCoeff10 = __vctsxs(lScaled10, 0);
+        lCoeff11 = __vctsxs(lScaled11, 0);
         liCoeff += 16;
-        lUnpacked0 = __vupkhsh(lRow);
-        lUnpacked1 = __vupklsh(lRow);
+        liDequant += 32;
+
         lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled12 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled13 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        lCoeff12 = __vctsxs(lScaled12, 0);
+        lCoeff13 = __vctsxs(lScaled13, 0);
         liCoeff += 16;
-        lUnpacked2 = __vupkhsh(lRow);
-        lUnpacked3 = __vupklsh(lRow);
-        lFloat0 = __vcfsx(lUnpacked0, 0);
-        lFloat1 = __vcfsx(lUnpacked1, 0);
-        lFloat2 = __vcfsx(lUnpacked2, 0);
-        lFloat3 = __vcfsx(lUnpacked3, 0);
-        lScaled1 = __vmulfp(lFloat1, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled0 = __vmulfp(lFloat0, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
         liDequant += 32;
-        lCoeff12 = __vctsxs(lScaled0, 0);
-        lCoeff13 = __vctsxs(lScaled1, 0);
-        lScaled3 = __vmulfp(lFloat3, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
-        lScaled2 = __vmulfp(lFloat2, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+
+        lRow = __lvx(InputData, liCoeff);
+        lUnpackedHigh = __vupkhsh(lRow);
+        lUnpackedLow = __vupklsh(lRow);
+        lFloatHigh = __vcfsx(lUnpackedHigh, 0);
+        lFloatLow = __vcfsx(lUnpackedLow, 0);
+        lScaled14 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
+        lScaled15 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+        lCoeff14 = __vctsxs(lScaled14, 0);
+        lCoeff15 = __vctsxs(lScaled15, 0);
+        liCoeff += 16;
         liDequant += 32;
-        lCoeff14 = __vctsxs(lScaled2, 0);
-        lCoeff15 = __vctsxs(lScaled3, 0);
 
         // Each output is stored; the dequantisation of the debug data takes the scratch buffer itself (dequant_slow_Xenon).
         lpTmp[0] = __vperm(lCoeff0, lCoeff2, vPermCoeff_row0_block0_1.mVec);
-        lpTmp[1] = __vperm(__vperm(lCoeff2, lCoeff5, vPermCoeff_row0_block1_1.mVec), lCoeff8, vPermCoeff_row0_block1_2.mVec);
-        lpTmp[2] = __vperm(__vperm(lCoeff0, lCoeff2, vPermCoeff_row1_block0_1.mVec), lCoeff1, vPermCoeff_row1_block0_2.mVec);
-        lpTmp[3] = __vperm(__vperm(lCoeff4, lCoeff5, vPermCoeff_row1_block1_1.mVec), __vperm(lCoeff8, lCoeff9, vPermCoeff_row1_block1_2.mVec), vPermCoeff_01_67.mVec);
-        lpTmp[4] = __vperm(__vperm(lCoeff1, lCoeff3, vPermCoeff_row2_block0_1.mVec), lCoeff4, vPermCoeff_row2_block0_2.mVec);
-        lpTmp[5] = __vperm(__vperm(lCoeff5, lCoeff8, vPermCoeff_row2_block1_1.mVec), __vperm(lCoeff9, lCoeff12, vPermCoeff_row2_block1_2.mVec), vPermCoeff_01_67.mVec);
-        lpTmp[6] = __vperm(__vperm(lCoeff1, lCoeff3, vPermCoeff_row3_block0_1.mVec), __vperm(lCoeff4, lCoeff6, vPermCoeff_row3_block0_2.mVec), vPermCoeff_01_67.mVec);
+        lFirst = __vperm(lCoeff2, lCoeff5, vPermCoeff_row0_block1_1.mVec);
+        lpTmp[1] = __vperm(lFirst, lCoeff8, vPermCoeff_row0_block1_2.mVec);
+        lFirst = __vperm(lCoeff0, lCoeff2, vPermCoeff_row1_block0_1.mVec);
+        lpTmp[2] = __vperm(lFirst, lCoeff1, vPermCoeff_row1_block0_2.mVec);
+        lFirst = __vperm(lCoeff4, lCoeff5, vPermCoeff_row1_block1_1.mVec);
+        lSecond = __vperm(lCoeff8, lCoeff9, vPermCoeff_row1_block1_2.mVec);
+        lpTmp[3] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
+        lFirst = __vperm(lCoeff1, lCoeff3, vPermCoeff_row2_block0_1.mVec);
+        lpTmp[4] = __vperm(lFirst, lCoeff4, vPermCoeff_row2_block0_2.mVec);
+        lFirst = __vperm(lCoeff5, lCoeff8, vPermCoeff_row2_block1_1.mVec);
+        lSecond = __vperm(lCoeff9, lCoeff12, vPermCoeff_row2_block1_2.mVec);
+        lpTmp[5] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
+        lFirst = __vperm(lCoeff1, lCoeff3, vPermCoeff_row3_block0_1.mVec);
+        lSecond = __vperm(lCoeff4, lCoeff6, vPermCoeff_row3_block0_2.mVec);
+        lpTmp[6] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
         lpTmp[7] = __vperm(__vperm(lCoeff8, lCoeff9, vPermCoeff_row3_block1_1.mVec), __vperm(lCoeff11, lCoeff12, vPermCoeff_row3_block1_2.mVec), vPermCoeff_01_67.mVec);
         lpTmp[8] = __vperm(__vperm(lCoeff3, lCoeff4, vPermCoeff_row4_block0_1.mVec), __vperm(lCoeff6, lCoeff7, vPermCoeff_row4_block0_2.mVec), vPermCoeff_01_67.mVec);
         lpTmp[9] = __vperm(__vperm(lCoeff9, lCoeff11, vPermCoeff_row4_block1_1.mVec), __vperm(lCoeff12, lCoeff14, vPermCoeff_row4_block1_2.mVec), vPermCoeff_01_67.mVec);
         lpTmp[10] = __vperm(__vperm(lCoeff3, lCoeff6, vPermCoeff_row5_block0_1.mVec), __vperm(lCoeff7, lCoeff10, vPermCoeff_row5_block0_2.mVec), vPermCoeff_01_67.mVec);
-        lpTmp[11] = __vperm(__vperm(lCoeff11, lCoeff14, vPermCoeff_row5_block1_1.mVec), lCoeff12, vPermCoeff_row5_block1_2.mVec);
+        lFirst = __vperm(lCoeff11, lCoeff14, vPermCoeff_row5_block1_1.mVec);
+        lpTmp[11] = __vperm(lFirst, lCoeff12, vPermCoeff_row5_block1_2.mVec);
         lpTmp[12] = __vperm(__vperm(lCoeff6, lCoeff7, vPermCoeff_row6_block0_1.mVec), __vperm(lCoeff10, lCoeff11, vPermCoeff_row6_block0_2.mVec), vPermCoeff_01_67.mVec);
-        lpTmp[13] = __vperm(__vperm(lCoeff13, lCoeff14, vPermCoeff_row6_block1_1.mVec), lCoeff15, vPermCoeff_row6_block1_2.mVec);
-        lpTmp[14] = __vperm(__vperm(lCoeff7, lCoeff10, vPermCoeff_row7_block0_1.mVec), lCoeff13, vPermCoeff_row7_block0_2.mVec);
+        lFirst = __vperm(lCoeff13, lCoeff14, vPermCoeff_row6_block1_1.mVec);
+        lpTmp[13] = __vperm(lFirst, lCoeff15, vPermCoeff_row6_block1_2.mVec);
+        lFirst = __vperm(lCoeff7, lCoeff10, vPermCoeff_row7_block0_1.mVec);
+        lpTmp[14] = __vperm(lFirst, lCoeff13, vPermCoeff_row7_block0_2.mVec);
         lpTmp[15] = __vperm(lCoeff13, lCoeff15, vPermCoeff_row7_block1_1.mVec);
 
         // Both passes are written out here, as in IDct10_Xenon.
