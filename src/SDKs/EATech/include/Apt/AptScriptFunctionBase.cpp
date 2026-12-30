@@ -46,6 +46,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // _AptGetAnimationAtLevel
 #include "SDKs/EATech/include/Apt/AptCIH.h"                   // GetRootAnimation (DeriveFunctionAnimation)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                  // DOGMA_PoolManager
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"           // AptValueGC_PoolManager (operator delete)
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h" // gpNonGCPoolManager
 
 // GC leaf couplings (see header above) -- defined in AptGlobals.cpp, wired by
@@ -145,6 +146,12 @@ AptScriptFunctionBase::AptScriptFunctionBase(AptVirtualFunctionTable_Indices eTy
 
     mHash.SetPrototype(rOther.mHash.mpPrototype);
     mHash.Set__Proto__(rOther.mHash.mp__Proto__);
+}
+
+// operator delete @ 0x82AF1208: the block goes back to the GC pool.
+void AptScriptFunctionBase::operator delete(void* p, size_t size)
+{
+    gpGCPoolManager->DeallocateAptValueGC(p, size);
 }
 
 // ~AptScriptFunctionBase is header-inline (empty; the GC pointers are released by

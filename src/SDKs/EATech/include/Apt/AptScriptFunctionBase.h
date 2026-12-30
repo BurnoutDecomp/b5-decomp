@@ -215,6 +215,10 @@ protected:
     // (0x82AF5B08) and AptScriptFunction2's (0x82AF5BF0) go straight to ~AptObject.
     virtual ~AptScriptFunctionBase() {}
 
+    // Its own, as every class of the family has one: ARTIST 0x82AF1208 stands between the constructor (0x82AF1030) and
+    // CreateFrameStack (0x82AF1260), and only this class's deleting destructor (0x82AF5B08) calls it.
+    static void  operator delete(void* p, size_t size);
+
     friend class AptActionInterpreter;   // reads mpParentAnim directly (ARTIST 0x82B03310, 0x82B0361C)
     friend class AptCIH;                 // queueClipEvents takes the address of mpCIH (ARTIST 0x82AF26E8)
 
