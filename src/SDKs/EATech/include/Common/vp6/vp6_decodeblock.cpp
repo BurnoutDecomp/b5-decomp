@@ -249,7 +249,8 @@ namespace
         br->BitsLeft -= liBits;
         if (br->BitsLeft < 0)
         {
-            br->Value = HUFF_LOAD_WORD(br->Position);
+            const unsigned char* lpPosition = br->Position;
+            br->Value = HUFF_LOAD_WORD(lpPosition);
             br->BitsLeft += 32;
             br->Position += 4;
         }
@@ -263,7 +264,8 @@ namespace
             return (br->Value >> br->BitsLeft) & 1;
         }
 
-        br->Value = HUFF_LOAD_WORD(br->Position);
+        const unsigned char* lpPosition = br->Position;
+        br->Value = HUFF_LOAD_WORD(lpPosition);
         br->BitsLeft = 31;
         br->Position += 4;
         return br->Value >> 31;
@@ -279,7 +281,8 @@ namespace
         {
             luHighBits = br->Value << liBits;
             liBits -= 32;
-            br->Value = HUFF_LOAD_WORD(br->Position);
+            const unsigned char* lpPosition = br->Position;
+            br->Value = HUFF_LOAD_WORD(lpPosition);
             br->Position += 4;
         }
         br->BitsLeft = -liBits;
@@ -298,8 +301,7 @@ namespace
         lNode.Value = (lpTable[luCode] >> 1) & 0x1F;
         do
         {
-            const unsigned int luBit = HuffReadBit(br);
-            if (luBit)
+            if (HuffReadBit(br))
                 lNode = lpTree[lNode.Value].Right;
             else
                 lNode = lpTree[lNode.Value].Left;
@@ -522,6 +524,8 @@ namespace
     // A block whose coefficients end within the first ten scan positions.
     __forceinline void IDct10_Xenon(const short* __restrict InputData, const float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
     {
+        // Open: ARTIST makes the address of vZero_IDCT anew for the loads below (0x82B5DE48), ours keeps the one of the prefetch
+        // in VP6_DecodeBlock (0x82B5DD04). That shifts everything behind it by two words.
         int liCoeff = 0;
         int liDequant = 0;
         __vector4* lpTmp = reinterpret_cast<__vector4*>(TempBuffer);
@@ -834,17 +838,18 @@ namespace
         lFirst = __vperm(lCoeff1, lCoeff3, vPermCoeff_row3_block0_1.mVec);
         lSecond = __vperm(lCoeff4, lCoeff6, vPermCoeff_row3_block0_2.mVec);
         lpTmp[6] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
-        lpTmp[7] = __vperm(__vperm(lCoeff8, lCoeff9, vPermCoeff_row3_block1_1.mVec), __vperm(lCoeff11, lCoeff12, vPermCoeff_row3_block1_2.mVec), vPermCoeff_01_67.mVec);
-        lpTmp[8] = __vperm(__vperm(lCoeff3, lCoeff4, vPermCoeff_row4_block0_1.mVec), __vperm(lCoeff6, lCoeff7, vPermCoeff_row4_block0_2.mVec), vPermCoeff_01_67.mVec);
+        lFirst = __vperm(lCoeff8, lCoeff9, vPermCoeff_row3_block1_1.mVec);
+        lSecond = __vperm(lCoeff11, lCoeff12, vPermCoeff_row3_block1_2.mVec);
+        lpTmp[7] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
+        lFirst = __vperm(lCoeff3, lCoeff4, vPermCoeff_row4_block0_1.mVec);
+        lSecond = __vperm(lCoeff6, lCoeff7, vPermCoeff_row4_block0_2.mVec);
+        lpTmp[8] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
         lpTmp[9] = __vperm(__vperm(lCoeff9, lCoeff11, vPermCoeff_row4_block1_1.mVec), __vperm(lCoeff12, lCoeff14, vPermCoeff_row4_block1_2.mVec), vPermCoeff_01_67.mVec);
         lpTmp[10] = __vperm(__vperm(lCoeff3, lCoeff6, vPermCoeff_row5_block0_1.mVec), __vperm(lCoeff7, lCoeff10, vPermCoeff_row5_block0_2.mVec), vPermCoeff_01_67.mVec);
-        lFirst = __vperm(lCoeff11, lCoeff14, vPermCoeff_row5_block1_1.mVec);
-        lpTmp[11] = __vperm(lFirst, lCoeff12, vPermCoeff_row5_block1_2.mVec);
+        lpTmp[11] = __vperm(__vperm(lCoeff11, lCoeff14, vPermCoeff_row5_block1_1.mVec), lCoeff12, vPermCoeff_row5_block1_2.mVec);
         lpTmp[12] = __vperm(__vperm(lCoeff6, lCoeff7, vPermCoeff_row6_block0_1.mVec), __vperm(lCoeff10, lCoeff11, vPermCoeff_row6_block0_2.mVec), vPermCoeff_01_67.mVec);
-        lFirst = __vperm(lCoeff13, lCoeff14, vPermCoeff_row6_block1_1.mVec);
-        lpTmp[13] = __vperm(lFirst, lCoeff15, vPermCoeff_row6_block1_2.mVec);
-        lFirst = __vperm(lCoeff7, lCoeff10, vPermCoeff_row7_block0_1.mVec);
-        lpTmp[14] = __vperm(lFirst, lCoeff13, vPermCoeff_row7_block0_2.mVec);
+        lpTmp[13] = __vperm(__vperm(lCoeff13, lCoeff14, vPermCoeff_row6_block1_1.mVec), lCoeff15, vPermCoeff_row6_block1_2.mVec);
+        lpTmp[14] = __vperm(__vperm(lCoeff7, lCoeff10, vPermCoeff_row7_block0_1.mVec), lCoeff13, vPermCoeff_row7_block0_2.mVec);
         lpTmp[15] = __vperm(lCoeff13, lCoeff15, vPermCoeff_row7_block1_1.mVec);
 
         // Both passes are written out here, as in IDct10_Xenon.
@@ -1059,7 +1064,15 @@ namespace
         if (pbi->mbi.Mode == KI_CODE_INTER_NO_MV)
         {
             const unsigned char* lpLastFrame = pbi->LastFrameRecon;
-            PrefetchReference(lpLastFrame + pbi->mbi.Recon, pbi->mbi.CurrentReconStride);
+            const unsigned char* lpReference = lpLastFrame + pbi->mbi.Recon;
+            __dcbt(0, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 2, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 3, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 4, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 5, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 6, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 7, lpReference);
             ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpLastFrame + pbi->mbi.Recon,
                                    pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
@@ -1072,7 +1085,15 @@ namespace
         else if (pbi->mbi.Mode == KI_CODE_USING_GOLDEN)
         {
             const unsigned char* lpGoldenFrame = pbi->GoldenFrame;
-            PrefetchReference(lpGoldenFrame + pbi->mbi.Recon, pbi->mbi.CurrentReconStride);
+            const unsigned char* lpReference = lpGoldenFrame + pbi->mbi.Recon;
+            __dcbt(0, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 2, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 3, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 4, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 5, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 6, lpReference);
+            __dcbt(pbi->mbi.CurrentReconStride * 7, lpReference);
             ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpGoldenFrame + pbi->mbi.Recon,
                                    pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
@@ -1235,8 +1256,8 @@ void VP6_PredictDC(PB_INSTANCE* pbi, unsigned int bp, short* LastDc, BLOCK_CONTE
         Acc >>= 1;
     }
 
-    pbi->mbi.Coeffs[bp * 64] += static_cast<short>(Acc);
-    LastDc[Frame] = pbi->mbi.Coeffs[bp * 64];
+    pbi->mbi.Coeffs[bp][0] += static_cast<short>(Acc);
+    LastDc[Frame] = pbi->mbi.Coeffs[bp][0];
 }
 
 // Mode of one luma block of a four-vector macroblock.
@@ -1463,9 +1484,9 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
     _MACROBLOCK_INFO* mbi = &pbi->mbi;   // local of the debug data
 
     if (pbi->UseHuffman)
-        Eob = HuffReadTokens(pbi, mbi->Coeffs + bp * 64, mbi->Plane != 0);
+        Eob = HuffReadTokens(pbi, mbi->Coeffs[bp], mbi->Plane != 0);
     else
-        Eob = VP6_ReadTokensPredictA(pbi, mbi->Coeffs + bp * 64, mbi->Plane != 0, &mbi->Above->Token,
+        Eob = VP6_ReadTokensPredictA(pbi, mbi->Coeffs[bp], mbi->Plane != 0, &mbi->Above->Token,
                                      &mbi->Left->Token);
 
     VP6_PredictDC(pbi, bp, mbi->LastDc, mbi->Above, mbi->Left);
@@ -1473,7 +1494,7 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
     // Leave this block's context for its neighbours.
     mbi->Left->BlockMode = mbi->BlockMode[bp];
     mbi->Above->BlockMode = mbi->Left->BlockMode;
-    mbi->Left->Dc = mbi->Coeffs[bp * 64];
+    mbi->Left->Dc = mbi->Coeffs[bp][0];
     mbi->Above->Dc = mbi->Left->Dc;
     mbi->Left->Frame = static_cast<unsigned short>(VP6_Mode2Frame[mbi->Mode]);
     mbi->Above->Frame = mbi->Left->Frame;
@@ -1481,27 +1502,27 @@ void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MB
     // Inverse transform into the residual, sized by how far the coefficients reach; then clear what was used.
     if (Eob <= 1)
     {
-        IDct1_Xenon(mbi->Coeffs + bp * 64, pbi->quantizer->DequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer);
-        mbi->Coeffs[bp * 64] = 0;
+        IDct1_Xenon(mbi->Coeffs[bp], pbi->quantizer->DequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer);
+        mbi->Coeffs[bp][0] = 0;
     }
     else if (Eob <= 10)
     {
         __dcbt(0, &vZero_IDCT);
-        IDct10_Xenon(mbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
+        IDct10_Xenon(mbi->Coeffs[bp], pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
                pbi->tempAlignedBuffer);
-        __int64* lpCoeffs = reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64);
+        __int64* lpCoeffs = reinterpret_cast<__int64*>(mbi->Coeffs[bp]);
         lpCoeffs[0] = 0;
         lpCoeffs[1] = 0;
-        reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64)[2] = 0;
-        reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64)[4] = 0;
-        reinterpret_cast<__int64*>(mbi->Coeffs + bp * 64)[6] = 0;
-        mbi->Coeffs[bp * 64 + 32] = 0;
+        reinterpret_cast<__int64*>(mbi->Coeffs[bp])[2] = 0;
+        reinterpret_cast<__int64*>(mbi->Coeffs[bp])[4] = 0;
+        reinterpret_cast<__int64*>(mbi->Coeffs[bp])[6] = 0;
+        mbi->Coeffs[bp][32] = 0;
     }
     else
     {
-        IDctSlow_Xenon(mbi->Coeffs + bp * 64, pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
+        IDctSlow_Xenon(mbi->Coeffs[bp], pbi->quantizer->FloatDequantCoeffs[VP6_BlockToPlane[bp]], pbi->ReconDataBuffer,
                  pbi->tempAlignedBuffer);
-        __dcbz128(0, mbi->Coeffs + bp * 64);
+        __dcbz128(0, mbi->Coeffs[bp]);
     }
 
     VP6_ReconstructBlock(pbi, bp);

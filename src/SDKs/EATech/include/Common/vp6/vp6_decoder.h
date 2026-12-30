@@ -199,7 +199,7 @@ struct DecodeCallBackJobParams
 // data.
 struct _MACROBLOCK_INFO
 {
-    short*         Coeffs;               // +0x000 six blocks of 64 coefficients
+    short          (*Coeffs)[64];         // +0x000 six blocks of 64 coefficients
     BLOCK_CONTEXT* Above;                // +0x004 contexts of the block being decoded
     BLOCK_CONTEXT* Left;                 // +0x008
     short*         LastDc;               // +0x00C last DC per reference frame, this plane

@@ -67,7 +67,7 @@ int VP6_AllocateFragmentInfo(PB_INSTANCE* pbi)
 {
     VP6_DeleteFragmentInfo(pbi);
 
-    pbi->mbi.Coeffs = static_cast<short*>(duck_mallocAlign(6 * 64 * sizeof(short), 128, 0));
+    pbi->mbi.Coeffs = static_cast<short (*)[64]>(duck_mallocAlign(6 * 64 * sizeof(short), 128, 0));
     if (!pbi->mbi.Coeffs)
     {
         VP6_DeleteFragmentInfo(pbi);
