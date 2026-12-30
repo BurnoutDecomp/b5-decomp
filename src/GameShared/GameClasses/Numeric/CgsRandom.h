@@ -209,7 +209,7 @@ public:
     // cursor bumped afterwards (see CgsRandom.cpp, RandomVecFloat, for the slot arithmetic).
     f32  RandomFloat(f32 lfMin, f32 lfMax)
     {
-        return (lfMax - lfMin) * RandomFloat() + lfMin;
+        return rw::math::fpu::Lerp(lfMin, lfMax, RandomFloat());   // DWARF lists Lerp<float> beside this draw (ClutchControl, BoostBarRenderer)
     }
     // DWARF CgsRandom.h:94. Header-inline on the console; the vector-slot draw
     // PlaceOnTrackManager::GetValuesForCarSelect @0x822D3470 expands (see CgsRandom.cpp).

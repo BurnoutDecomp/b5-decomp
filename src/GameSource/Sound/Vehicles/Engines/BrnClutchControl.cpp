@@ -323,7 +323,7 @@ void ClutchControl::UpdateClutchState(f32 lf32TimeStep)
         meClutchState = E_CLUTCH_STATE_ATTACK_BEGIN;
         mfLastClutchAttack = mfRunningTime;
         mInterpThrottle.Initialize(1.0f, 1.0f, 10.0f, CgsSound::Utils::Curve::E_LINEAR);
-        f32 lfRpmToStart = rw::math::fpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + 1000.0f, 1000.0f, 10000.0f);
+        f32 lfRpmToStart = rw::math::vpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + 1000.0f, 1000.0f, 10000.0f);
         mInterpRPM.Initialize(lfRpmToStart, mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent(), 190.0f,
                               CgsSound::Utils::Curve::E_POWER);
         mInterpVol.Initialize(1.4f, 1.0f, 190.0f, CgsSound::Utils::Curve::E_ONE_MINUS_EQPWR);
@@ -344,7 +344,7 @@ void ClutchControl::UpdateClutchState(f32 lf32TimeStep)
         meClutchState = E_CLUTCH_STATE_IDLE_BEGIN;
         mInterpThrottle.Initialize(mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 1.0f, 200.0f,
                                    CgsSound::Utils::Curve::E_LINEAR);
-        f32 lfRpmToTarget = rw::math::fpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + KF_CLUTCH_FROM_IDLE_RPM_SPIKE,
+        f32 lfRpmToTarget = rw::math::vpu::Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + KF_CLUTCH_FROM_IDLE_RPM_SPIKE,
                                                  1000.0f, 10000.0f);
         mInterpRPM.Initialize(mpEngineControl->GetAudioRPM().GetCurrent(), lfRpmToTarget, KF_CLUTCH_FROM_IDLE_RPM_SPIKE_TIME,
                               CgsSound::Utils::Curve::E_EQ_PWR_SQ);
@@ -391,16 +391,15 @@ void ClutchControl::UpdateClutchState(f32 lf32TimeStep)
         }
         else
         {
-            f32 lfIncrementToUse = (1.0f - mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent()) * mfMaxIncrement * lf32TimeStep;
-            if (lfIncrementToUse + mInterpRPM.GetValueFloat() - mInterpRPM.GetValueFloat() <= lfIncrementToUse &&
-                lfIncrementToUse > 999.0f)   // ARTIST 0x820AF234
-            {
-                lfNewRpm = mInterpRPM.GetValueFloat() - 999.0f;
-            }
-            else
-            {
-                lfNewRpm = lfIncrementToUse + mInterpRPM.GetValueFloat();
-            }
+            f32 lfIncrementToUse = (1.0f - mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent()) * mfMaxIncrement;
+            // The limit of EngineControl::UpdateRPM (rise, then fall), written out: the new value stands in it without brackets, so
+            // the fall reads `current - current + increment`, and ARTIST compares the bare increment with 999 (0x826CDCF8).
+            // 999.0f is ARTIST 0x820AF234.
+            lfNewRpm = ((mInterpRPM.GetValueFloat() + lfIncrementToUse * lf32TimeStep - mInterpRPM.GetValueFloat() > lfIncrementToUse * lf32TimeStep)
+                ? (mInterpRPM.GetValueFloat() + lfIncrementToUse * lf32TimeStep)
+                : ((mInterpRPM.GetValueFloat() - mInterpRPM.GetValueFloat() + lfIncrementToUse * lf32TimeStep > 999.0f)
+                    ? (mInterpRPM.GetValueFloat() - 999.0f)
+                    : mInterpRPM.GetValueFloat() + lfIncrementToUse * lf32TimeStep));
         }
 
         mInterpRPM.Initialize(lfNewRpm, lfNewRpm, 10.0f, CgsSound::Utils::Curve::E_LINEAR);

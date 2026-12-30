@@ -2410,7 +2410,7 @@ void EffectsModule::BurstAreaEmitParticles(Vector3* lpCorners,
     const VecFloat lfSpawnCount = lfArea * VecFloat(lfParticleDensity);
 
     const f32 lfInheritedVelocityMagnitude = Magnitude(lvInheritedVelocity);
-    const f32 lfInheritedVelocityMagnitudeClamped = rw::math::fpu::Min(lfInheritedVelocityMagnitude, 40.0f);   // 0x82004D0C
+    const f32 lfInheritedVelocityMagnitudeClamped = rw::math::vpu::Min(lfInheritedVelocityMagnitude, 40.0f);   // 0x82004D0C
 
     // x: the speed away from the area, y: the share of the inherited velocity, z: the speed away from the centre.
     Utils::Vector3Randomiser lRandomiserA;

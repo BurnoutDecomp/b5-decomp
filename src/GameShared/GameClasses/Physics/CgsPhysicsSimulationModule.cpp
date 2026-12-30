@@ -1711,7 +1711,7 @@ namespace CgsPhysics
         {
             const PhysicsSimulationIO::InUpdateRigidBody& lrEvent = lpQueue->GetEvent(li);
 
-            const s32 liBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lrEvent.mID));
+            const s32 liBodyIndex = mBodyData.GetIndexFromGameID(lrEvent.mID);
 
             if (liBodyIndex == -1)
             {
@@ -1765,7 +1765,7 @@ namespace CgsPhysics
             s32 liBodyIndex;
             const PhysicsSimulationIO::InApplyForce& lEvent = lpApplyForceQueue->GetEvent(liIndex);
 
-            liBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lEvent.mID));
+            liBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mID);
             if (liBodyIndex != -1)
             {
                 rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liBodyIndex);
@@ -1803,7 +1803,7 @@ namespace CgsPhysics
             s32 liRigidBodyIndex;
             const PhysicsSimulationIO::InSetRigidBodySpy& lEvent = lpSetRigidBodySpyQueue->GetEvent(liIndex);
 
-            liRigidBodyIndex = mBodyData.GetIndexFromGameID(RigidBodyId(lEvent.mID));
+            liRigidBodyIndex = mBodyData.GetIndexFromGameID(lEvent.mID);
             if (liRigidBodyIndex != -1)
             {
                 rw_physics::RigidBody* lpBody = mBodyData.GetRigidBody(liRigidBodyIndex);

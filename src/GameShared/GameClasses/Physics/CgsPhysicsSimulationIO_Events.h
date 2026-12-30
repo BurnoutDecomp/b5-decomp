@@ -294,12 +294,12 @@ namespace PhysicsSimulationIO
     // `ld 0(event)` into RigidBodyData::GetIndexFromGameID and `lvx128 v0, r30, 0x10` as the
     // force vector, and the DWARF order lands on exactly those offsets. 8 + pad-to-16 + 16
     // == 32, the attested stride, nothing invented.
-    // ⚠️ mID stays u64, not CgsPhysics::RigidBodyId -- the same documented ~30-TU cost
-    // decision as every sibling event.
+    // mID is the class, not its word: ProcessApplyForceQueue hands it on as it is (no second RigidBodyId), and only then do the
+    // two fadds at 0x828A6C70 / 0x828A6C74 come out in ARTIST's order.
     class CGS_ALIGN(16) InApplyForce : public Event
     {
     public:
-        u64                    mID;     // @+0x00  DWARF :102 (a CgsPhysics::RigidBodyId handle)
+        RigidBodyId            mID;     // @+0x00  DWARF :102
         rw::math::vpu::Vector3 mForce;  // @+0x10  DWARF :103 -- the drain's `lvx128 v0,r30,0x10`
     };
 
@@ -536,8 +536,7 @@ namespace PhysicsSimulationIO
     class CGS_ALIGN(16) OutDriveSpy : public Event
     {
     public:
-        u64                    mID;                    // @+0x00  DWARF :423 (a CgsPhysics::DriveId handle)
-        u64                    mIDPad;                 // @+0x08  pad to the payload's 16-byte slot
+        DriveId                mID;                    // @+0x00  DWARF :423
         rw::math::vpu::Vector3 mLinearStress;          // @+0x10  DWARF :424 -- the spy record's mForce row
         rw::math::vpu::Vector3 mAngularStress;         // @+0x20  DWARF :425 -- the spy record's mTorque row
         f32                    mLinearDistanceToKey;   // @+0x30  DWARF :426 -- the spy's mSeparation
@@ -559,8 +558,7 @@ namespace PhysicsSimulationIO
     class CGS_ALIGN(16) OutJointSpy : public Event
     {
     public:
-        u64                    mID;             // @+0x00  DWARF :406 (a CgsPhysics::JointId handle)
-        u64                    mIDPad;          // @+0x08  pad to the payload's 16-byte slot
+        JointId                mID;             // @+0x00  DWARF :406
         rw::math::vpu::Vector3 mLinearStress;   // @+0x10  DWARF :407 -- spy mForce  * (ts * 59.999996f)
         rw::math::vpu::Vector3 mAngularStress;  // @+0x20  DWARF :408 -- spy mTorque * (ts * 59.999996f)
     };
@@ -666,7 +664,7 @@ namespace PhysicsSimulationIO
     // ⚠️ DWARF spells this one `mSpy`, not `mbSpy`; the DWARF's own name is kept.
     struct CGS_ALIGN(16) InSetRigidBodySpy : public Event
     {
-        u64  mID;   // @+0x00  DWARF :135 (a CgsPhysics::RigidBodyId handle)
+        RigidBodyId mID;   // @+0x00  DWARF :135
         bool mSpy;  // @+0x08  DWARF :136 -- `lbz 8(event)` -> RigidBody::SetSpy(bool)
     };
 

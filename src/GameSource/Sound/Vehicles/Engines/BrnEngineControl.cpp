@@ -285,12 +285,13 @@ void EngineControl::UpdateRPM(f32 lfTimeStep)
     if (ShouldTurnOnClutch(lfCurrentRpm))
     {
         mbClutchStateOn = true;
-        // The PS3's line table has this whole limit on one line (:665). The two brackets around the differences are ours to choose:
-        // they are what gives ARTIST's operand order in the fadds of mfRPMRamping (0x8269943C).
-        if ((lfCurrentRpm - mfAudioRpm.GetCurrent()) > 999.0f)    // 0x820AF234
-            lfCurrentRpm = mfAudioRpm.GetCurrent() + 999.0f;    // 0x820AF234
-        else if ((mfAudioRpm.GetCurrent() - lfCurrentRpm) > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
-            lfCurrentRpm = mfAudioRpm.GetCurrent() - KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep;
+        // The PS3's line table has this whole limit on one line (:665): one expression, the same one as in
+        // ClutchControl::UpdateClutchState (ARTIST 0x826CDCE0..0x826CDD08). 999.0f is ARTIST 0x820AF234.
+        lfCurrentRpm = ((lfCurrentRpm - mfAudioRpm.GetCurrent() > 999.0f)
+            ? (mfAudioRpm.GetCurrent() + 999.0f)
+            : ((mfAudioRpm.GetCurrent() - lfCurrentRpm > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
+                ? (mfAudioRpm.GetCurrent() - KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
+                : lfCurrentRpm));
     }
     else
     {
