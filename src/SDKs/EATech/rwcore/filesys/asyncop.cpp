@@ -246,22 +246,21 @@ namespace rw
             {
                 OpStatus lStatus = OPSTATUS_PENDING;
 
-                Handle* lpHandle = lpOp->mpFileHandle;
-                const u64 lu64Position = lpHandle->mpDriver->Seek(
-                    lpHandle->mpFile, lpOp->mu64Position, 0,
-                    lpHandle->mpOwnerHandle->mpDevice->GetDriver(), lpHandle->mpOwnerHandle->mpFile);
-                lpOp->mpFileHandle->mpOwnerHandle->mu64Position = lu64Position;
+                // Seek and store are one statement, as the line table of the X360 audio debug data shows; so are the
+                // two limits below, one line each.
+                lpOp->mpFileHandle->mpOwnerHandle->mu64Position = lpOp->mpFileHandle->mpDriver->Seek(
+                    lpOp->mpFileHandle->mpFile, lpOp->mu64Position, 0,
+                    lpOp->mpFileHandle->mpOwnerHandle->mpDevice->GetDriver(), lpOp->mpFileHandle->mpOwnerHandle->mpFile);
 
                 const u32 luMaxRead = lpOp->mpFileHandle->mpDriver->GetMaxReadSize();
                 const u32 luMaxManagerRead = static_cast<u32>(gpFileSysManager->miMaxReadSize);
                 u32 luRequest = static_cast<u32>(lpOp->mu64ByteCount < luMaxRead ? lpOp->mu64ByteCount : luMaxRead);
-                if (luRequest >= luMaxManagerRead)
-                    luRequest = luMaxManagerRead;
+                luRequest = luRequest < luMaxManagerRead ? luRequest : luMaxManagerRead;
 
-                lpHandle = lpOp->mpFileHandle;
-                const u32 luRead = lpHandle->mpDriver->Read(
-                    lpHandle->mpFile, lpOp->mpBuffer, luRequest,
-                    lpHandle->mpOwnerHandle->mpDevice->GetDriver(), lpHandle->mpOwnerHandle->mpFile);
+                const u32 luRead = lpOp->mpFileHandle->mpDriver->Read(
+                    lpOp->mpFileHandle->mpFile, lpOp->mpBuffer, luRequest,
+                    lpOp->mpFileHandle->mpOwnerHandle->mpDevice->GetDriver(), lpOp->mpFileHandle->mpOwnerHandle->mpFile);
+
                 lpOp->mpBuffer = static_cast<u8*>(lpOp->mpBuffer) + luRead;
                 lpOp->mu64Position += luRead;
                 lpOp->mu64ByteCount -= luRead;

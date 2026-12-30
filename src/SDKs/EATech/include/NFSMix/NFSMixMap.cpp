@@ -211,9 +211,10 @@ void NFSMixMap::Update3DMixCtls()
 RestartLoop:   // label in the audio library's symbols; the camera state is searched again at 0x82B4BC4C
             for (int liState = 0; liState < liNumStates; ++liState)
             {
-                if (((lpStates[liState].n3DSTATEINFOID >> 24) & 0xF) == liCamState)
+                st3DStateParams* lpState = &lpStates[liState];
+                if (((lpState->n3DSTATEINFOID >> 24) & 0xF) == liCamState)
                 {
-                    lpShared->pCurStateParams = &lpStates[liState];
+                    lpShared->pCurStateParams = lpState;
                     lpShared->PrevCamState = m_PrevCamState;
                     lpShared->CurCamState = m_CurCamState;
                     lpShared->msSinceCamTrans = 0;
@@ -232,7 +233,9 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
     st3DMixCtlProc* lpProcs = m_p3DMixCtlProc;
     for (int li = 0; li < m_3DMixCtlsAdded; ++li)
     {
-        if (lpProcs[li].p3DMixCtlData_U->pInputs[15] & 1)
+        // Only the test reads through this copy: ARTIST loads pInputs again behind it (0x82B4BD28). The name is ours.
+        st3DMixCtlUniqueData* lpUnique = lpProcs[li].p3DMixCtlData_U;
+        if (lpUnique->pInputs[15] & 1)
         {
             float lfMin0 = 0.0f;
             float lfMin1 = 0.0f;
@@ -321,7 +324,6 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
             {
                 lpProcs[li].p3DMixCtlData_U->dBRolloff = -10000;
                 lpProcs[li].p3DMixCtlData_U->q15Rolloff = 0;
-                lpProcs[li].p3DMixCtlData_U->DopplerCents = 0;
             }
             else
             {
@@ -342,24 +344,24 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
                 lpProcs[li].p3DMixCtlData_U->dBRolloff =
                     NFSMixShape::GetdBFromQ15(lpProcs[li].p3DMixCtlData_U->q15Rolloff);
 
-                const int liDoppler = lpState->nCURVEID_DOPPLER & 0xFFFF;
-                if (liDoppler != 0)
+                if (lpState->nCURVEID_DOPPLER & 0xFFFF)
                 {
-                    const float lfDoppler = static_cast<float>(liDoppler);
-                    int* lpInputs = lpProcs[li].p3DMixCtlData_U->pInputs;
-                    const int liFlags = lpInputs[15];
+                    // ARTIST reads the inputs again in both arms (0x82B4BFF8, 0x82B4C084); lfDelta and lfSpeed are our names.
+                    const float lfDoppler = static_cast<float>(lpState->nCURVEID_DOPPLER & 0xFFFF);
                     float lfDist;
                     float lfCents;
                     if (liDistInput == 1)
                     {
+                        int* lpInputs = lpProcs[li].p3DMixCtlData_U->pInputs;
+                        const int liFlags = lpInputs[15];
                         lfDist = static_cast<float>(lpInputs[0]) * 0.01f /* 0x82002138 */;
                         if (!(liFlags & 0x80000000))
                         {
-                            float lfSpeed =
-                                static_cast<float>(lpInputs[13]) * 0.01f /* 0x82002138 */ + lfDoppler;
+                            float lfSpeed = static_cast<float>(lpInputs[13]) * 0.01f /* 0x82002138 */ + lfDoppler;
                             if (lfSpeed <= 0.0f)
                                 lfSpeed = lfDoppler;
-                            lfCents = static_cast<float>(NFSMixShape::GetCentsFromPitchMult(lfDoppler / lfSpeed));
+                            lfSpeed = lfDoppler / lfSpeed;
+                            lfCents = static_cast<float>(NFSMixShape::GetCentsFromPitchMult(lfSpeed));
                         }
                         else
                         {
@@ -369,14 +371,16 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
                     }
                     else
                     {
+                        int* lpInputs = lpProcs[li].p3DMixCtlData_U->pInputs;
+                        const int liFlags = lpInputs[15];
                         lfDist = static_cast<float>(lpInputs[1]) * 0.01f /* 0x82002138 */;
                         if (!(liFlags & 0x40000000))
                         {
-                            float lfSpeed =
-                                static_cast<float>(lpInputs[14]) * 0.01f /* 0x82002138 */ + lfDoppler;
+                            float lfSpeed = static_cast<float>(lpInputs[14]) * 0.01f /* 0x82002138 */ + lfDoppler;
                             if (lfSpeed <= 0.0f)
                                 lfSpeed = lfDoppler;
-                            lfCents = static_cast<float>(NFSMixShape::GetCentsFromPitchMult(lfDoppler / lfSpeed));
+                            lfSpeed = lfDoppler / lfSpeed;
+                            lfCents = static_cast<float>(NFSMixShape::GetCentsFromPitchMult(lfSpeed));
                         }
                         else
                         {
@@ -384,17 +388,16 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
                             lfCents = 0.0f;
                         }
                     }
-
                     if (lpProcs[li].p3DMixCtlData_U->fPrevDeltaDist == 0.0f)
                         lpProcs[li].p3DMixCtlData_U->fPrevDeltaDist = 1.0f;
-                    const float lfDelta = (lfDist > lpProcs[li].p3DMixCtlData_U->fPrevDist)
-                                              ? lfDist - lpProcs[li].p3DMixCtlData_U->fPrevDist
-                                              : lpProcs[li].p3DMixCtlData_U->fPrevDist - lfDist;
+                    float lfDelta;
+                    if (lfDist > lpProcs[li].p3DMixCtlData_U->fPrevDist)
+                        lfDelta = lfDist - lpProcs[li].p3DMixCtlData_U->fPrevDist;
+                    else
+                        lfDelta = lpProcs[li].p3DMixCtlData_U->fPrevDist - lfDist;
                     lpProcs[li].p3DMixCtlData_U->fPrevDeltaDist = lfDelta;
                     lpProcs[li].p3DMixCtlData_U->fPrevDist = lfDist;
-                    lpProcs[li].p3DMixCtlData_U->DopplerCents += static_cast<int>(
-                        (lfCents - static_cast<float>(lpProcs[li].p3DMixCtlData_U->DopplerCents))
-                        * DOPPLER_SMOOTHING_FACTOR);
+                    lpProcs[li].p3DMixCtlData_U->DopplerCents += static_cast<int>((lfCents - static_cast<float>(lpProcs[li].p3DMixCtlData_U->DopplerCents)) * DOPPLER_SMOOTHING_FACTOR);
                 }
             }
         }

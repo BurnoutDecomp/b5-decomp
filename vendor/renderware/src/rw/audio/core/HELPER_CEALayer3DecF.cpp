@@ -108,11 +108,12 @@ s32 HELPER_CEALayer3DecF::DecodeGranules(f32 *dstArray1, f32 *dstArray2, s32 dec
 {
     f32 *dstArrays[2];
     s32 bytesConsumed = 0;
-    s32 framesCopied = 0;
+    *framesDecoded = 0;
 
     dstArrays[0] = dstArray1;
     dstArrays[1] = dstArray2;
-    *framesDecoded = 0;
+
+    s32 framesCopied = 0;
 
     for (; granuleCount != 0; --granuleCount)
     {
@@ -123,7 +124,8 @@ s32 HELPER_CEALayer3DecF::DecodeGranules(f32 *dstArray1, f32 *dstArray2, s32 dec
 
         if (pDecoderInstanceArray[decoderIndex].mReset)
         {
-            if (pDecoderInstanceArray[decoderIndex].mDecoder.Open(mInputData, 0) < 0)
+            const s32 result = pDecoderInstanceArray[decoderIndex].mDecoder.Open(mInputData, 0);
+            if (result < 0)
             {
                 --mInputData;
                 return -1;
@@ -135,7 +137,8 @@ s32 HELPER_CEALayer3DecF::DecodeGranules(f32 *dstArray1, f32 *dstArray2, s32 dec
             pDecoderInstanceArray[decoderIndex].mDecoder.Seek(mInputData);
         }
 
-        if (pDecoderInstanceArray[decoderIndex].mDecoder.Decode() < 0)
+        const s32 result = pDecoderInstanceArray[decoderIndex].mDecoder.Decode();
+        if (result < 0)
         {
             if (pDecoderInstanceArray[decoderIndex].mDecoder.mpDecodedFrame)
             {
@@ -206,7 +209,11 @@ s32 HELPER_CEALayer3DecF::DecodeGranules(f32 *dstArray1, f32 *dstArray2, s32 dec
 
         if (pDecoderInstanceArray[decoderIndex].mDecodedCount > 0)
         {
-            const s32 frames = pDecoderInstanceArray[decoderIndex].mDecodedCount > 576 ? 576 : pDecoderInstanceArray[decoderIndex].mDecodedCount;
+            s32 frames; // if / else and the results of Open and Decode: the line table of the X360 audio debug data
+            if (pDecoderInstanceArray[decoderIndex].mDecodedCount > 576)
+                frames = 576;
+            else
+                frames = pDecoderInstanceArray[decoderIndex].mDecodedCount;
 
             for (s32 ch = 0; ch < pDecoderInstanceArray[decoderIndex].mDecoder.mucChannelCount; ++ch)
             {
@@ -216,11 +223,11 @@ s32 HELPER_CEALayer3DecF::DecodeGranules(f32 *dstArray1, f32 *dstArray2, s32 dec
                         frames * sizeof(f32));
             }
 
-            const f32 *pRaw = pDecoderInstanceArray[decoderIndex].mpRawIntData;
-            if (pRaw)
+            if (pDecoderInstanceArray[decoderIndex].mpRawIntData)
             {
                 const s32 rawLeft = pDecoderInstanceArray[decoderIndex].mRawSamples - pDecoderInstanceArray[decoderIndex].mRawSamplesConsumed;
                 const s32 rawFrames = frames < rawLeft ? frames : rawLeft;
+                const f32 *pRaw = pDecoderInstanceArray[decoderIndex].mpRawIntData;
 
                 for (s32 ch = 0; ch < pDecoderInstanceArray[decoderIndex].mDecoder.mucChannelCount; ++ch)
                 {

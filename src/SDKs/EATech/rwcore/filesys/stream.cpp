@@ -866,11 +866,8 @@ namespace rw
                 Request* lpReq = lpState->mpReqTail;
                 if (lpReq)
                 {
-                    while (true)
+                    while (lpReq->miState == REQUESTSTATE_PENDING || lpReq->miState == REQUESTSTATE_EXECUTING)
                     {
-                        RequestState leState = lpReq->miState;
-                        if (leState != REQUESTSTATE_PENDING && leState != REQUESTSTATE_EXECUTING)
-                            break;
                         CancelRequest(lpReq->miId);
                         lpReq = lpState->mpReqTail;
                     }
