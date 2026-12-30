@@ -87,7 +87,9 @@ typedef void (*PKNORMAL_ROUTINE)(void* pNormalContext, void* pSystemArgument1,
 // --- Xbox-360 kernel / Win32 entry points (platform boundary) --------------
 // Declared with the argument/return shapes the X360 call sites use so the
 // reconstructed bodies compile store-for-store. Supplied by the platform layer;
-// NOT reconstructed here.
+// NOT reconstructed here. C linkage: they are the kernel's own exports, not members of this namespace.
+extern "C"
+{
 void* ExAllocatePoolWithTag(u32 uNumberOfBytes, u32 uTag);
 void  ExFreePool(void* pAddress);
 void  ObReferenceObject(void* pObject);
@@ -105,6 +107,7 @@ int   SetEvent(HANDLE hEvent);
 // The event OBJECT_TYPE the kernel exposes as a global pointer; loaded by value
 // and passed to ObReferenceObjectByHandle in Setup.
 extern void* ExEventObjectType;
+}
 
  // 'pasP'
 // Win32 status Setup stamps into the overlapped while the request is pending.
