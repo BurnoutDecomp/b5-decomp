@@ -1632,123 +1632,122 @@ namespace BrnNetwork
 
         while (GetPlayerManager()->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
-            if (!GetServerInterface()->GetGameComponent()->IsPlayerInGame(lPlayerID))
+            if (GetServerInterface()->GetGameComponent()->IsPlayerInGame(lPlayerID))   // PS3 :2500, the next statement on :2502
             {
-                continue;
-            }
+                lpPlayerStatusData =
+                    lpOutput->GetInGamePlayerStatusInterface()->GetPlayerStatusDataForWriting(liPlayerStatusDataIndex);
+                lpPlayerMenuData =
+                    static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lPlayerID));
 
-            lpPlayerStatusData =
-                lpOutput->GetInGamePlayerStatusInterface()->GetPlayerStatusDataForWriting(liPlayerStatusDataIndex);
-            lpPlayerMenuData =
-                static_cast<PlayerMenuData*>(GetPlayerManager()->GetMenuDataByID(lPlayerID));
+                lPlayerParams.PreparePattern();
+                GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
 
-            lPlayerParams.PreparePattern();
-            GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
+                lpPlayerStatusData->Clear();
+                lpPlayerStatusData->mPlayerName.Construct(lpPlayerMenuData->macName);
+                lpPlayerStatusData->mNetworkPlayerID      = lPlayerID;
+                lpPlayerStatusData->meActiveRaceCarIndex = GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
 
-            lpPlayerStatusData->Clear();
-            lpPlayerStatusData->mPlayerName.Construct(lpPlayerMenuData->macName);
-            lpPlayerStatusData->mNetworkPlayerID      = lPlayerID;
-            lpPlayerStatusData->meActiveRaceCarIndex = GetNetworkModule()->GetActiveRaceCarIndex(lPlayerID);
-
-            if (lpPlayerMenuData->mMarkedManID != CgsNetwork::K_INVALID_PLAYER_ID &&
-                GetPlayerManager()->GetMenuDataByID(lpPlayerMenuData->mMarkedManID) != NULL)
-            {
-                lpPlayerStatusData->mMarkedManPlayerID = lpPlayerMenuData->mMarkedManID;
-                lpPlayerStatusData->meMarkedManActiveRaceCarIndex =
-                    GetNetworkModule()->GetActiveRaceCarIndex(lpPlayerMenuData->mMarkedManID);
-            }
-
-            CGS_ASSERT_AT(lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT,
-                       "lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT", CGS_ARTIST_FILE, 2689);
-            lpPlayerStatusData->meVOIPStatus = lpPlayerMenuData->mu8HeadsetStatus;
-
-            const NetworkPlayerStats* lpNetworkPlayerStats = GetStatsManager()->GetPlayerStatsByID(lPlayerID);
-            if (lpNetworkPlayerStats != NULL)
-            {
-                lpPlayerStatusData->mPlayerStats = *lpNetworkPlayerStats;
-            }
-
-            if (lPlayerID != lLocalPlayerID)
-            {
-                const LiveRevengeRelationship* lpRevengeRelationship =
-                    GetLiveRevengeManager()->GetRevengeRelationship(lPlayerID);
-                if (lpRevengeRelationship != NULL)
+                if (lpPlayerMenuData->mMarkedManID != CgsNetwork::K_INVALID_PLAYER_ID &&
+                    GetPlayerManager()->GetMenuDataByID(lpPlayerMenuData->mMarkedManID) != NULL)
                 {
-                    lpPlayerStatusData->mLiveRevengeRelationship = *lpRevengeRelationship;
+                    lpPlayerStatusData->mMarkedManPlayerID = lpPlayerMenuData->mMarkedManID;
+                    lpPlayerStatusData->meMarkedManActiveRaceCarIndex =
+                        GetNetworkModule()->GetActiveRaceCarIndex(lpPlayerMenuData->mMarkedManID);
                 }
-            }
 
-            lpPlayerStatusData->mbMarkedMan = (lPlayerParams.GetID() == lpLocalPlayerMenuData->mMarkedManID);
+                CGS_ASSERT_AT(lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT,
+                           "lpPlayerMenuData->mu8HeadsetStatus < CgsNetwork::E_NETWORK_HEADSET_PLAYER_STATUS_COUNT", CGS_ARTIST_FILE, 2689);
+                lpPlayerStatusData->meVOIPStatus = lpPlayerMenuData->mu8HeadsetStatus;
 
-            if (lLocalPlayerID == lPlayerID)
-            {
-                lpPlayerStatusData->mbIsEliminated       = false;
-                lpPlayerStatusData->mbIsLocalPlayer      = true;
-                lpPlayerStatusData->mbIsInLocalGameWorld = true;
-            }
-            else
-            {
-                lpPlayerStatusData->mbIsLocalPlayer = false;
-                BrnNetworkPlayer* lpNetPlayer =
-                    static_cast<BrnNetworkPlayer*>(GetPlayerManager()->GetPlayerByID(lPlayerID));
-                lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetPlayer->IsFirstUpdateMessage();
-                lpPlayerStatusData->mbIsEliminated       = lpNetPlayer->IsEliminated();
-            }
+                const NetworkPlayerStats* lpNetworkPlayerStats = GetStatsManager()->GetPlayerStatsByID(lPlayerID);
+                if (lpNetworkPlayerStats != NULL)
+                {
+                    lpPlayerStatusData->mPlayerStats = *lpNetworkPlayerStats;
+                }
 
-            lpPlayerStatusData->mbIsHost = (GetServerInterface()->GetGameComponent()->GetHostPlayerID() == lPlayerID);
+                if (lPlayerID != lLocalPlayerID)
+                {
+                    const LiveRevengeRelationship* lpRevengeRelationship =
+                        GetLiveRevengeManager()->GetRevengeRelationship(lPlayerID);
+                    if (lpRevengeRelationship != NULL)
+                    {
+                        lpPlayerStatusData->mLiveRevengeRelationship = *lpRevengeRelationship;
+                    }
+                }
 
-            CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE,
-                       "lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE", CGS_ARTIST_FILE, 2730);
-            CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT,
-                       "lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT", CGS_ARTIST_FILE, 2731);
-            lpPlayerStatusData->meCameraStatus = lpPlayerMenuData->meCameraStatus;
+                lpPlayerStatusData->mbMarkedMan = (lPlayerParams.GetID() == lpLocalPlayerMenuData->mMarkedManID);
 
-            lpPlayerLobbyData =
-                lpOutput->GetOnlineLobbyPlayerStatusInterface()->GetPlayerLobbyData(liPlayerStatusDataIndex);
-            lpPlayerLobbyData->Clear();
-            lpPlayerLobbyData->mbLocalPlayer          = (lLocalPlayerID == lPlayerID);
-            lpPlayerLobbyData->mbIsHost               = lpPlayerStatusData->mbIsHost;
-            lpPlayerLobbyData->mPlayerID              = lPlayerParams.GetID();
-            lpPlayerLobbyData->mbFinalSelection       = lpPlayerMenuData->mbFinalCarSelection;
-            lpPlayerLobbyData->mSelectedCarID         = lpPlayerMenuData->mCarId;
-            lpPlayerLobbyData->mSelectedWheelID       = lpPlayerMenuData->mWheelId;
-            lpPlayerLobbyData->muCarColourIndex       = lPlayerParams.GetCarColourIndex();
-            lpPlayerLobbyData->muCarPaintFinishIndex  = lPlayerParams.GetPaintFinishIndex();
-            lpPlayerLobbyData->miPlayerColourIndex    = lPlayerParams.GetPlayerColourIndex();
-            lpPlayerLobbyData->mbIsCriterion          = lPlayerParams.IsDeveloper();
+                if (lLocalPlayerID == lPlayerID)
+                {
+                    lpPlayerStatusData->mbIsEliminated       = false;
+                    lpPlayerStatusData->mbIsLocalPlayer      = true;
+                    lpPlayerStatusData->mbIsInLocalGameWorld = true;
+                }
+                else
+                {
+                    BrnNetworkPlayer* lpNetPlayer;
 
-            if (GetPlayerManager()->IsLocalPlayer(lPlayerID))
-            {
-                lpPlayerLobbyData->meGameConnectionType = 0;
-                lpPlayerLobbyData->meVoipConnectionType = 0;
-            }
-            else
-            {
-                lConnectionData =
-                    GetPlayerManager()->GetPlayerByID(lPlayerID)->GetConnectionData();
-                lpPlayerLobbyData->meGameConnectionType = lConnectionData.meGameConnectionType;
-                lpPlayerLobbyData->meVoipConnectionType = lConnectionData.meVoipConnectionType;
-            }
+                    lpPlayerStatusData->mbIsLocalPlayer = false;
+                    lpNetPlayer = static_cast<BrnNetworkPlayer*>(GetPlayerManager()->GetPlayerByID(lPlayerID));
+                    lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetPlayer->IsFirstUpdateMessage();
+                    lpPlayerStatusData->mbIsEliminated       = lpNetPlayer->IsEliminated();
+                }
 
-            if (lPlayerParams.IsPlaying())
-            {
-                lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_PLAYING;
-            }
-            else if (lpPlayerLobbyData->mbIsHost)
-            {
-                lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_HOST;
-            }
-            else if (lPlayerParams.IsReady())
-            {
-                lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_READY;
-            }
-            else
-            {
-                lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_NOT_READY;
-            }
+                lpPlayerStatusData->mbIsHost = (GetServerInterface()->GetGameComponent()->GetHostPlayerID() == lPlayerID);
 
-            lpPlayerLobbyData->mePlayerTeam = lPlayerParams.GetPlayerTeam();
-            ++liPlayerStatusDataIndex;
+                CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE,
+                           "lpPlayerMenuData->meCameraStatus >= BrnNetwork::E_CAMERA_STATUS_NONE", CGS_ARTIST_FILE, 2730);
+                CGS_ASSERT_AT(lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT,
+                           "lpPlayerMenuData->meCameraStatus < BrnNetwork::E_CAMERA_STATUS_COUNT", CGS_ARTIST_FILE, 2731);
+                lpPlayerStatusData->meCameraStatus = lpPlayerMenuData->meCameraStatus;
+
+                lpPlayerLobbyData =
+                    lpOutput->GetOnlineLobbyPlayerStatusInterface()->GetPlayerLobbyData(liPlayerStatusDataIndex);
+                lpPlayerLobbyData->Clear();
+                lpPlayerLobbyData->mbLocalPlayer          = (lLocalPlayerID == lPlayerID);
+                lpPlayerLobbyData->mbIsHost               = lpPlayerStatusData->mbIsHost;
+                lpPlayerLobbyData->mPlayerID              = lPlayerParams.GetID();
+                lpPlayerLobbyData->mbFinalSelection       = lpPlayerMenuData->mbFinalCarSelection;
+                lpPlayerLobbyData->mSelectedCarID         = lpPlayerMenuData->mCarId;
+                lpPlayerLobbyData->mSelectedWheelID       = lpPlayerMenuData->mWheelId;
+                lpPlayerLobbyData->muCarColourIndex       = lPlayerParams.GetCarColourIndex();
+                lpPlayerLobbyData->muCarPaintFinishIndex  = lPlayerParams.GetPaintFinishIndex();
+                lpPlayerLobbyData->miPlayerColourIndex    = lPlayerParams.GetPlayerColourIndex();
+                lpPlayerLobbyData->mbIsCriterion          = lPlayerParams.IsDeveloper();
+
+                if (GetPlayerManager()->IsLocalPlayer(lPlayerID))
+                {
+                    lpPlayerLobbyData->meGameConnectionType = 0;
+                    lpPlayerLobbyData->meVoipConnectionType = 0;
+                }
+                else
+                {
+                    lConnectionData =
+                        GetPlayerManager()->GetPlayerByID(lPlayerID)->GetConnectionData();
+                    lpPlayerLobbyData->meGameConnectionType = lConnectionData.meGameConnectionType;
+                    lpPlayerLobbyData->meVoipConnectionType = lConnectionData.meVoipConnectionType;
+                }
+
+                if (lPlayerParams.IsPlaying())
+                {
+                    lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_PLAYING;
+                }
+                else if (lpPlayerLobbyData->mbIsHost)
+                {
+                    lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_HOST;
+                }
+                else if (lPlayerParams.IsReady())
+                {
+                    lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_READY;
+                }
+                else
+                {
+                    lpPlayerLobbyData->meReadyStatus = BrnNetworkModuleIO::LobbyPlayerStatusData::E_READY_STATUS_NOT_READY;
+                }
+
+                lpPlayerLobbyData->mePlayerTeam = lPlayerParams.GetPlayerTeam();
+                ++liPlayerStatusDataIndex;
+            }
         }
 
         lpOutput->GetInGamePlayerStatusInterface()->SetNumPlayers(liPlayerStatusDataIndex);
