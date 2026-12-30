@@ -903,13 +903,14 @@ void NFSMixMap::PreProcessMixMap()
 
                     int* lpScaleIDs = reinterpret_cast<int*>(lpParams + 1);
                     int liScales = 0;
-                    for (int liInput = 0; liInput < liNumScales; ++liInput, ++lpScaleIDs)
+                    for (int liInput = 0; liInput < liNumScales; ++liInput)
                     {
                         const int liInputState = (*lpScaleIDs >> 16) & 0xFF;
                         if (liInputState != liState)
                             liScales += m_StateRefCount[liInputState];
                         else
                             ++liScales;
+                        ++lpScaleIDs;
                     }
                     m_ScaleParamsAdded += m_StateRefCount[liState] * liScales;
                     lpParams = reinterpret_cast<stMixCtlParams*>(
@@ -926,8 +927,8 @@ void NFSMixMap::PreProcessMixMap()
                 m_3DMixCtlsAdded += m_StateRefCount[liState] * liNum3DMixCtls;
                 m_Shared3DMixCtlCount += liNum3DMixCtls;
 
-                int liCamStates = 0;
                 st3DMixCtlParams* lpParams = reinterpret_cast<st3DMixCtlParams*>(lpHdr + 1);
+                int liCamStates = 0;
                 for (int liCtl = 0; liCtl < lpHdr->Num3DMixCtls; ++liCtl)
                 {
                     liCamStates += (lpParams->nINPUTID >> 24) & 0xF;
@@ -949,13 +950,14 @@ void NFSMixMap::PreProcessMixMap()
                 {
                     const int liNumScales = (lpParams->nUScaleCntSwing >> 16) & 0xF;
                     int* lpScaleIDs = reinterpret_cast<int*>(lpParams + 1);
-                    for (int liInput = 0; liInput < liNumScales; ++liInput, ++lpScaleIDs)
+                    for (int liInput = 0; liInput < liNumScales; ++liInput)
                     {
                         const int liInputState = (*lpScaleIDs >> 16) & 0xFF;
                         if (liInputState != liState)
                             liScales += m_StateRefCount[liInputState];
                         else
                             ++liScales;
+                        ++lpScaleIDs;
                     }
                     lpParams = reinterpret_cast<stMixEvtParams*>(
                         reinterpret_cast<int*>(lpParams) + liNumScales + 6);
@@ -975,13 +977,14 @@ void NFSMixMap::PreProcessMixMap()
                     const int liNumInputs = (*lpData >> 16) & 0xFF;
                     lpData += 2;
                     int liInputs = 0;
-                    for (int liInput = 0; liInput < liNumInputs; ++liInput, ++lpData)
+                    for (int liInput = 0; liInput < liNumInputs; ++liInput)
                     {
                         const int liInputState = (*lpData >> 16) & 0xFF;
                         if (liInputState != liState)
                             liInputs += m_StateRefCount[liInputState];
                         else
                             ++liInputs;
+                        ++lpData;
                     }
                     m_nTotalSubChannelInputs += m_StateRefCount[liState] * liInputs;
                 }
@@ -1000,13 +1003,14 @@ void NFSMixMap::PreProcessMixMap()
                     const int liNumInputs = (*lpData >> 16) & 0xFF;
                     lpData += 3;
                     int liInputs = 0;
-                    for (int liInput = 0; liInput < liNumInputs; ++liInput, ++lpData)
+                    for (int liInput = 0; liInput < liNumInputs; ++liInput)
                     {
                         const int liInputState = (*lpData >> 16) & 0xFF;
                         if (liInputState != liState)
                             liInputs += m_StateRefCount[liInputState];
                         else
                             ++liInputs;
+                        ++lpData;
                     }
                     m_nTotalMasterChannelInputs += m_StateRefCount[liState] * liInputs;
                 }

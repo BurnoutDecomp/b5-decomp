@@ -330,10 +330,13 @@ namespace rw { namespace audio { namespace core
         }
     }
 
-    // ARTIST 0x82B69098. The first pass also scales by 1 / length.
+    // ARTIST 0x82B69098. The first pass also scales by 1 / length. The tables are held in locals as in the two
+    // real transforms: with them the last butterfly multiplies the sine by the data (0x82B6960C, 0x82B69614).
     void FFT_InverseComplex(void* pInstance, f32* pData)
     {
         FFTInstance f(pInstance);
+        const f32* cosine = f.pCosTable;
+        const f32* sine = f.pSinTable;
         f32 fSin, fCos;
         f32 fLowReal, fLowImag, fHighReal, fHighImag, fTempReal, fTempImag;
         s32 i;
@@ -430,8 +433,7 @@ namespace rw { namespace audio { namespace core
             pData[i + 14 + 1] = fLowImag - fHighImag;
         }
 
-        // The general passes, written as in the forward transform. Not exact: in the last butterfly ARTIST multiplies
-        // the sine by the data (0x82B6960C, 0x82B69614), ours the data by the sine.
+        // The general passes, written as in the forward transform.
         s32 nGroups = nLength >> 4;
         s32 nSpan = 16;
         for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
@@ -491,8 +493,8 @@ namespace rw { namespace audio { namespace core
 
                 for (s32 k = 2; k < (nSpan >> 2); k += 2)
                 {
-                    fCos = f.pCosTable[k * nGroups];
-                    fSin = f.pSinTable[k * nGroups];
+                    fCos = cosine[k * nGroups];
+                    fSin = sine[k * nGroups];
 
                     nOffset = k;
                     fLowReal = pData[nStart + nOffset];

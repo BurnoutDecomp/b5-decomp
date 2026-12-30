@@ -3,6 +3,7 @@
 
 #include "rw/audio/core/Pcm16LittleDec.h"
 #include "rw/audio/core/DecoderRegistry.h"
+#include "SDKs/EATech/include/snd/snd_endian.h" // ENDIAN::PutUL
 
 namespace rw
 {
@@ -68,11 +69,9 @@ s32 Pcm16LittleDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer,
         {
             s16 convertedSample;
             const s16 sample = *pSrc;
-
+            ENDIAN::PutUL(convertedSample, sample);
+            pDst[i] = static_cast<f32>(convertedSample) * (1.0f / 32767.0f); // 0x820AA8F8
             pSrc += numChannels;
-            reinterpret_cast<u8 *>(&convertedSample)[0] = reinterpret_cast<const u8 *>(&sample)[1];
-            reinterpret_cast<u8 *>(&convertedSample)[1] = reinterpret_cast<const u8 *>(&sample)[0];
-            *pDst++ = static_cast<f32>(convertedSample) * (1.0f / 32767.0f);
         }
     }
 
