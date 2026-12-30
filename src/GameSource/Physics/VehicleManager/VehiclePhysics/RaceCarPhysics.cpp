@@ -390,8 +390,8 @@ namespace Vehicle
         }
         else
         {
-            mbAISlowMo = false;      // :253
-            mfCrashTimer = -1.0f;    // :254, 0x820037C8
+            mfCrashTimer = -1.0f;    // :253 (PS3 0x749BC4), 0x820037C8
+            mbAISlowMo = false;      // :254
 
             if (lpControls->GetType() == E_DRIVER_TYPE_AI)   // :256
             {

@@ -168,11 +168,11 @@ namespace CgsNetwork
     // ---- ClearData --------------------------------------------------------------
     // No voice ref, no local headset state, unprepared, and every talker slot free
     // with both headset messages reset. The blocked flag is left alone.
-    // DWARF lists only liIndex, and the PS3 build indexes the array anew for each member (0xBE1524). ARTIST's
-    // NetworkManager::Construct (0x8289B340) keeps its zero in r30 across the call although this body leaves r4
-    // alone; ours uses r4 there. An `inline` here would explain it, but the PS3 build places the function among
-    // the ordinary ones of this file (0xBE14C0): open.
-    void VoIPManager::ClearData()
+    // DWARF lists only liIndex, and the PS3 build indexes the array anew for each member (0xBE1524).
+    // `inline`: ARTIST's NetworkManager::Construct (0x8289B340) keeps its zero in r30 across the call (0x8289B434)
+    // although this body, compiled before it, leaves r4 alone; the compiler does that when the linker may pick
+    // another copy. The PS3 build holds inline functions among ordinary ones, so its place there (0xBE14C0) is no objection.
+    inline void VoIPManager::ClearData()
     {
         mpVoiceRef              = 0;
         mbIsVoiceAllowed        = false;

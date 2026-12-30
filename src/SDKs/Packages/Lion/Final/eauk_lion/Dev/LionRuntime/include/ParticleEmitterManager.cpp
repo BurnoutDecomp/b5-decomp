@@ -93,8 +93,7 @@ cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescr
     // the guards or the free list fail (li r3,0 at 0x829135A8 and 0x8291365C). PS3 (0xD42C28, lines :152..:188):
     // the flag test (:155) calls FindEmitter (:158), then lpEmit = mpFree (:162). The result of the call is kept in
     // lpEmit (a bare discarded call lets the XDK delete the scan, which ARTIST keeps at 0x829135E8..0x829135FC).
-    // Remaining difference (94.2): ARTIST returns a literal `li r3,0; b` on the empty free list (0x8291365C) and
-    // places the beq straight after the free-head test; every spelling tried (early returns, explicit else) scores lower.
+    // The empty free list clears lpEmit, which may hold FindEmitter's result, and the emitter is tested again.
     cParticleEmitter* lpEmit = 0;
     if (apDescriptor && apDescriptor->GetBehaviours() && apDescriptor->Material())
     {
@@ -104,12 +103,20 @@ cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescr
             lpEmit = FindEmitter(*apDescriptor);
         }
 
-        // Pop the head of the free list; the pool may be exhausted.
-        lpEmit = mpFree;
+        // Pop the head of the free list (PS3 :162..:165); the pool may be exhausted.
+        if (mpFree)
+        {
+            lpEmit = mpFree;
+            mpFree = lpEmit->GetNextEmitter();   // read next BEFORE Init overwrites it
+        }
+        else
+        {
+            lpEmit = 0;                          // ARTIST 0x8291365C
+        }
+
         if (lpEmit)
         {
-            mpFree = lpEmit->GetNextEmitter();   // read next BEFORE Init overwrites it
-            lpEmit->Init(apDescriptor);
+            lpEmit->Init(apDescriptor);          // PS3 :175, ten lines behind the pop
             lpEmit->SetActiveFlag(KU_EMITTER_ACTIVE);
 
             // Push onto the head of the used list.
@@ -151,10 +158,19 @@ cParticleEmitter* cParticleEmitterManager::RegisterSubEmitter(cParticleDescripto
         lpNext = lpEmitter->GetNextEmitter();
         if (apDescriptor->IsChildOf(*lpEmitter->GetDescriptor()))
         {
-            lpEmit = mpFree;
-            if (lpEmit != 0)
+            // The pop (PS3 :236..:239) stands apart from the emitter's start (:248), as in Register.
+            if (mpFree)
             {
+                lpEmit = mpFree;
                 mpFree = lpEmit->GetNextEmitter();   // read next BEFORE Init overwrites it
+            }
+            else
+            {
+                lpEmit = 0;
+            }
+
+            if (lpEmit)
+            {
                 lpEmit->Init(apDescriptor);
                 lpEmit->SetActiveFlag(KU_EMITTER_ACTIVE);
                 if (lpPrev != 0)
@@ -169,7 +185,7 @@ cParticleEmitter* cParticleEmitterManager::RegisterSubEmitter(cParticleDescripto
                 }
                 ++mUsedCount;
             }
-            return lpEmit;
+            break;
         }
         lpPrev = lpEmitter;
         lpEmitter = lpNext;

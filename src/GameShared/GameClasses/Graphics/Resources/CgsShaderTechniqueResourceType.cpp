@@ -58,8 +58,8 @@ namespace CgsResource
         return KU_SHADER_TECHNIQUE_RESOURCE_TYPE_ID;
     }
 
-    // DecFIGS CgsShaderTechniqueResourceType.cpp:205 (PS3 lines :212..:224), ARTIST 0x827F7A68. ARTIST takes the name's length
-    // (0x827F7B40) ahead of the hash table call.
+    // DecFIGS CgsShaderTechniqueResourceType.cpp:205 (PS3 lines :212..:224), ARTIST 0x827F7A68. The hash table is
+    // PS3 :220, the samplers :222, the name's length :224; ARTIST's compiler turns the sum round (0x827F7B40 first).
     ResourceDescriptor ShaderTechniqueResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         uint32_t luSize = 160u;   // ARTIST 0x827F7A94 / 0x827F7AF0
@@ -71,11 +71,11 @@ namespace CgsResource
         luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectVertexShaderConstants);
 
         luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalPixelShaderConstants, luSize);
-        luSize += static_cast<uint32_t>(std::strlen(lpShaderTechnique->mpacName)) + 1u;
-        luSize += GetConstantHashTableSerialisedResourceDescriptorSize(&lpShaderTechnique->mShaderConstantHashTable);
         luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalPixelShaderConstants);
         luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectPixelShaderConstants);
+        luSize += GetConstantHashTableSerialisedResourceDescriptorSize(&lpShaderTechnique->mShaderConstantHashTable);
         luSize += GetShaderSamplersSerialisedResourceDescriptorSize(lpShaderTechnique);
+        luSize += static_cast<uint32_t>(std::strlen(lpShaderTechnique->mpacName)) + 1u;
 
         return ResourceDescriptor(luSize, 16u);
     }

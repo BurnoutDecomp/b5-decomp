@@ -332,9 +332,12 @@ public:
     // HOLE). RECONSTRUCTED (ParticleEmitter.cpp).
     void SubEmitterInit(cParticleBucket* apBucket, u32 auSlot, const cTime& arTime);
 
-    // Set the "active" flag word (bit 0 == active). The X360 folds SetActiveFlag(1) into
-    // `mFlags |= 1` at its call sites; re-outlined here.
-    void SetActiveFlag(u32 auFlag)                { mFlags |= auFlag; }
+    // DWARF :100. Clear the "active" bit, then set it from auFlag: PS3 lines :102 and :103 (0xD42CD8, `clrrwi ; ori`).
+    void SetActiveFlag(u32 auFlag)
+    {
+        mFlags &= ~KU_FLAG_ACTIVE;
+        mFlags |= auFlag;
+    }
     u32  GetActiveFlag() const                    { return mFlags & KU_FLAG_ACTIVE; }       // h:95
     u32  GetGeneratingFlag() const                { return mFlags & KU_FLAG_EMITTING; }     // h:119
     u32  GetSubEmitterFlag() const                { return mFlags & KU_FLAG_SUB_EMITTER; }  // h:131

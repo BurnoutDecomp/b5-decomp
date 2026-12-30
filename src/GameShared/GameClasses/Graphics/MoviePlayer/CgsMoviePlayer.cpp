@@ -314,9 +314,8 @@ namespace CgsGraphics
     // ARTIST 0x827EA488
     void MoviePlayer::Stop()
     {
-        const s32 liTotalFrames = maVP6Headers[0].mTotalFrames;
-        mePlayerState = E_RW_MOVIE_PLAYER_STOPPED;
-        miCurrentFrame = liTotalFrames;
+        mePlayerState = E_RW_MOVIE_PLAYER_STOPPED;              // PS3 0xAB1668, :501
+        miCurrentFrame = maVP6Headers[0].mTotalFrames;          // :502
     }
 
     // ARTIST 0x827EEFB0

@@ -759,8 +759,8 @@ f32 BehaviourRoadRunner::KF_SHAKE_BLENDING                = 0.03f;   // 0x82CDA7
 // ============================================================================
 inline void BehaviourRoadRunner::PickNewMode()
 {
+    mfCurrentModeTime = 0.0f;                      // PS3 0x56028, :1116 before :1117
     meMode            = E_MODE_LOW_SLOW;
-    mfCurrentModeTime = 0.0f;
 
     mfCurrentModeDuration = 30.0f;                 // 0x82004F5C
     mHeight.SetTarget(4.0f);                       // 0x82004EF4
@@ -785,6 +785,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
         if (mTrafficLaneTruck.Prepare(*lrSharedInfo.mpWorldMap, lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform.Pos()))
         {
             mTrafficLaneTruck.SetSpeed(0.0f);
+            meMode = E_MODE_LOW_FAST;              // PS3 0x5FC74, :646; ARTIST drops the store, PickNewMode writes it again
             PickNewMode();
             mbHasFixation = false;
             SetPrepared();

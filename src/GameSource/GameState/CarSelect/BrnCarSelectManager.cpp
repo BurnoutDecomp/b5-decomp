@@ -706,8 +706,8 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
     // X360: if (active-player-car CgsID == mDesiredCarId) -> swap already complete.
     if (mpGameStateModule->GetCurrentCarId() == mDesiredCarId)   // GameStateModule + 0x456D8
     {
-        mfStateTimer = 1.0f;
-        meState      = E_STATE_STARTING_CHANGING_CAR;          // 7
+        meState      = E_STATE_STARTING_CHANGING_CAR;          // 7, PS3 :616
+        mfStateTimer = 1.0f;                                   // :617
         return;
     }
 
@@ -748,8 +748,8 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
         if (!mbInCarModScreen)
             mpGameStateModule->RequestStreamingForVehicleSelection(lpActionQueue, mDesiredCarId);
 
-        mfStateTimer = 0.0f;                  // 0.0
-        meState      = E_STATE_STARTING_CHANGING_CAR;   // 7
+        meState      = E_STATE_STARTING_CHANGING_CAR;   // 7, PS3 :663
+        mfStateTimer = 0.0f;                            // :664
     }
 }
 

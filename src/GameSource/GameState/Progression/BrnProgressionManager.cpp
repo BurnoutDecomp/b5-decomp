@@ -2201,8 +2201,7 @@ bool ProgressionManager::HasEventBeenWonPreviously(u32 luEventId)
 // ------------------------------------------------------------------------------------
 bool ProgressionManager::PlayerHasFinishedLastRank() const
 {
-    const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
-    return static_cast<s32>(mi8ProgressionRank) == liRankCount;
+    return static_cast<s32>(mi8ProgressionRank) == static_cast<s32>(mpProgressionData->GetProgressionRankCount());   // PS3 0x24D7A0: one line, :3605
 }
 
 // ProgressionManager::GetLastProgressionRank (DWARF h:196, PS3 0x24D4E4 cpp:3640): inlined at every ARTIST caller.
@@ -2566,13 +2565,14 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
     // vehicle that is not a colour livery) ----
     for (liIndex = 0; liIndex < lpProfile->GetCarCount(); ++liIndex)
     {
+        bool lbIsSponsorUnlock;                                                 // PS3 :3373, before lpCarData (:3374)
         const CarData* lpCarData = lpProfile->GetCarData(liIndex);
         CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 3475);           // :3475
 
         const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lpCarData->GetId());
         CGS_ASSERT_AT(lpVehicleData, "lpVehicleData", CGS_ARTIST_FILE, 3478);   // :3478
 
-        bool lbIsSponsorUnlock = lpCarData->GetUnlockType() == CarData::E_UNLOCK_TYPE_SPONSOR;
+        lbIsSponsorUnlock = lpCarData->GetUnlockType() == CarData::E_UNLOCK_TYPE_SPONSOR;
         if (lbIsSponsorUnlock)
         {
             const BrnResource::VehicleListEntryGamePlayData* lpGameplayData = lpVehicleData->GetGamePlayData();

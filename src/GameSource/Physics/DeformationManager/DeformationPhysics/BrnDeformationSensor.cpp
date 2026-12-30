@@ -425,15 +425,15 @@ namespace Deformation
 		VecFloat             lvfRemainingCompression;   // :208
 		VecFloat             lvfDesiredCompression;     // :209
 		VecFloat             lvfTimeStep;               // :211
-		ENextSensorDirection leDirection = lpImpulseParams->meImpulseDirection;          // :212
-		u8                   luAbsorptionLevel;
+		ENextSensorDirection leDirection;                                                    // :212
+		u8                   luAbsorptionLevel = mpSpec->GetAbsorptionLevel();               // :213 (PS3 0x6DA98C)
 
-		lDisplacement = GetLocalPosition() - mpSpec->GetInitialOffset();
-		luAbsorptionLevel = mpSpec->GetAbsorptionLevel();
+		leDirection = lpImpulseParams->meImpulseDirection;                                   // :215
 		lDirection = GetDirectionVector(leDirection);
 		lvfCompressionLimit = rw::math::vpu::Max(mpSpec->GetCompressionLimit(leDirection), VecFloat(0.01f));   // 0x82002138
 		lvfCompressionLimit *= AbsorptionTable::GetCompressionLimitFactor(lpImpulseParams->meAbsorptionSet);
 		lvfCompressionLimit *= lpImpulseParams->mvfAllowedCompressionFactor;
+		lDisplacement = GetLocalPosition() - mpSpec->GetInitialOffset();
 		lvfCurrentCompression = rw::math::vpu::Max(rw::math::vpu::Dot(lDirection, lDisplacement), rw::math::vpu::GetVecFloat_Zero());
 		lvfRemainingCompression = lvfCompressionLimit - lvfCurrentCompression;
 

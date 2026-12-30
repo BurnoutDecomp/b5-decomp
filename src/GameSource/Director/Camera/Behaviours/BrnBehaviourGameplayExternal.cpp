@@ -1512,7 +1512,8 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
 
         // In reverse the car's frame is turned round.
         VecFloat       lvfOutAngle;
-        Matrix44Affine lPlayerCarTransformReverse = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;
+        Matrix44Affine lPlayerCarTransformReverse;                                                            // PS3 :244
+        lPlayerCarTransformReverse = lrSharedInfo.mPlayerInfo.mRaceCarState.mTransform;                      // :245
         if (lrSharedInfo.mPlayerInfo.mRaceCarState.mi8Gear == 0)
         {
             lPlayerCarTransformReverse.xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
@@ -1553,7 +1554,8 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         Matrix44Affine lCameraMatrix;
         static Vector3 mLastCameraAngles(0.0f, 0.0f, 0.0f);   // DWARF .cpp:301, function-local; 0x82FAAD40, guard 0x82FAAD50
 
-        Vector3 lTargetCameraAngles = Utils::EulerAnglesZXYFromMatrix44Affine(mLastPlayerTransform, &mLastCameraAngles, 0.01f);
+        Vector3 lTargetCameraAngles;   // PS3 :304, set at :307
+        lTargetCameraAngles = Utils::EulerAnglesZXYFromMatrix44Affine(mLastPlayerTransform, &mLastCameraAngles, 0.01f);   // 0x82002138
         if (mbSnapToCar)
         {
             mLastCameraAngles = lTargetCameraAngles;
@@ -1569,9 +1571,10 @@ bool BehaviourGameplayExternal::Update(Camera& lCamera, const BehaviourSharedInf
         CalcSpringCoeffs(lrSharedInfo.mPlayerInfo.mRaceCarState.mfSpeedMPH, mfPitchSpring * lfTimeStepMod, mfYawSpring * lfTimeStepMod,
                          lSpring, lInverseSpring);
 
+        Vector3 lCameraDiffAngles;     // PS3 :334, set at :337
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mLastCameraAngles), mLastCameraAngles, CGS_ARTIST_FILE, 409);
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTargetCameraAngles), lTargetCameraAngles, CGS_ARTIST_FILE, 410);
-        Vector3 lCameraDiffAngles = Utils::GetSmallestDifferenceBetweenRadAngles(mLastCameraAngles, lTargetCameraAngles);
+        lCameraDiffAngles = Utils::GetSmallestDifferenceBetweenRadAngles(mLastCameraAngles, lTargetCameraAngles);
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lCameraDiffAngles), lCameraDiffAngles, CGS_ARTIST_FILE, 412);
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lInverseSpring), "Spring: " << lSpring << " Inverse Spring: " << lInverseSpring << "\n", CGS_ARTIST_FILE, 414);
         CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lSpring), "Spring: " << lSpring << " Inverse Spring: " << lInverseSpring << "\n", CGS_ARTIST_FILE, 415);
