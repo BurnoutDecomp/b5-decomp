@@ -24,18 +24,18 @@ namespace Detail
     typedef WaitOnCallback* WaitOnYieldCallback;
 
     // @ 0x82BC9B60 -- one iteration of WaitOn's yield loop.
-    //   pCallback   : optional predicate; if present and it returns 0, stop (false).
-    //   pContext    : argument passed to pCallback.
-    //   lSleepMs    : if >= 0, sleep this many ms (via EA::Thread::ThreadSleep).
-    //   uStartTicks : the QPC tick stamp the wait started at (elapsed budget base).
-    //   pbDone      : the done flag; if already set, keep waiting (true).
+    //   waitOnCallback           : optional predicate; if present and it returns 0, stop (false).
+    //   callbackContext          : argument passed to waitOnCallback.
+    //   sleepInMs                : if >= 0, sleep this many ms (via EA::Thread::ThreadSleep).
+    //   ticksAtStartOfWait       : the QPC tick stamp the wait started at (elapsed budget base).
+    //   displayedDeadlockWarning : once set, the timeout callback is not asked again. Signature and names of the X360 audio debug data.
     // Returns true to continue yielding, false to give up (a bool: JobInstanceHandle::WaitOn
     // 0x82BCA510 tests the result with `clrlwi. r11,r3,24`).
-    bool WaitOnYieldHelper(WaitOnYieldCallback pCallback,
-                          void*               pContext,
-                          s32                 lSleepMs,
-                          u64                 uStartTicks,
-                          const u8*           pbDone);
+    bool WaitOnYieldHelper(WaitOnYieldCallback waitOnCallback,
+                          void*               callbackContext,
+                          s32                 sleepInMs,
+                          u64                 ticksAtStartOfWait,
+                          bool&               displayedDeadlockWarning);
 }
 }
 }

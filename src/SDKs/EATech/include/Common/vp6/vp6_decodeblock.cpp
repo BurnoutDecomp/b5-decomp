@@ -507,40 +507,6 @@ namespace
         Op[12] = __vsubsws(Fd, Bdd);
     }
 
-    // The same for inputs whose rows 4-7 are zero, in place (ARTIST stores the rows first, 0x82B5DE04-0x82B5DE7C).
-    __forceinline void IdctPassShort(__vector4* Ip)
-    {
-        const __vector4 A = a_times_b_shifted(vC1S7.mVec, Ip[2]);
-        const __vector4 B = a_times_b_shifted(vC7S1.mVec, Ip[2]);
-        const __vector4 C = a_times_b_shifted(vC3S5.mVec, Ip[6]);
-        const __vector4 D = a_times_b_shifted(vC5S3.mVec, Ip[6]);
-
-        const __vector4 Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
-        const __vector4 Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
-        const __vector4 Cd = __vaddsws(A, C);
-        const __vector4 Dd = __vsubsws(B, D);
-
-        const __vector4 E = a_times_b_shifted(vC4S4.mVec, Ip[0]);
-        const __vector4 G = a_times_b_shifted(vC2S6.mVec, Ip[4]);
-        const __vector4 H = a_times_b_shifted(vC6S2.mVec, Ip[4]);
-
-        const __vector4 Ed = __vsubsws(E, G);
-        const __vector4 Gd = __vaddsws(E, G);
-        const __vector4 Add = __vaddsws(E, Ad);
-        const __vector4 Bdd = __vsubsws(Bd, H);
-        const __vector4 Fd = __vsubsws(E, Ad);
-        const __vector4 Hd = __vaddsws(Bd, H);
-
-        Ip[0] = __vaddsws(Gd, Cd);
-        Ip[14] = __vsubsws(Gd, Cd);
-        Ip[2] = __vaddsws(Add, Hd);
-        Ip[4] = __vsubsws(Add, Hd);
-        Ip[6] = __vaddsws(Ed, Dd);
-        Ip[8] = __vsubsws(Ed, Dd);
-        Ip[10] = __vaddsws(Fd, Bdd);
-        Ip[12] = __vsubsws(Fd, Bdd);
-    }
-
     // The second passes work in place, round and scale down by sixteen.
     __forceinline void IdctSecondPassFull(__vector4* Ip)
     {
@@ -566,41 +532,6 @@ namespace
         const __vector4 Add = __vaddsws(__vaddsws(F, Ad), lRound);
         const __vector4 Bdd = __vsubsws(Bd, H);
         const __vector4 Fd = __vaddsws(__vsubsws(F, Ad), lRound);
-        const __vector4 Hd = __vaddsws(Bd, H);
-
-        Ip[0] = __vsraw(__vaddsws(Gd, Cd), lShift);
-        Ip[14] = __vsraw(__vsubsws(Gd, Cd), lShift);
-        Ip[2] = __vsraw(__vaddsws(Add, Hd), lShift);
-        Ip[4] = __vsraw(__vsubsws(Add, Hd), lShift);
-        Ip[6] = __vsraw(__vaddsws(Ed, Dd), lShift);
-        Ip[8] = __vsraw(__vsubsws(Ed, Dd), lShift);
-        Ip[10] = __vsraw(__vaddsws(Fd, Bdd), lShift);
-        Ip[12] = __vsraw(__vsubsws(Fd, Bdd), lShift);
-    }
-
-    __forceinline void IdctSecondPassShort(__vector4* Ip)
-    {
-        const __vector4 A = a_times_b_shifted(vC1S7.mVec, Ip[2]);
-        const __vector4 B = a_times_b_shifted(vC7S1.mVec, Ip[2]);
-        const __vector4 C = a_times_b_shifted(vC3S5.mVec, Ip[6]);
-        const __vector4 D = a_times_b_shifted(vC5S3.mVec, Ip[6]);
-
-        const __vector4 Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
-        const __vector4 Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
-        const __vector4 Cd = __vaddsws(A, C);
-        const __vector4 Dd = __vsubsws(B, D);
-
-        const __vector4 lRound = vIDCTAdjust.mVec;
-        const __vector4 lShift = vConst4.mVec;
-        const __vector4 E = a_times_b_shifted(vC4S4.mVec, Ip[0]);
-        const __vector4 G = a_times_b_shifted(vC2S6.mVec, Ip[4]);
-        const __vector4 H = a_times_b_shifted(vC6S2.mVec, Ip[4]);
-
-        const __vector4 Ed = __vaddsws(__vsubsws(E, G), lRound);
-        const __vector4 Gd = __vaddsws(__vaddsws(E, G), lRound);
-        const __vector4 Add = __vaddsws(__vaddsws(E, Ad), lRound);
-        const __vector4 Bdd = __vsubsws(Bd, H);
-        const __vector4 Fd = __vaddsws(__vsubsws(E, Ad), lRound);
         const __vector4 Hd = __vaddsws(Bd, H);
 
         Ip[0] = __vsraw(__vaddsws(Gd, Cd), lShift);
@@ -703,15 +634,106 @@ namespace
         lpTmp[4] = __vperm(laQ[1], vZero_IDCT.mVec, vPermCoeff_row2_block0_1.mVec);
         lpTmp[6] = __vperm(laQ[1], vZero_IDCT.mVec, vPermCoeff_row3_block0_1.mVec);
 
-        IdctPassShort(lpTmp);
+        // Both passes are written out here: the X360 audio debug data gives IDct10_Xenon their lines (:654 to :784) and its module
+        // has no function for them. Rows 4 to 7 are zero. The names are ours.
+        __vector4 A, B, C, D, Ad, Bd, Cd, Dd, E, G, H, Ed, Gd, Add, Bdd, Fd, Hd;
+        A = a_times_b_shifted(vC1S7.mVec, lpTmp[2]);
+        B = a_times_b_shifted(vC7S1.mVec, lpTmp[2]);
+        C = a_times_b_shifted(vC3S5.mVec, lpTmp[6]);
+        D = a_times_b_shifted(vC5S3.mVec, lpTmp[6]);
+
+        Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
+        Cd = __vaddsws(A, C);
+        Dd = __vsubsws(B, D);
+
+        E = a_times_b_shifted(vC4S4.mVec, lpTmp[0]);
+        G = a_times_b_shifted(vC2S6.mVec, lpTmp[4]);
+        H = a_times_b_shifted(vC6S2.mVec, lpTmp[4]);
+
+        Ed = __vsubsws(E, G);
+        Gd = __vaddsws(E, G);
+        Add = __vaddsws(E, Ad);
+        Bdd = __vsubsws(Bd, H);
+        Fd = __vsubsws(E, Ad);
+        Hd = __vaddsws(Bd, H);
+
+        lpTmp[0] = __vaddsws(Gd, Cd);
+        lpTmp[14] = __vsubsws(Gd, Cd);
+        lpTmp[2] = __vaddsws(Add, Hd);
+        lpTmp[4] = __vsubsws(Add, Hd);
+        lpTmp[6] = __vaddsws(Ed, Dd);
+        lpTmp[8] = __vsubsws(Ed, Dd);
+        lpTmp[10] = __vaddsws(Fd, Bdd);
+        lpTmp[12] = __vsubsws(Fd, Bdd);
 
         // The transposes start from the parameter again (0x82B5DE54-0x82B5DE78).
         const __vector4* lpRows = reinterpret_cast<__vector4*>(TempBuffer);
         __vector4* lpOut = reinterpret_cast<__vector4*>(TempBuffer) + 16;
         IdctTranspose(lpRows, lpOut);
         IdctTranspose(lpRows + 8, lpOut + 1);
-        IdctSecondPassShort(lpOut);
-        IdctSecondPassShort(lpOut + 1);
+
+        // The second pass rounds and scales down by sixteen, in place.
+        A = a_times_b_shifted(vC1S7.mVec, lpOut[2]);
+        B = a_times_b_shifted(vC7S1.mVec, lpOut[2]);
+        C = a_times_b_shifted(vC3S5.mVec, lpOut[6]);
+        D = a_times_b_shifted(vC5S3.mVec, lpOut[6]);
+
+        Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
+        Cd = __vaddsws(A, C);
+        Dd = __vsubsws(B, D);
+
+        E = a_times_b_shifted(vC4S4.mVec, lpOut[0]);
+        G = a_times_b_shifted(vC2S6.mVec, lpOut[4]);
+        H = a_times_b_shifted(vC6S2.mVec, lpOut[4]);
+
+        Ed = __vaddsws(__vsubsws(E, G), vIDCTAdjust.mVec);
+        Gd = __vaddsws(__vaddsws(E, G), vIDCTAdjust.mVec);
+        Add = __vaddsws(__vaddsws(E, Ad), vIDCTAdjust.mVec);
+        Bdd = __vsubsws(Bd, H);
+        Fd = __vaddsws(__vsubsws(E, Ad), vIDCTAdjust.mVec);
+        Hd = __vaddsws(Bd, H);
+
+        lpOut[0] = __vsraw(__vaddsws(Gd, Cd), vConst4.mVec);
+        lpOut[14] = __vsraw(__vsubsws(Gd, Cd), vConst4.mVec);
+        lpOut[2] = __vsraw(__vaddsws(Add, Hd), vConst4.mVec);
+        lpOut[4] = __vsraw(__vsubsws(Add, Hd), vConst4.mVec);
+        lpOut[6] = __vsraw(__vaddsws(Ed, Dd), vConst4.mVec);
+        lpOut[8] = __vsraw(__vsubsws(Ed, Dd), vConst4.mVec);
+        lpOut[10] = __vsraw(__vaddsws(Fd, Bdd), vConst4.mVec);
+        lpOut[12] = __vsraw(__vsubsws(Fd, Bdd), vConst4.mVec);
+
+        __vector4* lpOdd = lpOut + 1;
+        A = a_times_b_shifted(vC1S7.mVec, lpOdd[2]);
+        B = a_times_b_shifted(vC7S1.mVec, lpOdd[2]);
+        C = a_times_b_shifted(vC3S5.mVec, lpOdd[6]);
+        D = a_times_b_shifted(vC5S3.mVec, lpOdd[6]);
+
+        Ad = a_times_b_shifted(vC4S4.mVec, __vsubsws(A, C));
+        Bd = a_times_b_shifted(vC4S4.mVec, __vaddsws(B, D));
+        Cd = __vaddsws(A, C);
+        Dd = __vsubsws(B, D);
+
+        E = a_times_b_shifted(vC4S4.mVec, lpOdd[0]);
+        G = a_times_b_shifted(vC2S6.mVec, lpOdd[4]);
+        H = a_times_b_shifted(vC6S2.mVec, lpOdd[4]);
+
+        Ed = __vaddsws(__vsubsws(E, G), vIDCTAdjust.mVec);
+        Gd = __vaddsws(__vaddsws(E, G), vIDCTAdjust.mVec);
+        Add = __vaddsws(__vaddsws(E, Ad), vIDCTAdjust.mVec);
+        Bdd = __vsubsws(Bd, H);
+        Fd = __vaddsws(__vsubsws(E, Ad), vIDCTAdjust.mVec);
+        Hd = __vaddsws(Bd, H);
+
+        lpOdd[0] = __vsraw(__vaddsws(Gd, Cd), vConst4.mVec);
+        lpOdd[14] = __vsraw(__vsubsws(Gd, Cd), vConst4.mVec);
+        lpOdd[2] = __vsraw(__vaddsws(Add, Hd), vConst4.mVec);
+        lpOdd[4] = __vsraw(__vsubsws(Add, Hd), vConst4.mVec);
+        lpOdd[6] = __vsraw(__vaddsws(Ed, Dd), vConst4.mVec);
+        lpOdd[8] = __vsraw(__vsubsws(Ed, Dd), vConst4.mVec);
+        lpOdd[10] = __vsraw(__vaddsws(Fd, Bdd), vConst4.mVec);
+        lpOdd[12] = __vsraw(__vsubsws(Fd, Bdd), vConst4.mVec);
         IdctPack(lpOut, OutputData);
     }
 

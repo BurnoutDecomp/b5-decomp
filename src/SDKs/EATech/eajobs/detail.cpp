@@ -12,24 +12,24 @@ namespace Jobs
 namespace Detail
 {
     // @ 0x82BC9B60
-    bool WaitOnYieldHelper(WaitOnYieldCallback pCallback,
-                          void*               pContext,
-                          s32                 lSleepMs,
-                          u64                 uStartTicks,
-                          const u8*           pbDone)
+    bool WaitOnYieldHelper(WaitOnYieldCallback waitOnCallback,
+                          void*               callbackContext,
+                          s32                 sleepInMs,
+                          u64                 ticksAtStartOfWait,
+                          bool&               displayedDeadlockWarning)
     {
         WaitOnControl control = WAIT_ON_YIELD_THEN_CONTINUE;
 
-        if (pCallback)
+        if (waitOnCallback)
         {
-            control = pCallback(pContext);
+            control = waitOnCallback(callbackContext);
             if (control == WAIT_ON_CANCEL)
                 return false;
         }
 
-        if (lSleepMs >= 0)
+        if (sleepInMs >= 0)
         {
-            const EA::Thread::ThreadTime sleepTime = lSleepMs;
+            const EA::Thread::ThreadTime sleepTime = sleepInMs;
             EA::Thread::ThreadSleep(&sleepTime);
         }
 
@@ -42,13 +42,13 @@ namespace Detail
             YieldProcessor(); YieldProcessor(); YieldProcessor(); YieldProcessor();
         }
 
-        if (!*pbDone)
+        if (!displayedDeadlockWarning)
         {
             LARGE_INTEGER counter;
             QueryPerformanceCounter(&counter);
 
             // The wait goes on for eight seconds (0x82004C88) before the callback is asked.
-            if (TicksToSeconds(static_cast<u64>(counter.QuadPart) - uStartTicks) > 8.0f &&
+            if (TicksToSeconds(static_cast<u64>(counter.QuadPart) - ticksAtStartOfWait) > 8.0f &&
                 GetTimeOutCallback() && !GetTimeOutCallback()())
             {
                 return false;

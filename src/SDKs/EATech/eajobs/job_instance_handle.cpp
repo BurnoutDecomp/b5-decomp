@@ -79,7 +79,7 @@ namespace Jobs
     void JobInstanceHandle::WaitOn(WaitOnCallback* pYieldCallback,
                                    void* pYieldContext, s32 lYieldSleepMs) const
     {
-        u8 lbDone = 0; // v10[0] -- the done flag handed to WaitOnYieldHelper
+        bool printedDeadlockWarning = false;   // name and type of the X360 audio debug data
 
         LARGE_INTEGER lStart;
         QueryPerformanceCounter(&lStart);
@@ -98,7 +98,7 @@ namespace Jobs
             // One yield pass: optional user predicate, optional sleep, elapsed-time
             // budget. Returns true to keep waiting, false to give up.
             lbContinue = Detail::WaitOnYieldHelper(pYieldCallback, pYieldContext,
-                lYieldSleepMs, static_cast<u64>(lStart.QuadPart), &lbDone);
+                lYieldSleepMs, static_cast<u64>(lStart.QuadPart), printedDeadlockWarning);
         }
         while (lbContinue);
 
