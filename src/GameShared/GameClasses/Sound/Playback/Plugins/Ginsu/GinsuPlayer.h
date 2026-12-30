@@ -28,6 +28,7 @@
 
 #include "types.hpp"              // f32, f64, s32, u32, u8, u16
 #include "rw/audio/core/PlugIn.h" // PlugIn (the polymorphic base) + Attribute_t + System
+#include "rw/audio/core/Mixer.h"  // BufferStatus (Process)
 
 #include <cstddef> // size_t
 
