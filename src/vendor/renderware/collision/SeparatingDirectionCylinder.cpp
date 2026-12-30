@@ -36,11 +36,22 @@ static const u32 KU_CYLINDER_SAT_MAX_CANDIDATES = 16u;
 static __forceinline VecFloat ReciprocalLength(VecFloat::InParam aSquare)
 {
     using rw::math::vpu::VectorIntrinsic;
-    const VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
-    const VectorIntrinsic lHalf = __vcfsx(__vspltisw(1), 1);
-    VectorIntrinsic lEstimate = __vrsqrtefp(aSquare.mV);
-    lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate);
-    return VecFloat(__vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate));
+    // Each step has its own one and half, as DWARF lists them for the SDK's Normalize (vector3_operation_inline.h: vOne and vHalf in the
+    // block of either estimate); one pair for both steps gives AddRimToRimCandidates 0x82BB61C0 other registers from 0x82BB6248 on.
+    VectorIntrinsic lReciprocal;
+    {
+        VectorIntrinsic lSecondEstimate;
+        {
+            const VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
+            const VectorIntrinsic lHalf = __vcfsx(__vspltisw(1), 1);
+            const VectorIntrinsic lEstimate = __vrsqrtefp(aSquare.mV);
+            lSecondEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lEstimate, lEstimate), lOne), lEstimate);
+        }
+        const VectorIntrinsic lOne = __vcfsx(__vspltisw(1), 0);
+        const VectorIntrinsic lHalf = __vcfsx(__vspltisw(1), 1);
+        lReciprocal = __vmaddfp(__vmulfp(lSecondEstimate, lHalf), __vnmsubfp(aSquare.mV, __vmulfp(lSecondEstimate, lSecondEstimate), lOne), lSecondEstimate);
+    }
+    return VecFloat(lReciprocal);
 }
 
 // ===========================================================================

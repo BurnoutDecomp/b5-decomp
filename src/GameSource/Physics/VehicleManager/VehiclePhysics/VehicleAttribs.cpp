@@ -1021,27 +1021,23 @@ void VehicleAttribs::SetupAttribsForAI(VehicleAttribs* lpPlayerAttribs)
 // as shipped.
 void SimpleVehicleAttribs::Construct()
 {
-    // The default values (image-read; ARTIST's flt_ literals): mass 1560.0 (flt_82096C9C), traction line 0.4 (flt_8200473C),
-    // wheel x 0.85 / y -0.2 / front z 1.1 / rear z -1.5, wheel mass 30.0 (flt_82004F5C, front and rear), COM (0, -0.4, 0.3),
-    // upward 0.11 (flt_820047C0), downward 0.125 (flt_82004010).
-    SetMass(1560.0f);
-    SetTractionLineLength(0.4f);
-    miRaceCarID = 0;                                                       // stw 0 -> +0xE0
+    // The default values (image-read; ARTIST's flt_ literals). The statements stand in the PS3's order (VehicleAttribs.h:1492..:1512,
+    // expanded in SimpleVehiclePhysics::Construct 0x6D88D0).
     mFrontRightWheelPos.Set(0.85f, -0.2f, 1.1f);   // 0x82013A78, 0x82020A84, 0x82004A1C
     mRearRightWheelPos.Set(0.85f, -0.2f, -1.5f);   // 0x82013A78, 0x82020A84, 0x8200D538
-    SetFrontWheelMass(30.0f);
-    SetRearWheelMass(30.0f);
+    SetMass(1560.0f);   // 0x82096C9C
+    SetTractionLineLength(0.4f);   // 0x8200473C
+    miRaceCarID = 0;   // stw 0 -> +0xE0
+    SetFrontWheelMass(30.0f);   // 0x82004F5C
+    SetRearWheelMass(30.0f);   // 0x82004F5C
     mCOMOffset.Set(0.0f, -0.4f, 0.3f);   // 0x82001CC0, 0x82012EF8, 0x82004740
     SetFrontWheelHeightOffset(0.0f);
     SetRearWheelHeightOffset(0.0f);
-    SetUpwardMovement(0.11f);
-    SetDownwardMovement(0.125f);
-
-    // 0x825E6748..0x825E6764: eight stvx128 of the zero vector.
-    mFrontTireAttribs.Construct();
+    SetUpwardMovement(0.11f);   // 0x820047C0
+    SetDownwardMovement(0.125f);   // 0x82004010
+    mFrontTireAttribs.Construct();   // 0x825E6748..0x825E6764: eight stvx128 of the zero vector
     mRearTireAttribs.Construct();
-
-    mbIsValid = false;                                                     // stb 0 -> +0xE4
+    mbIsValid = false;   // stb 0 -> +0xE4
 }
 
 // @0x825BE0C8 (81 instrs, leaf)  BrnPhysics::Vehicle::SimpleVehicleAttribs::SetupAttribs

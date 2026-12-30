@@ -219,14 +219,15 @@ namespace vpu
     // determinant, the determinant in all four lanes of od. shiftNR is row R rotated left by N lanes (ARTIST's control 0x82CDA440 =
     // 04..0F 00..03), productABC the row of cofactors made from rows A, B and C, x / y / z / w their transpose. Xenon form, read
     // from the only copy ARTIST keeps, Inverse(Matrix44) 0x825B2628..0x825B27F4: the PS3's permuted sign masks are vrlimi128 lane inserts
-    // of zero, and the determinant is one vmsum4fp128.
+    // of zero, and the determinant is one vmsum4fp128. DWARF lists no zero shared by the four cofactor blocks, only one local per sign
+    // mask (_asmGetSignMaskYW_zero :580, :601; _asmGetSignMaskXZ_zero :591, :611): each product writes its own. ARTIST's order of the
+    // third and fourth block and of the masks (0x825B26C8..0x825B2758) follows from that.
     __forceinline void _asmInverse(VectorIntrinsic& od, VectorIntrinsic& ox, VectorIntrinsic& oy, VectorIntrinsic& oz, VectorIntrinsic& ow,
                                    VectorIntrinsicInParam ix, VectorIntrinsicInParam iy, VectorIntrinsicInParam iz, VectorIntrinsicInParam iw)
     {
         VectorIntrinsic shift1X, shift1Y, shift1Z, shift1W;   // :553
         VectorIntrinsic shift2X, shift2Y, shift2Z, shift2W;
         VectorIntrinsic shift3X, shift3Y, shift3Z, shift3W;
-        const VectorIntrinsic zero = __vspltisw(0);
         shift1X = __vperm(ix, ix, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
         shift1Y = __vperm(iy, iy, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
         shift1Z = __vperm(iz, iz, __lvx(::rw::math::vpu::detail::VectorPermuteConstant<1, 2, 3, 0>::value, 0));
@@ -243,69 +244,73 @@ namespace vpu
         VectorIntrinsic productYZW, productZWX, productWXY, productXYZ;   // :571
         {   // :574
             VectorIntrinsic tmp0, tmp1, tmp2;
-            tmp0 = __vnmsubfp(shift3Z, shift2W, __vmaddfp(shift2Z, shift3W, zero));
-            tmp1 = __vnmsubfp(shift1Z, shift3W, __vmaddfp(shift3Z, shift1W, zero));
-            tmp2 = __vnmsubfp(shift2Z, shift1W, __vmaddfp(shift1Z, shift2W, zero));
+            tmp0 = __vnmsubfp(shift3Z, shift2W, __vmaddfp(shift2Z, shift3W, __vspltisw(0)));
+            tmp1 = __vnmsubfp(shift1Z, shift3W, __vmaddfp(shift3Z, shift1W, __vspltisw(0)));
+            tmp2 = __vnmsubfp(shift2Z, shift1W, __vmaddfp(shift1Z, shift2W, __vspltisw(0)));
             productYZW = __vmulfp(shift1Y, tmp0);
             productYZW = __vmaddfp(shift2Y, tmp1, productYZW);
             productYZW = __vmaddfp(shift3Y, tmp2, productYZW);
             {
                 VectorIntrinsic _asmNegateYW_mask;
+                const VectorIntrinsic _asmGetSignMaskYW_zero = __vspltisw(0);
                 _asmNegateYW_mask = __vspltisw(-1);
                 _asmNegateYW_mask = __vslw(_asmNegateYW_mask, _asmNegateYW_mask);
-                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 8, 0);
-                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 2, 0);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, _asmGetSignMaskYW_zero, 8, 0);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, _asmGetSignMaskYW_zero, 2, 0);
                 productYZW = __vxor(productYZW, _asmNegateYW_mask);
             }
         }
         {   // :585
             VectorIntrinsic tmp0, tmp1, tmp2;
-            tmp0 = __vnmsubfp(shift3W, shift2X, __vmaddfp(shift2W, shift3X, zero));
-            tmp1 = __vnmsubfp(shift1W, shift3X, __vmaddfp(shift3W, shift1X, zero));
-            tmp2 = __vnmsubfp(shift2W, shift1X, __vmaddfp(shift1W, shift2X, zero));
+            tmp0 = __vnmsubfp(shift3W, shift2X, __vmaddfp(shift2W, shift3X, __vspltisw(0)));
+            tmp1 = __vnmsubfp(shift1W, shift3X, __vmaddfp(shift3W, shift1X, __vspltisw(0)));
+            tmp2 = __vnmsubfp(shift2W, shift1X, __vmaddfp(shift1W, shift2X, __vspltisw(0)));
             productZWX = __vmulfp(shift1Z, tmp0);
             productZWX = __vmaddfp(shift2Z, tmp1, productZWX);
             productZWX = __vmaddfp(shift3Z, tmp2, productZWX);
             {
                 VectorIntrinsic _asmNegateXZ_mask;
+                const VectorIntrinsic _asmGetSignMaskXZ_zero = __vspltisw(0);
                 _asmNegateXZ_mask = __vspltisw(-1);
                 _asmNegateXZ_mask = __vslw(_asmNegateXZ_mask, _asmNegateXZ_mask);
-                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 4, 0);
-                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 1, 0);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, _asmGetSignMaskXZ_zero, 4, 0);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, _asmGetSignMaskXZ_zero, 1, 0);
                 productZWX = __vxor(productZWX, _asmNegateXZ_mask);
             }
         }
         {   // :595
             VectorIntrinsic tmp0, tmp1, tmp2;
-            tmp0 = __vnmsubfp(shift3X, shift2Y, __vmaddfp(shift2X, shift3Y, zero));
-            tmp1 = __vnmsubfp(shift1X, shift3Y, __vmaddfp(shift3X, shift1Y, zero));
-            tmp2 = __vnmsubfp(shift2X, shift1Y, __vmaddfp(shift1X, shift2Y, zero));
+            tmp0 = __vnmsubfp(shift3X, shift2Y, __vmaddfp(shift2X, shift3Y, __vspltisw(0)));
+            tmp1 = __vnmsubfp(shift1X, shift3Y, __vmaddfp(shift3X, shift1Y, __vspltisw(0)));
+            tmp2 = __vnmsubfp(shift2X, shift1Y, __vmaddfp(shift1X, shift2Y, __vspltisw(0)));
             productWXY = __vmulfp(shift1W, tmp0);
             productWXY = __vmaddfp(shift2W, tmp1, productWXY);
             productWXY = __vmaddfp(shift3W, tmp2, productWXY);
             {
                 VectorIntrinsic _asmNegateYW_mask;
+                const VectorIntrinsic _asmGetSignMaskYW_zero = __vspltisw(0);
                 _asmNegateYW_mask = __vspltisw(-1);
                 _asmNegateYW_mask = __vslw(_asmNegateYW_mask, _asmNegateYW_mask);
-                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 8, 0);
-                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, zero, 2, 0);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, _asmGetSignMaskYW_zero, 8, 0);
+                _asmNegateYW_mask = __vrlimi(_asmNegateYW_mask, _asmGetSignMaskYW_zero, 2, 0);
                 productWXY = __vxor(productWXY, _asmNegateYW_mask);
             }
         }
         {   // :605
             VectorIntrinsic tmp0, tmp1, tmp2;
-            tmp0 = __vnmsubfp(shift3Y, shift2Z, __vmaddfp(shift2Y, shift3Z, zero));
-            tmp1 = __vnmsubfp(shift1Y, shift3Z, __vmaddfp(shift3Y, shift1Z, zero));
-            tmp2 = __vnmsubfp(shift2Y, shift1Z, __vmaddfp(shift1Y, shift2Z, zero));
+            tmp0 = __vnmsubfp(shift3Y, shift2Z, __vmaddfp(shift2Y, shift3Z, __vspltisw(0)));
+            tmp1 = __vnmsubfp(shift1Y, shift3Z, __vmaddfp(shift3Y, shift1Z, __vspltisw(0)));
+            tmp2 = __vnmsubfp(shift2Y, shift1Z, __vmaddfp(shift1Y, shift2Z, __vspltisw(0)));
             productXYZ = __vmulfp(shift1X, tmp0);
             productXYZ = __vmaddfp(shift2X, tmp1, productXYZ);
             productXYZ = __vmaddfp(shift3X, tmp2, productXYZ);
             {
                 VectorIntrinsic _asmNegateXZ_mask;
+                const VectorIntrinsic _asmGetSignMaskXZ_zero = __vspltisw(0);
                 _asmNegateXZ_mask = __vspltisw(-1);
                 _asmNegateXZ_mask = __vslw(_asmNegateXZ_mask, _asmNegateXZ_mask);
-                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 4, 0);
-                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, zero, 1, 0);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, _asmGetSignMaskXZ_zero, 4, 0);
+                _asmNegateXZ_mask = __vrlimi(_asmNegateXZ_mask, _asmGetSignMaskXZ_zero, 1, 0);
                 productXYZ = __vxor(productXYZ, _asmNegateXZ_mask);
             }
         }
