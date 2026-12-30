@@ -473,7 +473,6 @@ extern "C"
                                 BLOCK_CONTEXT* Above, BLOCK_CONTEXT* Left);
     unsigned char VP6_ReadTokensPredictA(PB_INSTANCE* pbi, short* Coeffs, unsigned int Plane,
                                          unsigned char* AboveToken, unsigned char* LeftToken);
-    void          VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol, BLOCK_POSITION bp);
 
     // Vector reconstruction kernels.
     void ScalarReconInter_Xenon(unsigned char* ReconPtr, const unsigned char* RefPtr,
@@ -522,6 +521,9 @@ extern "C"
     extern const int  VP6_BilinearFilters[8][2];
     extern const float VP6_BilinearFiltersXenon[8][4];
 }
+
+// C++ linkage: ?VP6_DecodeBlock@@YAX.. in the X360 audio debug data.
+void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol, BLOCK_POSITION bp);
 
 // Big-endian 32-bit load from the bitstream.
 inline unsigned int Vp6ReadBigEndian32(const unsigned char* lpBytes)
