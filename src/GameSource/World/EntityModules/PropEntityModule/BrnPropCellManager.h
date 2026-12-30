@@ -268,6 +268,11 @@ namespace BrnWorld
         // free-slot). The float is the elapsed time step.
         void FreePhysicalPropSlot(s32 liPhysicsIndex);
         void FreePhysicalPartSlot(s32 liPhysicsIndex);
+        void IncrementNumberOfPropsInSim(s32 liCount) { miNumPropsInSim += liCount; }
+        void IncrementNumberOfPartsInSim(s32 liCount) { miNumPartsInSim += liCount; }
+        void DecrementNumberOfPropsInSim(s32 liCount) { miNumPropsInSim -= liCount; }
+        void DecrementNumberOfPartsInSim(s32 liCount) { miNumPartsInSim -= liCount; }
+
         void IncrementPropsTimeInSim(s32 liPhysicalPropIndex, f32 lfTimeStep);
         void IncrementPartsTimeInSim(s32 liPhysicalPartIndex, f32 lfTimeStep);
 

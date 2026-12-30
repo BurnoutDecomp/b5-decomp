@@ -724,70 +724,81 @@ namespace vpu
     // wAxisResult, signMask, negatePos and transX / Y / Z.
     __forceinline Matrix44Affine Inverse(Matrix44Affine::InParam m, VecFloat& determinant)
     {
-        VectorIntrinsic signMask = __vspltisw(-1);
-        signMask = __vslw(signMask, signMask);
-        const VectorIntrinsic negatePos = __vxor(m.wAxis.mV, signMask);
-
-        VectorIntrinsic temp_inverse_crossYZ;
+        // DWARF's order (_compile/BrnGraphicsUnity.cpp:751): det and the four rows at :487, then the block of :488.
+        VectorIntrinsic det, xAxisResult, yAxisResult, zAxisResult, wAxisResult;
         {
-            const VectorIntrinsic crossV1 = __vpermwi(m.yAxis.mV, 0x63);
-            const VectorIntrinsic crossV2 = __vpermwi(m.zAxis.mV, 0x63);
-            const VectorIntrinsic crossV3 = __vmulfp(m.yAxis.mV, crossV2);
-            temp_inverse_crossYZ = __vpermwi(__vnmsubfp(crossV1, m.zAxis.mV, crossV3), 0x63);
-        }
-        VectorIntrinsic temp_inverse_crossZX;
-        {
-            const VectorIntrinsic crossV1 = __vpermwi(m.zAxis.mV, 0x63);
-            const VectorIntrinsic crossV2 = __vpermwi(m.xAxis.mV, 0x63);
-            const VectorIntrinsic crossV3 = __vmulfp(m.zAxis.mV, crossV2);
-            temp_inverse_crossZX = __vpermwi(__vnmsubfp(crossV1, m.xAxis.mV, crossV3), 0x63);
-        }
-        VectorIntrinsic temp_inverse_crossXY;
-        {
-            const VectorIntrinsic crossV1 = __vpermwi(m.xAxis.mV, 0x63);
-            const VectorIntrinsic crossV2 = __vpermwi(m.yAxis.mV, 0x63);
-            const VectorIntrinsic crossV3 = __vmulfp(m.xAxis.mV, crossV2);
-            temp_inverse_crossXY = __vpermwi(__vnmsubfp(crossV1, m.yAxis.mV, crossV3), 0x63);
-        }
-
-        determinant.mV = __vmsum3fp(m.xAxis.mV, temp_inverse_crossYZ);
-
-        // The three crosses transposed: rows (YZ.x, ZX.x, XY.x, ZX.x), (YZ.y, ZX.y, XY.y, ZX.y), (YZ.z, ZX.z, XY.z, ZX.z), in the order of
-        // the 3x3 Inverse's transpose (matrix33_operation.h): with YZ / XY first, ARTIST MotionBlurState::Update 0x823F8490 is exact.
-        const VectorIntrinsic temp0 = __vmrghw(temp_inverse_crossYZ, temp_inverse_crossXY);
-        const VectorIntrinsic temp1 = __vmrghw(temp_inverse_crossZX, temp_inverse_crossZX);
-        const VectorIntrinsic temp2 = __vmrglw(temp_inverse_crossYZ, temp_inverse_crossXY);
-        const VectorIntrinsic temp3 = __vmrglw(temp_inverse_crossZX, temp_inverse_crossZX);
-        const VectorIntrinsic temp_inverse_x = __vmrghw(temp0, temp1);
-        const VectorIntrinsic temp_inverse_y = __vmrglw(temp0, temp1);
-        const VectorIntrinsic temp_inverse_z = __vmrghw(temp2, temp3);
-
-        // 1 / determinant: vrefp, then two refinements est = est * (1 - est * det) + est.
-        const VectorIntrinsic splattedAxis = __vspltw(determinant.mV, 0);
-        VectorIntrinsic reciprocal;
-        {
-            VectorIntrinsic secondEstimate;
+            VectorIntrinsic negatePos, transX, transY, transZ;
             {
-                const VectorIntrinsic estimate = __vrefp(splattedAxis);
-                const VectorIntrinsic vOne = __vcfsx(__vspltisw(1), 0);
-                secondEstimate = __vmaddfp(estimate, __vnmsubfp(estimate, splattedAxis, vOne), estimate);
+                VectorIntrinsic signMask;
+                signMask = __vspltisw(-1);
+                signMask = __vslw(signMask, signMask);
+                negatePos = __vxor(m.wAxis.mV, signMask);
             }
-            const VectorIntrinsic vOne = __vcfsx(__vspltisw(1), 0);
-            reciprocal = __vmaddfp(secondEstimate, __vnmsubfp(secondEstimate, splattedAxis, vOne), secondEstimate);
+            {
+                VectorIntrinsic temp_inverse_crossYZ, temp_inverse_crossZX, temp_inverse_crossXY;
+                VectorIntrinsic temp_inverse_x, temp_inverse_y, temp_inverse_z;
+                {
+                    VectorIntrinsic crossV2, crossV1, crossV3;
+                    crossV2 = __vpermwi(m.zAxis.mV, 0x63);
+                    crossV1 = __vpermwi(m.yAxis.mV, 0x63);
+                    crossV3 = __vmulfp(m.yAxis.mV, crossV2);
+                    temp_inverse_crossYZ = __vpermwi(__vnmsubfp(crossV1, m.zAxis.mV, crossV3), 0x63);
+                }
+                {
+                    VectorIntrinsic crossV2, crossV1, crossV3;
+                    crossV2 = __vpermwi(m.xAxis.mV, 0x63);
+                    crossV1 = __vpermwi(m.zAxis.mV, 0x63);
+                    crossV3 = __vmulfp(m.zAxis.mV, crossV2);
+                    temp_inverse_crossZX = __vpermwi(__vnmsubfp(crossV1, m.xAxis.mV, crossV3), 0x63);
+                }
+                {
+                    VectorIntrinsic crossV2, crossV1, crossV3;
+                    crossV2 = __vpermwi(m.yAxis.mV, 0x63);
+                    crossV1 = __vpermwi(m.xAxis.mV, 0x63);
+                    crossV3 = __vmulfp(m.xAxis.mV, crossV2);
+                    temp_inverse_crossXY = __vpermwi(__vnmsubfp(crossV1, m.yAxis.mV, crossV3), 0x63);
+                }
+                det = __vmsum3fp(m.xAxis.mV, temp_inverse_crossYZ);
+                {
+                    VectorIntrinsic temp0, temp1, temp2, temp3;
+                    temp0 = __vmrghw(temp_inverse_crossYZ, temp_inverse_crossXY);
+                    temp1 = __vmrghw(temp_inverse_crossZX, temp_inverse_crossZX);
+                    temp2 = __vmrglw(temp_inverse_crossYZ, temp_inverse_crossXY);
+                    temp3 = __vmrglw(temp_inverse_crossZX, temp_inverse_crossZX);
+                    temp_inverse_x = __vmrghw(temp0, temp1);
+                    temp_inverse_y = __vmrglw(temp0, temp1);
+                    temp_inverse_z = __vmrghw(temp2, temp3);
+                }
+                {
+                    VectorIntrinsic splattedAxis = __vspltw(det, 0);
+                    {
+                        VectorIntrinsic reciprocal;
+                        {
+                            VectorIntrinsic secondEstimate;
+                            {
+                                VectorIntrinsic estimate, vOne;
+                                estimate = __vrefp(splattedAxis);
+                                vOne = __vcfsx(__vspltisw(1), 0);
+                                secondEstimate = __vmaddfp(estimate, __vnmsubfp(estimate, splattedAxis, vOne), estimate);
+                            }
+                            VectorIntrinsic vOne;
+                            vOne = __vcfsx(__vspltisw(1), 0);
+                            reciprocal = __vmaddfp(secondEstimate, __vnmsubfp(secondEstimate, splattedAxis, vOne), secondEstimate);
+                        }
+                        xAxisResult = __vmulfp(temp_inverse_x, reciprocal);
+                        yAxisResult = __vmulfp(temp_inverse_y, reciprocal);
+                        zAxisResult = __vmulfp(temp_inverse_z, reciprocal);
+                    }
+                }
+            }
+            transX = __vspltw(negatePos, 0);
+            transY = __vspltw(negatePos, 1);
+            transZ = __vspltw(negatePos, 2);
+            wAxisResult = __vmulfp(transX, xAxisResult);
+            wAxisResult = __vmaddfp(transY, yAxisResult, wAxisResult);
+            wAxisResult = __vmaddfp(transZ, zAxisResult, wAxisResult);
         }
-
-        const VectorIntrinsic xAxisResult = __vmulfp(temp_inverse_x, reciprocal);
-        const VectorIntrinsic yAxisResult = __vmulfp(temp_inverse_y, reciprocal);
-        const VectorIntrinsic zAxisResult = __vmulfp(temp_inverse_z, reciprocal);
-
-        // The inverse translation: -Pos through the inverse rows.
-        const VectorIntrinsic transX = __vspltw(negatePos, 0);
-        const VectorIntrinsic transY = __vspltw(negatePos, 1);
-        const VectorIntrinsic transZ = __vspltw(negatePos, 2);
-        VectorIntrinsic wAxisResult = __vmulfp(transX, xAxisResult);
-        wAxisResult = __vmaddfp(transY, yAxisResult, wAxisResult);
-        wAxisResult = __vmaddfp(transZ, zAxisResult, wAxisResult);
-
+        determinant.mV = det;
         return Matrix44Affine(xAxisResult, yAxisResult, zAxisResult, wAxisResult);
     }
 

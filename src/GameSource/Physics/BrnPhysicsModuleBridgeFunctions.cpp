@@ -894,13 +894,13 @@ namespace BrnPhysics
         CGS_ASSERT_AT(lpSimContactQueue != 0, "lpSimContactQueue != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 500);
         CGS_ASSERT_AT(lpPotentialContactsInterface != 0, "lpPotentialContactsInterface != NULL", KAC_BRIDGE_FUNCTIONS_FILE, 501);
 
-        s32 liEvent;
+        s32 liEvent = 0;
         ContactId lContactId;
         PotentialContact lContact;
 
         const PhysicsModuleIO::PotentialContactInterface::CustomPotentialContactQueue* lpSimpleTrafficWorldContacts = &lpPotentialContactsInterface->GetSimpleTrafficWithWorldQueue();
 
-        for (liEvent = 0; liEvent < lpSimpleTrafficWorldContacts->GetLength(); ++liEvent)
+        for (; liEvent < lpSimpleTrafficWorldContacts->GetLength(); ++liEvent)
         {
             lContact = lpSimpleTrafficWorldContacts->GetEvent(liEvent);
             lContactId.Set(PhysicsModuleIO::E_QUEUE_TYPE_SIMPLE_TRAFFIC_WITH_WORLD, liEvent, 0);

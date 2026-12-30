@@ -449,10 +449,10 @@ namespace BrnWorld
         void FreePhysicalPropSlot(s32 liPhysicsIndex) { mCellManager.FreePhysicalPropSlot(liPhysicsIndex); }
         void FreePhysicalPartSlot(s32 liPhysicsIndex) { mCellManager.FreePhysicalPartSlot(liPhysicsIndex); }
 
-        void IncrementNumberOfPropsInSim(s32 liCount) { mCellManager.miNumPropsInSim += liCount; }
-        void IncrementNumberOfPartsInSim(s32 liCount) { mCellManager.miNumPartsInSim += liCount; }
-        void DecrementNumberOfPropsInSim(s32 liCount) { mCellManager.miNumPropsInSim -= liCount; }
-        void DecrementNumberOfPartsInSim(s32 liCount) { mCellManager.miNumPartsInSim -= liCount; }
+        void IncrementNumberOfPropsInSim(s32 liCount) { mCellManager.IncrementNumberOfPropsInSim(liCount); }
+        void IncrementNumberOfPartsInSim(s32 liCount) { mCellManager.IncrementNumberOfPartsInSim(liCount); }
+        void DecrementNumberOfPropsInSim(s32 liCount) { mCellManager.DecrementNumberOfPropsInSim(liCount); }
+        void DecrementNumberOfPartsInSim(s32 liCount) { mCellManager.DecrementNumberOfPartsInSim(liCount); }
 
         // ⭐ NEW 2026-08-18 (wave Q round 2). DWARF BrnPropZoneManager.h:312 --
         //     `bool IsInPhysicalBudgetForParts(int32_t) const;`

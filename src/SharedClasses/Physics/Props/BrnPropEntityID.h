@@ -124,7 +124,7 @@ namespace BrnWorld
     inline u16 PropEntityID::GetEntityIndex() const
     {
         AssertIsProp();
-        return static_cast<u16>((static_cast<u32>(mEntityId) & KU_ENTITY_INDEX_MASK) >> KU_ENTITY_INDEX_BASE);
+        return mEntityId.GetEntityIndex();
     }
 
     // 0x822B7B68: tripwire, then the 10-bit part index (`clrlwi r3,r11,22`).
@@ -334,9 +334,7 @@ namespace BrnWorld
     inline void PropVolumeInstanceID::Set(PropEntityID lPropEntityId, u8 luVolumeNumber)
     {
         AssertIsProp();
-        mVolumeInstanceId.muId =
-            (static_cast<u64>(lPropEntityId.GetValue()) << KU_ENTITY_ID_BASE)
-            | (static_cast<u64>(luVolumeNumber) & KU_VOLUME_INDEX_MASK);
+        mVolumeInstanceId.Set(lPropEntityId, luVolumeNumber);
     }
 
     // 0x822B7FE0: assert the supplied PropEntityID owner == 3, then install the entity
@@ -400,9 +398,7 @@ namespace BrnWorld
     inline PropVolumeInstanceID::operator CgsSceneManager::VolumeInstanceId() const
     {
         AssertIsProp();
-        CgsSceneManager::VolumeInstanceId lResult;
-        lResult.muId = mVolumeInstanceId.muId;
-        return lResult;
+        return mVolumeInstanceId;
     }
 
     // ---------------------------------------------------------------------------

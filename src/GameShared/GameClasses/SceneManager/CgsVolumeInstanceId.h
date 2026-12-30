@@ -88,9 +88,10 @@ namespace CgsSceneManager
         // 0x825EB644..0x825EB6A0): the entity id in the high word, the volume index in the low byte.
         void Set(EntityId lEntityId, u8 lu8VolumeIndex)
         {
-            const u64 lu64EntityID = static_cast<u32>(lEntityId);
-            const u64 lu64VolumeInstanceIndex = lu8VolumeIndex;
-            muId = (lu64EntityID << KU_ENTITY_ID_START_INDEX) | lu64VolumeInstanceIndex;
+            u64 lu64EntityID = lEntityId;
+            lu64EntityID <<= KU_ENTITY_ID_START_INDEX;
+            u64 lu64VolumeInstanceIndex = lu8VolumeIndex;
+            muId = lu64EntityID | lu64VolumeInstanceIndex;
         }
 
         // DWARF `void Set(uint8_t, uint16_t, uint16_t, uint8_t)`, body on the PS3 line :185: EntityId::Set (called out of line,
@@ -122,7 +123,7 @@ namespace CgsSceneManager
         // RaceCarCrash::GetOwner 0x827B154C..0x827B1554), i.e. EntityId::GetEntityIndex on it.
         u16 GetEntityIDEntityIndex() const
         {
-            return EntityId(static_cast<u32>(muId >> KU_ENTITY_ID_START_INDEX)).GetEntityIndex();
+            return GetEntityId().GetEntityIndex();
         }
 
         // DWARF CgsVolumeInstanceId.h:103 `EntityId GetEntityId() const`, header-inline (no ARTIST
@@ -151,7 +152,7 @@ namespace CgsSceneManager
         // `((EntityId*)&mEntityID)->GetOwner()` does on the entity id.
         u8 GetEntityIDOwner() const
         {
-            return EntityId(static_cast<u32>(muId >> KU_ENTITY_ID_START_INDEX)).GetOwner();
+            return GetEntityId().GetOwner();
         }
 
         // ---- the VOLUME-INDEX field (bits [0..7]) ------------------------------------------
@@ -215,9 +216,8 @@ namespace CgsSceneManager
     inline void VolumeInstanceId::SetEntityId(EntityId lId)
     {
         u64 lu64Id = lId;
-        lu64Id <<= KU_ENTITY_ID_START_INDEX;
         muId &= ~KU_ENTITY_ID_MASK;
-        muId |= lu64Id;
+        muId |= lu64Id << KU_ENTITY_ID_START_INDEX;
     }
 
     // DWARF CgsVolumeInstanceId.h:219 (local lEntityId :221): read the entity word, let EntityId set its owner (assert

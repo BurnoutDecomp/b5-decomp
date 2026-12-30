@@ -715,27 +715,27 @@ namespace BrnWorld
 
             static const f32 KF_MAX_VALID_POSITION_ALONG_AXIS = 15000.0f;                                // :714, 0x8201D2BC (a function static on PS3 too)
             CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "IsValid(lTransform)", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 746);
-            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.Pos().X() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
                                      << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 747);
-            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.Pos().Y() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
                                      << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 748);
-            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.Pos().Z() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
                                      << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 749);
-            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.Pos().X() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
                                      << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 750);
-            CGS_ASSERT_STREAM_AT(lTransform.wAxis.GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+            CGS_ASSERT_STREAM_AT(lTransform.Pos().Z() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
                                  "Exploding prop, resource id: " << CgsDev::E_PRINTMODE_HEXONCE
                                      << laTypeData->GetType(lpProp->GetTypeId())->mResourceId.GetHash() << "\n",
                                  CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 751);
-            if (lTransform.wAxis.GetY() < -KF_MAX_VALID_POSITION_ALONG_AXIS)                             // :723
+            if (lTransform.Pos().Y() < -KF_MAX_VALID_POSITION_ALONG_AXIS)                             // :723
             {
                 CGS_FAIL_STREAM_AT("Prop " << liPropIndex                                                // :725
                                        << " with resource id: " << CgsDev::E_PRINTMODE_HEXONCE
@@ -752,7 +752,7 @@ namespace BrnWorld
                 if (lbFrozen)                                                                            // :743
                 {
                     // The body has come to rest: it leaves the simulation and frees its slot.
-                    DecrementNumberOfPropsInSim(1);
+                    mCellManager.DecrementNumberOfPropsInSim(1);
                     lpProp->SetState(E_MOVED);
                     mCellManager.FreePhysicalPropSlot(lpProp->GetPhysicsIndex());
 
@@ -842,7 +842,7 @@ namespace BrnWorld
 
             if (lbFrozen)                                                                                // :847
             {
-                DecrementNumberOfPartsInSim(1);
+                mCellManager.DecrementNumberOfPartsInSim(1);
                 CGS_ASSERT_AT(lpPart->mbPhysical, "lpPart->mbPhysical", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 881);
                 lpPart->mbPhysical = false;
                 mCellManager.FreePhysicalPartSlot(lpPart->mu8PhysicsIndex);
