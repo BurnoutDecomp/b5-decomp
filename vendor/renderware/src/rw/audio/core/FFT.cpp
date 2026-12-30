@@ -216,17 +216,18 @@ namespace rw { namespace audio { namespace core
         }
 
         // The general passes: two index variables per butterfly, set anew for each, as ARTIST's two address registers show
-        // (r8 and r9 at 0x82B68CCC). Not exact: instructions, frame and order of the arithmetic agree with ARTIST, which numbers
-        // five registers of the group loop differently (nSpan >> 2 in r29, ours in r7).
+        // (r8 and r9 at 0x82B68CCC). Not exact: instructions and frame agree with ARTIST. Left are the order
+        // in which the twiddle loop sets up its eight addresses, and registers (nSpan >> 2 in r29, ours in r7).
         s32 nGroups = nLength >> 4;
         s32 nSpan = 16;
         for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
         {
-            s32 nLow, nHigh;
-            for (s32 nGroup = 0, nStart = 0; nGroup < nGroups; ++nGroup, nStart += 2 * nSpan)
+            s32 nLow, nHigh, nStart;
+            nStart = 0;
+            for (s32 nGroup = 0; nGroup < nGroups; ++nGroup)
             {
-                const s32 nQuarter = nSpan >> 2;
                 const s32 nHalf = nSpan >> 1;
+                const s32 nQuarter = nSpan >> 2;
                 const s32 nThreeQuarters = (nSpan >> 1) + (nSpan >> 2);
                 const s32 nPartner = nStart + nSpan;
                 fLowReal = pData[nStart];
@@ -324,6 +325,7 @@ namespace rw { namespace audio { namespace core
                     pData[nHigh] = fLowReal - fHighReal;
                     pData[nHigh + 1] = fLowImag - fHighImag;
                 }
+                nStart += nSpan * 2;
             }
             nSpan *= 2;
             nGroups >>= 1;
@@ -432,17 +434,18 @@ namespace rw { namespace audio { namespace core
         }
 
         // The general passes: two index variables per butterfly, set anew for each, as ARTIST's two address registers show
-        // (r8 and r9 at 0x82B693AC). Not exact: instructions, frame and order of the arithmetic agree with ARTIST, which numbers
-        // five registers of the group loop differently (nSpan >> 2 in r29, ours in r7).
+        // (r8 and r9 at 0x82B693AC). Not exact: instructions and frame agree with ARTIST. Left are the order
+        // in which the twiddle loop sets up its eight addresses, and registers (nSpan >> 2 in r29, ours in r7).
         s32 nGroups = nLength >> 4;
         s32 nSpan = 16;
         for (s32 nStage = 0; nStage < f.nOrder - 3; ++nStage)
         {
-            s32 nLow, nHigh;
-            for (s32 nGroup = 0, nStart = 0; nGroup < nGroups; ++nGroup, nStart += 2 * nSpan)
+            s32 nLow, nHigh, nStart;
+            nStart = 0;
+            for (s32 nGroup = 0; nGroup < nGroups; ++nGroup)
             {
-                const s32 nQuarter = nSpan >> 2;
                 const s32 nHalf = nSpan >> 1;
+                const s32 nQuarter = nSpan >> 2;
                 const s32 nThreeQuarters = (nSpan >> 1) + (nSpan >> 2);
                 const s32 nPartner = nStart + nSpan;
                 fLowReal = pData[nStart];
@@ -540,6 +543,7 @@ namespace rw { namespace audio { namespace core
                     pData[nHigh] = fLowReal - fHighReal;
                     pData[nHigh + 1] = fLowImag - fHighImag;
                 }
+                nStart += nSpan * 2;
             }
             nSpan *= 2;
             nGroups >>= 1;

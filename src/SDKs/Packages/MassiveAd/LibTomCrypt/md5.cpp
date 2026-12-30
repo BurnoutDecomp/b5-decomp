@@ -9,8 +9,6 @@
 #define H_(x, y, z) (x ^ y ^ z)
 #define I_(x, y, z) (y ^ (x | (~z)))
 
-#define ROLc(x, y) ((((ulong32)(x) << (ulong32)((y) & 31)) | ((ulong32)(x) >> (ulong32)(32 - ((y) & 31)))) & 0xFFFFFFFFUL)
-
 #define FF(a, b, c, d, M, s, t) a = (a + F_(b, c, d) + M + t); a = ROLc(a, s) + b;
 #define GG(a, b, c, d, M, s, t) a = (a + G_(b, c, d) + M + t); a = ROLc(a, s) + b;
 #define HH(a, b, c, d, M, s, t) a = (a + H_(b, c, d) + M + t); a = ROLc(a, s) + b;
@@ -44,6 +42,26 @@
         (y)[1] = (unsigned char)(((x) >> 8) & 255);                                           \
         (y)[0] = (unsigned char)((x) & 255);                                                  \
     } while (0)
+
+// ARTIST 0x821878B8, directly in front of the round tables.
+const struct _hash_descriptor md5_desc =
+{
+    "md5",
+    3,
+    16,
+    64,
+
+    // DER identifier of MD5
+    { 0x30, 0x20, 0x30, 0x0C, 0x06, 0x08, 0x2A, 0x86,
+      0x48, 0x86, 0xF7, 0x0D, 0x02, 0x05, 0x05, 0x00,
+      0x04, 0x10 },
+    18,
+
+    &md5_init,
+    &md5_process,
+    &md5_done,
+    &md5_test
+};
 
 static const unsigned char Worder[64] = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
@@ -239,4 +257,10 @@ int md5_done(hash_state* md, unsigned char* out)
         STORE32L(md->md5.state[i], out + (4 * i));
     }
     return CRYPT_OK;
+}
+
+// The descriptor's last entry: ARTIST folds `return 2` into 0x82B55368 (the word at 0x82187918).
+int md5_test()
+{
+    return CRYPT_NOP;
 }

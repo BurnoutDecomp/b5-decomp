@@ -113,12 +113,10 @@ namespace BrnNetwork
         // void(void* lpData, void* lpResult, bool lbSuccess)).
         static void _UploadEventScoreCallback( void* lpData, void* lpResult, bool lbSuccess );
 
-        // The debug component reaches the server interface to post the upload; the X360 inlines
-        // this trivial getter at the call site. Returns the BrnServerInterfaceBase the manager
-        // was constructed with (the committed debug-component TU depends on this exact return type).
-        BrnServerInterfaceBase* GetServerInterface() const { return mpServerInterface; }
-
     private:
+        // The debug component's assert names mpServerInterface itself (text at ARTIST 0x82591E34).
+        friend class EventScoresManagerDebugComponent;
+
         // X360 @ 0x82561520: walk the network-event queue, storing score-leaderboard events for
         // upload and absorbing the persisted non-uploaded-scores snapshot.
         void ProcessNetworkEvents( const BrnNetworkModuleIO::NetworkEventQueue* lpNetworkEventQueue );

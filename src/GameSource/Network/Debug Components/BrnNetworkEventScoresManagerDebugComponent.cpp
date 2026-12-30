@@ -14,7 +14,7 @@
 // (Construct -> set member -> Register).
 
 #include "GameSource/Network/Debug Components/BrnNetworkEventScoresManagerDebugComponent.h"
-#include "GameSource/Network/Managers/BrnEventScoresManager.h"      // EventScoresManager (back-pointer + GetServerInterface)
+#include "GameSource/Network/Managers/BrnEventScoresManager.h"      // EventScoresManager (back-pointer + mpServerInterface)
 #include "GameSource/Network/BrnServerInterfaceBase.h"              // BrnServerInterfaceBase::GetCustomCommandsComponent
 #include "GameSource/Network/Components/BrnServerInterfaceCustomCommands.h" // UploadEventScoreData
 #include "GameSource/Network/Parameters/BrnNetworkEventScoreData.h" // EventScoreData
@@ -64,12 +64,12 @@ namespace BrnNetwork
         lEventScoreUploadData.Construct();
         lEventScoreUploadData.SetScoreData( 6, 50000, 5 );
 
-        CGS_ASSERT_AT( lpEventScoresManagerDebugCmpt->mpEventScoresManager->GetServerInterface() != 0,
+        CGS_ASSERT_AT( lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface != 0,
                        "lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface", CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 115 );
-        CGS_ASSERT_AT( lpEventScoresManagerDebugCmpt->mpEventScoresManager->GetServerInterface()->GetCustomCommandsComponent() != 0,
+        CGS_ASSERT_AT( lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface->GetCustomCommandsComponent() != 0,
                        "lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface->GetCustomCommandsComponent()", CGS_ARTIST_BRNNETWORKEVENTSCORESMANAGERDEBUGCOMPONENT_FILE, 116 );
 
-        lpEventScoresManagerDebugCmpt->mpEventScoresManager->GetServerInterface()->GetCustomCommandsComponent()->UploadEventScoreData(
+        lpEventScoresManagerDebugCmpt->mpEventScoresManager->mpServerInterface->GetCustomCommandsComponent()->UploadEventScoreData(
             &lEventScoreUploadData, &EventScoresManager::_UploadEventScoreCallback, lpEventScoresManagerDebugCmpt->mpEventScoresManager );
     }
 }
