@@ -309,24 +309,6 @@ namespace
         return lNode.Value;
     }
 
-    // Length of a run of blocks: 1..74 in a short prefix code.
-    __forceinline unsigned int HuffReadRunLength(HUFF_BIT_READER* br)
-    {
-        unsigned int luRun = HuffReadBits(br, 2) + 1;
-        if (luRun == 3)
-        {
-            luRun = HuffReadBits(br, 2) + 3;
-        }
-        else if (luRun == 4)
-        {
-            if (HuffReadBit(br))
-                luRun = HuffReadBits(br, 6) + 11;
-            else
-                luRun = HuffReadBits(br, 2) + 7;
-        }
-        return luRun;
-    }
-
     // The extra bits of a value token, added to its smallest value.
     __forceinline void HuffAddExtraBits(HUFF_BIT_READER* br, int liToken, int& liValue)
     {
@@ -341,6 +323,8 @@ namespace
 
     // Huffman-coded tokens of one block, returning the end-of-block position. Runs of blocks with a
     // zero DC, or with no AC coefficient at all, are carried across blocks per plane.
+    // A run is 1..74 in a short prefix code. The X360 audio debug data has no function for it: it is written
+    // out in both places.
     __forceinline unsigned char HuffReadTokens(PB_INSTANCE* pbi, short* Coeffs, int liPlane)
     {
         HUFF_BIT_READER* br = &pbi->br3;
@@ -374,7 +358,19 @@ namespace
 
                 if (liToken == KI_ZERO_TOKEN)
                 {
-                    pbi->CurrentDcRunLen[liPlane] = HuffReadRunLength(br) - 1;
+                    unsigned int luRun = HuffReadBits(br, 2) + 1;
+                    if (luRun == 3)
+                    {
+                        luRun = HuffReadBits(br, 2) + 3;
+                    }
+                    else if (luRun == 4)
+                    {
+                        if (HuffReadBit(br))
+                            luRun = HuffReadBits(br, 6) + 11;
+                        else
+                            luRun = HuffReadBits(br, 2) + 7;
+                    }
+                    pbi->CurrentDcRunLen[liPlane] = luRun - 1;
                     liPrec = 0;
                 }
                 else
@@ -415,7 +411,21 @@ namespace
             else if (liToken == KI_DCT_EOB_TOKEN)
             {
                 if (liPosition == 1)
-                    pbi->CurrentAc1RunLen[liPlane] = HuffReadRunLength(br) - 1;
+                {
+                    unsigned int luRun = HuffReadBits(br, 2) + 1;
+                    if (luRun == 3)
+                    {
+                        luRun = HuffReadBits(br, 2) + 3;
+                    }
+                    else if (luRun == 4)
+                    {
+                        if (HuffReadBit(br))
+                            luRun = HuffReadBits(br, 6) + 11;
+                        else
+                            luRun = HuffReadBits(br, 2) + 7;
+                    }
+                    pbi->CurrentAc1RunLen[liPlane] = luRun - 1;
+                }
                 break;
             }
             else
@@ -469,7 +479,7 @@ namespace
     }
 
     // A block with a DC only.
-    __forceinline void IDct1_Xenon(const short* __restrict InputData, const short* __restrict QuantCoeff, short* __restrict OutputData)
+    __forceinline void IDct1_Xenon(short* __restrict InputData, short* __restrict QuantCoeff, short* __restrict OutputData)
     {
         __vector4 lDc = __lvx(InputData, 0);
         __vector4 lQuant = __lvx(QuantCoeff, 0);
@@ -522,7 +532,7 @@ namespace
     }
 
     // A block whose coefficients end within the first ten scan positions.
-    __forceinline void IDct10_Xenon(const short* __restrict InputData, const float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
+    __forceinline void IDct10_Xenon(short* __restrict InputData, float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
     {
         // Open: ARTIST makes the address of vZero_IDCT anew for the loads below (0x82B5DE48), ours keeps the one of the prefetch
         // in VP6_DecodeBlock (0x82B5DD04). That shifts everything behind it by two words.
@@ -706,7 +716,7 @@ namespace
         lpOut[6] = __vperm(lFirst, lSecond, vPermIndex2.mVec);
     }
 
-    __forceinline void IDctSlow_Xenon(const short* __restrict InputData, const float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
+    __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
     {
         int liCoeff = 0;
         int liDequant = 0;
@@ -994,7 +1004,7 @@ namespace
     }
 
     // Motion-compensated prediction. The PS3 build keeps VP6_PredictFilteredBlock out of line (0xE5B5D4).
-    __forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, int bp)
+    __forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, BLOCK_POSITION bp)
     {
         const int MvShift = pbi->mbi.MvShift;
         const int MvModMask = pbi->mbi.MvModMask;
@@ -1059,22 +1069,19 @@ namespace
     }
 
     // The PS3 build keeps VP6_ReconstructBlock out of line (0xE5B8E8).
-    __forceinline void VP6_ReconstructBlock(PB_INSTANCE* pbi, unsigned int bp)
+    __forceinline void VP6_ReconstructBlock(PB_INSTANCE* pbi, BLOCK_POSITION bp)
     {
         if (pbi->mbi.Mode == KI_CODE_INTER_NO_MV)
         {
-            const unsigned char* lpLastFrame = pbi->LastFrameRecon;
-            const unsigned char* lpReference = lpLastFrame + pbi->mbi.Recon;
-            __dcbt(0, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 2, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 3, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 4, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 5, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 6, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 7, lpReference);
-            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpLastFrame + pbi->mbi.Recon,
-                                   pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
+            __dcbt(0, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 2, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 3, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 4, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 5, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 6, pbi->LastFrameRecon + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 7, pbi->LastFrameRecon + pbi->mbi.Recon);
+            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->LastFrameRecon + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
         else if (VP6_ModeUsesMC[pbi->mbi.Mode])
         {
@@ -1084,18 +1091,18 @@ namespace
         }
         else if (pbi->mbi.Mode == KI_CODE_USING_GOLDEN)
         {
+            // ARTIST keeps this arm beside the first one (0x82B5F21C, 0x82B5F41C); written alike, our compiler joins the two.
+            // The local is ours.
             const unsigned char* lpGoldenFrame = pbi->GoldenFrame;
-            const unsigned char* lpReference = lpGoldenFrame + pbi->mbi.Recon;
-            __dcbt(0, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 2, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 3, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 4, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 5, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 6, lpReference);
-            __dcbt(pbi->mbi.CurrentReconStride * 7, lpReference);
-            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpGoldenFrame + pbi->mbi.Recon,
-                                   pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
+            __dcbt(0, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 2, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 3, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 4, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 5, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 6, lpGoldenFrame + pbi->mbi.Recon);
+            __dcbt(pbi->mbi.CurrentReconStride * 7, lpGoldenFrame + pbi->mbi.Recon);
+            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpGoldenFrame + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
         }
         else
         {
@@ -1231,7 +1238,7 @@ int nDecodeBool(BOOL_CODER* br, int probability)
 
 // Add the predicted DC (from the left and above blocks that share the reference frame, else the
 // last DC of that frame) and remember the result.
-void VP6_PredictDC(PB_INSTANCE* pbi, unsigned int bp, short* LastDc, BLOCK_CONTEXT* Above, BLOCK_CONTEXT* Left)
+void VP6_PredictDC(PB_INSTANCE* pbi, BLOCK_POSITION bp, short* LastDc, BLOCK_CONTEXT* Above, BLOCK_CONTEXT* Left)
 {
     const unsigned char Frame = static_cast<unsigned char>(VP6_Mode2Frame[pbi->mbi.Mode]);
     unsigned char Count = 0;
@@ -1478,7 +1485,7 @@ void VP6_FindNearestandNextNearest(PB_INSTANCE* pbi, unsigned int MBrow, unsigne
 // expanded here. Not exact: the token reader and IDct1_Xenon have ARTIST's instructions; in IDct10_Xenon and
 // IDctSlow_Xenon ARTIST keeps a copy of each loaded row for each half (vmr, 0x82B5DD70, 0x82B5E43C), which no form gives, and
 // the schedule differs after it. The helper names HuffRead*, Idct* and PrefetchReference are ours, and so are the locals.
-void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MBcol*/, unsigned int bp)
+void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MBcol*/, BLOCK_POSITION bp)
 {
     int Eob;
     _MACROBLOCK_INFO* mbi = &pbi->mbi;   // local of the debug data
@@ -1699,26 +1706,26 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
     pbi->mbi.Left = &pbi->LeftBlockContexts[0];
     pbi->mbi.MvShift = 2;
     pbi->mbi.MvModMask = 3;
-    VP6_DecodeBlock(pbi, MBrow, MBcol, 0);
+    VP6_DecodeBlock(pbi, MBrow, MBcol, TOP_LEFT_Y_BLOCK);
 
     pbi->mbi.Left = &pbi->LeftBlockContexts[0];
     pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
     pbi->mbi.Recon += 8;
     pbi->mbi.SourceX += 8;
-    VP6_DecodeBlock(pbi, MBrow, MBcol, 1);
+    VP6_DecodeBlock(pbi, MBrow, MBcol, TOP_RIGHT_Y_BLOCK);
 
     pbi->mbi.Left = &pbi->LeftBlockContexts[1];
     pbi->mbi.Recon = pbi->Configuration.YStride * liLowerRowOffset + liYOffset;
     pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2];
     pbi->mbi.SourceX -= 8;
     pbi->mbi.SourceY += liLowerRowOffset;
-    VP6_DecodeBlock(pbi, MBrow, MBcol, 2);
+    VP6_DecodeBlock(pbi, MBrow, MBcol, BOTTOM_LEFT_Y_BLOCK);
 
     pbi->mbi.Left = &pbi->LeftBlockContexts[1];
     pbi->mbi.Above = &pbi->AboveBlockContexts[0][MBcol * 2 + 1];
     pbi->mbi.Recon += 8;
     pbi->mbi.SourceX += 8;
-    VP6_DecodeBlock(pbi, MBrow, MBcol, 3);
+    VP6_DecodeBlock(pbi, MBrow, MBcol, BOTTOM_RIGHT_Y_BLOCK);
 
     // Chroma: one 8x8 block per plane.
     pbi->mbi.MvShift = 3;
@@ -1732,14 +1739,14 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
     pbi->mbi.SourceX = MBcol * 8;
     pbi->mbi.CurrentReconStride = pbi->Configuration.UVStride;
     pbi->mbi.Recon = pbi->mbi.SourceY * pbi->Configuration.UVStride + pbi->ReconUDataOffset + pbi->mbi.SourceX;
-    VP6_DecodeBlock(pbi, MBrow, MBcol, 4);
+    VP6_DecodeBlock(pbi, MBrow, MBcol, U_BLOCK);
 
     pbi->mbi.Left = &pbi->LeftBlockContexts[3];
     pbi->mbi.LastDc = pbi->LastDcValues[2];
     pbi->mbi.Plane = 2;
     pbi->mbi.Above = &pbi->AboveBlockContexts[2][MBcol];
     pbi->mbi.Recon = pbi->mbi.SourceY * pbi->Configuration.UVStride + pbi->ReconVDataOffset + pbi->mbi.SourceX;
-    VP6_DecodeBlock(pbi, MBrow, MBcol, 5);
+    VP6_DecodeBlock(pbi, MBrow, MBcol, V_BLOCK);
 }
 
 }

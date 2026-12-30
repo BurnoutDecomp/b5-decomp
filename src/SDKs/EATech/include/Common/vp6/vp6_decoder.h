@@ -100,6 +100,17 @@ const int KI_CODE_INTER_FOURMV = 7;
 const int KI_CODE_GOLD_NEAREST_MV = 8;
 const int KI_CODE_GOLD_NEAR_MV = 9;
 
+// The six blocks of a macroblock: type and enumerators from the X360 audio debug data.
+enum BLOCK_POSITION
+{
+    TOP_LEFT_Y_BLOCK,
+    TOP_RIGHT_Y_BLOCK,
+    BOTTOM_LEFT_Y_BLOCK,
+    BOTTOM_RIGHT_Y_BLOCK,
+    U_BLOCK,
+    V_BLOCK,
+};
+
 // ---- per-block / per-macroblock state ------------------------------------------------------
 
 // The neighbour search compares and copies a vector as one word (ARTIST 0x82B5C268, 0x82B5C2D4).
@@ -214,7 +225,7 @@ struct _MACROBLOCK_INFO
     int            NearestGMvIndex;      // +0x058
     unsigned int   MBrow;                // +0x05C
     unsigned int   MBcol;                // +0x060
-    int            bp;                   // +0x064
+    BLOCK_POSITION bp;                   // +0x064
     unsigned int   Source;               // +0x068
     int            CurrentSourceStride;  // +0x06C
     int            FrameSourceStride;    // +0x070
@@ -458,11 +469,11 @@ extern "C"
     void          VP6_decodeMotionVector(PB_INSTANCE* pbi, MOTION_VECTOR* mv, int Mode);
     void          VP6_FindNearestandNextNearest(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol,
                                                 unsigned char Frame, int* Type);
-    void          VP6_PredictDC(PB_INSTANCE* pbi, unsigned int bp, short* LastDc,
+    void          VP6_PredictDC(PB_INSTANCE* pbi, BLOCK_POSITION bp, short* LastDc,
                                 BLOCK_CONTEXT* Above, BLOCK_CONTEXT* Left);
     unsigned char VP6_ReadTokensPredictA(PB_INSTANCE* pbi, short* Coeffs, unsigned int Plane,
                                          unsigned char* AboveToken, unsigned char* LeftToken);
-    void          VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol, unsigned int bp);
+    void          VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol, BLOCK_POSITION bp);
 
     // Vector reconstruction kernels.
     void ScalarReconInter_Xenon(unsigned char* ReconPtr, const unsigned char* RefPtr,
