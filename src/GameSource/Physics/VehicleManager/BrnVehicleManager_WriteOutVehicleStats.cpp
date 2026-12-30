@@ -385,7 +385,7 @@ void VehicleManager::ProcessResetEvents(
         // 0x82617D00 -- `lwz r11,0x720(car) ; lbz r11,0x360(r11)` == mpAttribs->IsValid(). The
         // assert falls through (0x82617D10..0x82617D24, no branch after EndAssert), and the
         // console tests no attribs pointer.
-        CGS_ASSERT_AT(lpVehicle->GetAttribs()->IsValid(),
+        CGS_ASSERT_AT(lpVehicle->GetAttribs().IsValid(),
                    "Trying to reset a car without valid physics attributes", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 1691);   // :1691
 
         if (lEvent.mbResetTransform)
@@ -401,7 +401,7 @@ void VehicleManager::ProcessResetEvents(
 
             // 0x82617D40..0x82617D5C -- mfMass = splat(mpAttribs->mBaseAttribs.GetMass()): `lwz r11,0x720(r31) ;
             // addi r11,r11,0x70 ; lvx128 v0 ; vspltw 0 ; stvx128 v0,r31,0xE0`.
-            lpVehicle->SetMass(lpVehicle->GetAttribs()->mBaseAttribs.GetMass());
+            lpVehicle->SetMass(lpVehicle->GetAttribs().mBaseAttribs.GetMass());
         }
 
         if (!lEvent.mbResetDeformation)

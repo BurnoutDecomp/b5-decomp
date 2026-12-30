@@ -5114,8 +5114,7 @@ void GameStateModule::SendSetUpAllEventStartsMessage(GameStateModuleIO::OutputBu
     lpMap = mProgressionManager.BuildAISectionPointMap(&lMalloc);
 
     // ---- the district map, from the street manager's "Districts" resource
-    lpBinaryFileResource = *reinterpret_cast<const CgsResource::BinaryFileResource* const*>(
-        mStreetManager.GetDistrictMapResourceHandle()->mpResourceMemory);
+    lpBinaryFileResource = static_cast<const CgsResource::BinaryFileResource*>(mStreetManager.GetDistrictMapResourceHandle()->GetResource()->GetMemoryResource());
     lWorldMap.Construct(lpBinaryFileResource->GetData(), K_WORLD_ORIGIN, K_WORLD_SIZE);
 
     lSetUpAllEventStarts.Construct();

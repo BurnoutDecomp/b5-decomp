@@ -242,7 +242,7 @@ void AboveCarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType
     case 14:
     {
         const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
+        CGS_ASSERT_STREAM_AT(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource() != 0,
                              "Invalid resource data sent AboveCarRenderer::RecvEvent", CGS_ARTIST_FILE, 346);
         if (lpLoadNotification->meRequestType == 16)
         {

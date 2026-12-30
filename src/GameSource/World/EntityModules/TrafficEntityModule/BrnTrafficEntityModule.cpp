@@ -3867,7 +3867,7 @@ void TrafficEntityModule::ProcessDeformationData(
     s32 liNumModels = lpDefInterface->GetNumSkinnedModels();
     for ( s32 liIndex = 0; liIndex < liNumModels; ++liIndex )
     {
-        const BrnPhysics::Deformation::SkinData* lpSkinData = &lpDefInterface->GetSkinData( liIndex );
+        const BrnPhysics::Deformation::SkinData* lpSkinData = lpDefInterface->GetSkinData( liIndex );
 
         if ( lpSkinData->mEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )
         {

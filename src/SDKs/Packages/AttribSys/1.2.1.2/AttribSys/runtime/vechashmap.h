@@ -476,31 +476,24 @@ inline bool VecHashMap_Attrib_Class_TablePolicy_0_16::Add(u64 luKey, Attrib::Cla
 // muTableSize when the key is absent. muMax on the home bucket bounds the probe run.
 inline unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::FindIndex(u64 luKey) const
 {
+    // DWARF vechashmap.h:257 .. :260: table, actualIndex, searchLen / maxSearchlen; the PS3 shows KeyIndex, MaxSearch and
+    // WrapIndex inside (:254 .. :268).
     if (muNumEntries == 0)
         return muTableSize;
 
-    const u32 luCapacity = muTableSize;
-    const Node* const lpTable = mpTable;
-    u32 luProbes = 0;
-    u32 luIndex = static_cast<u32>(luKey) % luCapacity;
-    const u32 luMax = lpTable[luIndex].MaxSearch();
-    if (luMax != 0)
+    Node* table = mpTable;
+    unsigned int actualIndex = Attrib::Class::TablePolicy::KeyIndex(luKey, muTableSize, 0);
+    unsigned int searchLen = 0;
+    unsigned int maxSearchlen = table[actualIndex].MaxSearch();
+    while (searchLen < maxSearchlen && table[actualIndex].Key() != luKey)
     {
-        do
-        {
-            if (lpTable[luIndex].Key() == luKey)
-                break;
-
-            CGS_ASSERT_AT(lpTable[luIndex].IsValid(),
-                "Invalid node found during search; table invariant is broken",
-                CGS_ARTIST_VECHASHMAP_H_FILE, 263);
-            luIndex = (luIndex + 1) % muTableSize;
-            ++luProbes;
-        }
-        while (luProbes < luMax);
+        CGS_ASSERT_AT(table[actualIndex].IsValid(),
+            "Invalid node found during search; table invariant is broken",
+            CGS_ARTIST_VECHASHMAP_H_FILE, 263);
+        actualIndex = Attrib::Class::TablePolicy::WrapIndex(actualIndex + 1, muTableSize, 0);
+        ++searchLen;
     }
-
-    return lpTable[luIndex].Key() == luKey ? luIndex : muTableSize;
+    return table[actualIndex].Key() == luKey ? actualIndex : muTableSize;
 }
 
 // @ 0x82808BB0 -- core open-addressing insert (grow-on-worst-collision is Add's job).
@@ -622,31 +615,24 @@ inline bool CollectionHashMap::Add(u64 luKey, Collection* lpPtr)
 // slot index, or mTableSize ("not found") when the key is absent.
 inline u32 CollectionHashMap::FindIndex(u64 luKey) const
 {
+    // DWARF vechashmap.h:257 .. :260: table, actualIndex, searchLen / maxSearchlen; the PS3 shows KeyIndex, MaxSearch and
+    // WrapIndex inside (:254 .. :268).
     if (mNumEntries == 0)
         return mTableSize;
 
-    const u32 luCapacity = mTableSize;
-    const Node* const lpTable = mTable;
-    u32 luProbes = 0;
-    u32 luIndex = static_cast<u32>(luKey) % luCapacity;
-    const u32 luMax = lpTable[luIndex].MaxSearch();
-    if (luMax != 0)
+    Node* table = mTable;
+    unsigned int actualIndex = Attrib::Class::TablePolicy::KeyIndex(luKey, mTableSize, 0);
+    unsigned int searchLen = 0;
+    unsigned int maxSearchlen = table[actualIndex].MaxSearch();
+    while (searchLen < maxSearchlen && table[actualIndex].Key() != luKey)
     {
-        do
-        {
-            if (lpTable[luIndex].Key() == luKey)
-                break;
-
-            CGS_ASSERT_AT(lpTable[luIndex].IsValid(),
-                "Invalid node found during search; table invariant is broken",
-                CGS_ARTIST_VECHASHMAP_H_FILE, 263);
-            luIndex = (luIndex + 1) % mTableSize;
-            ++luProbes;
-        }
-        while (luProbes < luMax);
+        CGS_ASSERT_AT(table[actualIndex].IsValid(),
+            "Invalid node found during search; table invariant is broken",
+            CGS_ARTIST_VECHASHMAP_H_FILE, 263);
+        actualIndex = Attrib::Class::TablePolicy::WrapIndex(actualIndex + 1, mTableSize, 0);
+        ++searchLen;
     }
-
-    return lpTable[luIndex].Key() == luKey ? luIndex : mTableSize;
+    return table[actualIndex].Key() == luKey ? actualIndex : mTableSize;
 }
 
 // @ 0x82806570 -- open-addressing insert with linear probing.

@@ -261,8 +261,8 @@ public:
     void SetComingInRange(bool lbOn)    { mbComingInRange = lbOn; }
     void SetJoiningGameMode(bool lbOn)  { mbIsJoiningGameMode = lbOn; }
 
-    const Vector3& GetPlaceOnTrackPosition()  const { return mPlaceOnTrackPosition; }
-    const Vector3& GetPlaceOnTrackDirection() const { return mPlaceOnTrackDirection; }
+    Vector3 GetPlaceOnTrackPosition()  const { return mPlaceOnTrackPosition; }
+    Vector3 GetPlaceOnTrackDirection() const { return mPlaceOnTrackDirection; }
     f32            GetPlaceOnTrackSpeed()     const { return mfPlaceOnTrackSpeed; }
 
     // The render gate GenerateDispatchLists applies to every active slot:

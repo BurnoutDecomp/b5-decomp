@@ -2667,7 +2667,7 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
     // ---- the personal bests ----
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_NO_BARREL_ROLLS, lpProfile->GetCompletedBarrelRolls());
     lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_TYPE_BEST_SPIN, lpProfile->GetCompletedAirSpinAngle());
-    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_DRIFT, static_cast<s32>(lpProfile->GetCompletedDriftDistance()));
+    lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_DRIFT, lpProfile->GetCompletedDriftDistance());
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_BOOST_CHAIN, static_cast<s32>(lpProfile->GetBestNewBurnoutChainScore()));
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_BEST_ONCOMING, static_cast<s32>(lpProfile->GetOncomingDistance()));
     lpGameStats->SetValue(GsmIO::GameStats::E_FLOAT_VALUE_TYPE_BEST_AIRTIME, lpProfile->GetAirMaximum());

@@ -4827,9 +4827,9 @@ bool ChallengeManager::IsPointInTriggerRegion(const Vector3* lpPoint, CgsID lTri
     CGS_ASSERT_AT(lpPoint, "lpPosition", CGS_ARTIST_FILE, 2594);
     CGS_ASSERT_AT(mpTriggerQueryManager, "mpTriggerQueryManager", CGS_ARTIST_FILE, 2595);
 
-    for (liTriggerIndex = 0; liTriggerIndex < static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()); ++liTriggerIndex)
+    for (liTriggerIndex = 0; liTriggerIndex < mpTriggerQueryManager->GetActiveTriggerCount(); ++liTriggerIndex)
     {
-        const u16 lu16RegionIndex = mpTriggerQueryManager->GetActiveTrigger(static_cast<u32>(liTriggerIndex));
+        const u16 lu16RegionIndex = mpTriggerQueryManager->GetActiveTrigger(liTriggerIndex);
 
         lpTriggerRegion = mpTriggerQueryManager->GetTriggerData()->GetRegion(lu16RegionIndex);
         CGS_ASSERT_AT(lpTriggerRegion != NULL, "lpTriggerRegion != NULL", CGS_ARTIST_FILE, 2603);
@@ -4839,7 +4839,7 @@ bool ChallengeManager::IsPointInTriggerRegion(const Vector3* lpPoint, CgsID lTri
         }
     }
 
-    if (liTriggerIndex >= static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()))
+    if (liTriggerIndex >= mpTriggerQueryManager->GetActiveTriggerCount())
     {
         return false;
     }

@@ -478,7 +478,7 @@ namespace Vehicle
         if (maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)        // :5882
         {
             // Report the shunt to the network victim's owner; 0xFF is the network-shunt score.
-            SendImpactMessage(&lpInfo->mpVehicleOutputInterface->GetImpactEventQueue(),                      // :5894
+            SendImpactMessage(lpInfo->mpVehicleOutputInterface->GetImpactEventQueue(),                      // :5894
                               lpInfo->meImpactType,
                               mePlayerActiveRaceCarIndex,
                               lpInfo->meVictimActiveRaceCarIndex,
@@ -532,7 +532,7 @@ namespace Vehicle
         if (maeRaceCarTypes[lpInfo->meVictimActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)        // :8631
         {
             VehicleOutputInterface::ImpactEventQueue* lpImpactEventQueue =                                   // :8612
-                &lpInfo->mpVehicleOutputInterface->GetImpactEventQueue();
+                lpInfo->mpVehicleOutputInterface->GetImpactEventQueue();
             SendImpactMessage(lpImpactEventQueue,                                                            // :8643
                               lpInfo->meImpactType,
                               mePlayerActiveRaceCarIndex,

@@ -328,7 +328,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
             reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
 
         // `lwz r11,0(r22); lwz r11,0(r11)` -- the resource memory's first word IS the loaded object pointer.
-        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpcNotification->mResourceHandle.mpResourceMemory) != 0,
+        CGS_ASSERT_STREAM_AT(lpcNotification->mResourceHandle.GetResource()->GetMemoryResource() != 0,
     "Invalid resource data sent MainMapRenderer::RecvEvent", CGS_ARTIST_FILE, 294);   // ARTIST 0x82449FAC
 
         if (static_cast<s32>(lpcNotification->meRequestType) != KI_REQUESTTYPE_TEXTURE)
@@ -342,7 +342,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
         case KU_LOADID_BACKGROUND_MASK:
         {
             renderengine::Texture2D* lpTexture =
-                *static_cast<renderengine::Texture2D* const*>(lpcNotification->mResourceHandle.mpResourceMemory);   // :304
+                static_cast<renderengine::Texture2D*>(lpcNotification->mResourceHandle.GetResource()->GetMemoryResource());   // :304
             CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 305);   // ARTIST 0x8244A028
             renderengine::TextureState::Parameters lTextureStateParams;                                      // :307
             lTextureStateParams.SetTexture(lpTexture);
@@ -358,7 +358,7 @@ void MainMapRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType
         case KU_LOADID_PRERACE_MASK:
         {
             renderengine::Texture2D* lpTexture =
-                *static_cast<renderengine::Texture2D* const*>(lpcNotification->mResourceHandle.mpResourceMemory);   // :322
+                static_cast<renderengine::Texture2D*>(lpcNotification->mResourceHandle.GetResource()->GetMemoryResource());   // :322
             CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 323);   // ARTIST 0x8244A128
             renderengine::TextureState::Parameters lTextureStateParams;                                      // :325
             lTextureStateParams.SetTexture(lpTexture);

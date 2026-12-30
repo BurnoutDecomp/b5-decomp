@@ -280,11 +280,11 @@ namespace BrnPhysics
             }
             const void* GetWheelStateSlot(u32 luEntry) const { return &maWheelStates[luEntry]; }
             s32 GetNumSkinnedModels() const { return miNumSkinnedModels; }
-            const SkinData& GetSkinData(s32 liIndex) const
+            const SkinData* GetSkinData(s32 liIndex) const
             {
                 // ARTIST RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics 0x822E8E98 (li r5,0x114 = 276).
                 CGS_ASSERT_AT(liIndex < miNumSkinnedModels, "liIndex < miNumSkinnedModels", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 276);
-                return maSkinData[liIndex];
+                return &maSkinData[liIndex];
             }
             s32 GetNumLocatorOutputs() const { return miNumLocatorOutputs; }
             const VehicleLocatorOutput& GetLocatorOutput(s32 liIndex) const

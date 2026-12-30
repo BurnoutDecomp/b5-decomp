@@ -500,7 +500,7 @@ namespace Vehicle
         // both consoles: the copies it leaves decide an index expression of UpdateAggressiveDriving (0x82640758).
         Vector3 GetPosition() const { return GetTransform().Pos(); }
 
-        const VehicleAttribs* GetAttribs() const { return mpAttribs; }
+        const VehicleAttribs& GetAttribs() const { return *mpAttribs; }
 
         // ----- [stuck] ADDED 2026-09-03 (aiwave lane P2b, the player-stuck leg). Additive, header-only
         //       accessors, same shape and same reason as SetAngularVelocity above: the console reaches

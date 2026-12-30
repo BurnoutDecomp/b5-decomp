@@ -125,7 +125,7 @@ bool VehicleManager::ShouldRaceCarCrashOnCarImpact(EActiveRaceCarIndex leVictimA
 {
     return lvfImpactSpeed * rw::math::vpu::Min(KVF_MAX_MASS_FOR_CHECK_TRAFFIC_CALC, lpOtherBody->GetMass()) / lpVictim->GetMass()
              * mafVulnerabilityFactor[static_cast<s32>(leVictimActiveRaceCarIndex)]
-         > lpVictim->GetAttribs()->mCollisionAttribs.GetCrashSpeedMPS() * lvfScale;
+         > lpVictim->GetAttribs().mCollisionAttribs.GetCrashSpeedMPS() * lvfScale;
 }
 
 // -------------------------------------------------------------------------------------------

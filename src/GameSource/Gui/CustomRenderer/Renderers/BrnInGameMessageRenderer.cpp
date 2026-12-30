@@ -309,7 +309,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEven
     case 14:
     {
         const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
+        CGS_ASSERT_STREAM_AT(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource() != 0,
                              "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 400);
         if (lpLoadNotification->meRequestType == 16)
         {

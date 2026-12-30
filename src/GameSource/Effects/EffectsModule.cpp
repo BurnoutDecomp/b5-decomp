@@ -934,7 +934,7 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
             response = GetNextAcquireResourceResponse(response);
             CgsResource::ResourceHandle cubeResourceHandle = response->GetHandle();
             rw::graphics::postfx::ColourCube* cube =
-                *static_cast<rw::graphics::postfx::ColourCube* const*>(cubeResourceHandle.mpResourceMemory);
+                static_cast<rw::graphics::postfx::ColourCube*>(cubeResourceHandle.GetResource()->GetMemoryResource());
 
             BrnPostFx& lPostFx = msPostFx;
             lPostFx.SetTintBlendNumber(KI_DEFAULT_TINT_BLEND_NUMBER);

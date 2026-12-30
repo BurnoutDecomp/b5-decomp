@@ -609,7 +609,7 @@ namespace Vehicle
                         lTrafficRigidBodyId,
                         GetGlobalEntityIDFromPhysicsEntityID(lTrafficRigidBodyId.GetEntityId()),
                         lpFullTrafficPhysics,
-                        lpFullTrafficPhysics->GetAttribs()->mBaseAttribs.mCOMOffset,
+                        lpFullTrafficPhysics->GetAttribs().mBaseAttribs.mCOMOffset,
                         lpFullTrafficPhysics->GetTransform(),
                         lpFullTrafficPhysics->GetLinearVelocity(),
                         lpFullTrafficPhysics->GetAngularVelocity(),

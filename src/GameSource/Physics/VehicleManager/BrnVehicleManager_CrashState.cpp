@@ -439,7 +439,7 @@ namespace Vehicle
         VehicleOutputInterface* lpVehicleOutputInterface,
         Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        VehicleGuiOutputMessages* lpGuiOutputMessages = &lpVehicleManagerOutputInterface->GetVehicleGuiOutputMessages();   // :8323
+        VehicleGuiOutputMessages* lpGuiOutputMessages = lpVehicleManagerOutputInterface->GetVehicleGuiOutputMessages();   // :8323
         EActiveRaceCarIndex leActiveRaceCarIndex;   // :8326
 
         for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)   // :8327
@@ -474,7 +474,7 @@ namespace Vehicle
 
                 if (lfNewDuration >= KF_GRIND_SECONDS_TO_MESSAGE && lfOldDuration < KF_GRIND_SECONDS_TO_MESSAGE)   // :8364
                 {
-                    lpVehicleOutputInterface->GetAggressiveDrivingFlags().mbPlayerWonGrindingThisFrame = true;   // :8366
+                    lpVehicleOutputInterface->GetAggressiveDrivingFlags()->mbPlayerWonGrindingThisFrame = true;   // :8366
                     lpGuiOutputMessages->mbPlayerGrindingOther = true;                                           // :8367
                 }
 
@@ -514,7 +514,7 @@ namespace Vehicle
 
                 if (lfNewDuration >= KF_GRIND_SECONDS_TO_MESSAGE && lfOldDuration < KF_GRIND_SECONDS_TO_MESSAGE)   // :8416
                 {
-                    lpVehicleOutputInterface->GetAggressiveDrivingFlags().mbPlayerLostGrindingThisFrame = true;   // :8418
+                    lpVehicleOutputInterface->GetAggressiveDrivingFlags()->mbPlayerLostGrindingThisFrame = true;   // :8418
                     lpGuiOutputMessages->mbOtherGrindingPlayer = true;                                            // :8419
                 }
 
@@ -546,7 +546,7 @@ namespace Vehicle
                     mafRubbingDurationSeconds[leActiveRaceCarIndex] += lfSimTimerTimeStep;   // :8462
                     if (mafRubbingDurationSeconds[leActiveRaceCarIndex] >= KF_RUBBING_SECONDS_TO_MESSAGE)   // :8465
                     {
-                        lpVehicleOutputInterface->GetAggressiveDrivingFlags().mbRubbingThisFrame = true;   // :8467
+                        lpVehicleOutputInterface->GetAggressiveDrivingFlags()->mbRubbingThisFrame = true;   // :8467
                         lpGuiOutputMessages->mbRubbing = true;                                             // :8468
                         mafRubbingDurationSeconds[leActiveRaceCarIndex] = 0.0f;                            // :8473
                     }

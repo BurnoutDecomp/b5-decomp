@@ -482,7 +482,7 @@ void StuntManager::OnPropHit(uint16_t luZoneId, uint16_t luPropId, Vector3 lPosi
 {
     s32 liTriggerIndex = 0;
 
-    while (liTriggerIndex < static_cast<s32>(mpTriggerQueryManager->GetActiveTriggerCount()))
+    while (liTriggerIndex < mpTriggerQueryManager->GetActiveTriggerCount())
     {
         const u16 luTriggerIndex = mpTriggerQueryManager->GetActiveTrigger(liTriggerIndex);
         const BrnTrigger::TriggerRegion* lpTriggerRegion = mpTriggerQueryManager->GetTriggerData()->GetRegion(luTriggerIndex);

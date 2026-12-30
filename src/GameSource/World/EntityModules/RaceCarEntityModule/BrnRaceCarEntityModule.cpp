@@ -6795,7 +6795,7 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
     // The skinned models' verlet offsets (0x822E8E54..0x822E8F84).
     for( luCount = 0; luCount < static_cast<u32>( lpDeformationOutputInterfaceForEntityModules->GetNumSkinnedModels() ); ++luCount )
     {
-        const BrnPhysics::Deformation::SkinData* lpSkinData = &lpDeformationOutputInterfaceForEntityModules->GetSkinData( luCount );       // :5603
+        const BrnPhysics::Deformation::SkinData* lpSkinData = lpDeformationOutputInterfaceForEntityModules->GetSkinData( luCount );       // :5603
 
         if( lpSkinData->mEntityId.GetOwner() == E_ENTITYTYPE_RACECAR )
         {

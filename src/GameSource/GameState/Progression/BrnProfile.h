@@ -940,7 +940,7 @@ public:
     void SetBestBurnoutChain(u32 luBestBurnoutChain) { muBestNewBurnoutChainScore = luBestBurnoutChain; }   // DWARF :850, PS3 h:2631
     s32  GetCompletedBarrelRolls() const      { return miCompletedBarrelRolls; }         // +588
     f32  GetCompletedAirSpinAngle() const     { return mfCompletedAirSpinAngle; }        // +592 (lfs)
-    f32  GetCompletedDriftDistance() const    { return mfCompletedDriftDistance; }       // +600 (lfs)
+    s32  GetCompletedDriftDistance() const    { return static_cast<s32>(mfCompletedDriftDistance); }       // +600 (lfs)
     f32  GetOncomingDistance() const          { return mfOncomingDistance; }             // +604 (lfs)
     f32  GetAirMaximum() const                { return mfAirMaximum; }                   // +608 (lfs)
     // ⭐ [boost-ticker wave 2026-09-14] The two "keep the session best" writers, DWARF

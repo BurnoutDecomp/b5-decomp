@@ -113,8 +113,7 @@ void TriangleCollisionManager::ProcessAddPolySoupListEvents(
         // AddList ignores its argument (only bumps the map's active count); the X360 still
         // computes the PolygonSoupList* from the freshly-stored handle and passes it.
         mPolySoupListSpacialMap.AddList(
-            *reinterpret_cast<const CgsGeometric::PolygonSoupList* const*>(
-                mpaPolySoupListHandles[miNumSoupListsAdded].mpResourceMemory));
+            static_cast<const CgsGeometric::PolygonSoupList*>(mpaPolySoupListHandles[miNumSoupListsAdded].GetResource()->GetMemoryResource()));
 
         ++miNumSoupListsAdded;
         lbNeedToRebuild = lbNeedToRebuild || lEvent.mbRebuildSpacialPartitioning;

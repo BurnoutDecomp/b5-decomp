@@ -671,7 +671,7 @@ namespace CgsGui
                     {
                         CgsResource::ResourceHandle lResourceHandle = lBundle.mResourceHandle;
                         void* const* lppResourceMemory =
-                            static_cast<void* const*>(lResourceHandle.mpResourceMemory);
+                            reinterpret_cast<void* const*>(lResourceHandle.GetResource());
                         CGS_ASSERT_STREAM_AT(lppResourceMemory != 0,
                                    "Invalid resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 628);
                         CGS_ASSERT_STREAM_AT(*lppResourceMemory != 0,

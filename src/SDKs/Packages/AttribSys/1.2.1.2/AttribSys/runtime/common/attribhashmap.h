@@ -333,41 +333,30 @@ namespace Attrib
 // muCapacity (lhz r9,4).
 inline unsigned int Attrib::HashMap::FindIndex(u64 luKey) const
 {
-    if (muCount != 0)
+    // DWARF attribhashmap.h:489 .. :491: table, actualIndex, searchLen / maxSearchlen; the PS3 shows KeyIndex, MaxSearch and
+    // WrapIndex inside (:486 .. :499).
+    if (muCount == 0)
+        return muCapacity;
+
+    Node* table = mpBuckets;
+    unsigned int actualIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
+    unsigned int searchLen = 0;
+    unsigned int maxSearchlen = table[actualIndex].MaxSearch();
+    while (searchLen < maxSearchlen && table[actualIndex].GetKey() != luKey)
     {
-        u32 luStep = 0;
-        Bucket* lpBuckets = mpBuckets;
-
-        u32 luIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
-
-        const u8 lu8SearchLen = lpBuckets[luIndex].mu8SearchLen;
-        if (lu8SearchLen != 0)
-        {
-            do
-            {
-                if (lpBuckets[luIndex].GetKey() == luKey)
-                    break;
-
-                CGS_ASSERT_AT(lpBuckets[luIndex].IsValid(), "Table invariant is broken.", CGS_ARTIST_ATTRIBHASHMAP_H_FILE, 494);
-
-                luIndex = (luIndex + 1) % muCapacity;
-                ++luStep;
-            }
-            while (luStep < lu8SearchLen);
-        }
-
-        if (lpBuckets[luIndex].GetKey() == luKey)
-            return luIndex;
+        CGS_ASSERT_AT(table[actualIndex].IsValid(), "Table invariant is broken.", CGS_ARTIST_ATTRIBHASHMAP_H_FILE, 494);
+        actualIndex = HashMapTablePolicy::WrapIndex(actualIndex + 1, muCapacity, mu8KeyShift);
+        ++searchLen;
     }
-    return muCapacity;
+    return table[actualIndex].GetKey() == luKey ? actualIndex : muCapacity;
 }
 
 // Return the key stored at a bucket index, asserting the index maps to a live
 // bucket first. A free bucket (flag bit clear) reads back key 0.
 inline u64 Attrib::HashMap::GetKeyAtIndex(u32 luIndex) const
 {
-    const bool lbValid = luIndex < muCapacity && mpBuckets[luIndex].IsValid();
-    CGS_ASSERT_AT(lbValid, "Attrib::HashMap invalid index used.",
+    // The PS3 shows ValidIndex (:417) inside the assert of :418.
+    CGS_ASSERT_AT(ValidIndex(luIndex), "Attrib::HashMap invalid index used.",
         CGS_ARTIST_ATTRIBHASHMAP_H_FILE,
         418 /* ARTIST 0x828026C0 */);
     return mpBuckets[luIndex].GetKey();

@@ -208,7 +208,7 @@ namespace Vehicle
         // above: VehicleManager::ApplyShunt/ApplySlam @0x8261A5F4/@0x8261A79C reach this queue by
         // raw offset (`lwz r11,8(r31) ; addi r4,r11,0x2310`) from what is friend/same-TU context
         // on the console. No field reordered or retyped.
-        ImpactEventQueue& GetImpactEventQueue() { return mImpactEventQueue; }
+        ImpactEventQueue* GetImpactEventQueue() { return &mImpactEventQueue; }
 
         // The read twin. NetworkAggressiveDrivingManager reads the impacts through the
         // read-locked post-simulation buffer.
@@ -236,7 +236,7 @@ namespace Vehicle
         // VehicleManager::UpdateAggressiveDriving @0x82640690, which the console emits as direct
         // byte stores at +0x6C02/+0x6C03/+0x6C04 (mbPlayerWonGrindingThisFrame /
         // mbPlayerLostGrindingThisFrame / mbRubbingThisFrame) -- same-TU member access on console.
-        AggressiveDrivingFlags& GetAggressiveDrivingFlags() { return mAggressiveDrivingFlags; }
+        AggressiveDrivingFlags* GetAggressiveDrivingFlags() { return &mAggressiveDrivingFlags; }
         // DWARF BrnVehicleOutputInterface.h:109 -- the const overload (a pointer there). Read by
         // RaceCarEntityModule::CopyAggressiveDrivingDataFromPhysics through the post-physics input buffer's const accessor.
         const AggressiveDrivingFlags* GetAggressiveDrivingFlags() const { return &mAggressiveDrivingFlags; }
@@ -510,7 +510,7 @@ namespace Vehicle
         // bytes for VehicleManager::UpdateAggressiveDriving @0x82640690, which the console emits
         // as direct byte stores at +0x79C/+0x79D/+0x79E (mbPlayerGrindingOther /
         // mbOtherGrindingPlayer / mbRubbing).
-        VehicleGuiOutputMessages& GetVehicleGuiOutputMessages() { return mVehicleGuiOutputMessages; }
+        VehicleGuiOutputMessages* GetVehicleGuiOutputMessages() { return &mVehicleGuiOutputMessages; }
 
         // ADDITIVE 2026-09-09 (gate wave, lane 03), same family and same evidence as the
         // Get*EventQueue accessors above: PhysicalTrafficManager::

@@ -589,7 +589,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEvent
     {
         const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
         // The message names InGameMessageRenderer in the console's own text (0x820577D8).
-        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
+        CGS_ASSERT_STREAM_AT(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource() != 0,
                              "Invalid resource data sent InGameMessageRenderer::RecvEvent", CGS_ARTIST_FILE, 491);
         if (lpLoadNotification->meRequestType == KI_REQUESTTYPE_FONTDATA)
         {

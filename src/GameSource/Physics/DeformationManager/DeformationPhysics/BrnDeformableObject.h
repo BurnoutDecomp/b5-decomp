@@ -402,7 +402,7 @@ namespace Deformation
         {
             // Evidence: ARTIST 0x825DB154 `lwz r10,0x50(r1)` then 0x825DB158 `lwz r9,0(r10)` (one load through the
             // handle's resource memory), the same resolve as DeformableObject::Prepare 0x826421C0.
-            mpDeformationSpec = *reinterpret_cast<const StreamedDeformationSpec* const*>(lHandle.mpResourceMemory);
+            mpDeformationSpec = static_cast<const StreamedDeformationSpec*>(lHandle.GetResource()->GetMemoryResource());
         }
         // :361 / :365 / :370 -- header-inline in the console build (ARTIST keeps no out-of-line copy: the
         // attached body is read straight from mVehicleBody, e.g. DeformationDebugComponent::CompressSelectedRig

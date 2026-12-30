@@ -776,8 +776,7 @@ namespace CgsGui
         case 6:
         case 7:
         {
-            AptDataHeader* lpHeader = *static_cast<AptDataHeader* const*>(
-                lpLoadNotification->mResourceHandle.mpResourceMemory);
+            AptDataHeader* lpHeader = static_cast<AptDataHeader*>(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource());
             lpHeader->meCurrentState = AptDataHeader::E_APTDATASTATE_LOADED;
             mAptAux.mAptDataHandler.AddAptData(lpHeader);
             break;
@@ -786,8 +785,7 @@ namespace CgsGui
         case 12:  // the localised-text bundle (the language string table)
         {
             CgsResource::LanguageResource* lpLanguageResource =
-                *static_cast<CgsResource::LanguageResource* const*>(
-                    lpLoadNotification->mResourceHandle.mpResourceMemory);
+                static_cast<CgsResource::LanguageResource*>(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource());
             CGS_ASSERT_AT(lpLanguageResource != 0 && lpLanguageResource->muSize != 0,
                        "Language Resource pointer is null in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 798);
             mLanguageManager.LoadStringTable(*lpLanguageResource);

@@ -16,7 +16,7 @@ namespace CgsResource
 
     struct ResourceHandle
     {
-        void* mpResourceMemory;
+        SmallResource* mpResourceMemory;   // DWARF h:112 (Resource *; Resource = SmallResource, h:59)
         Entry* mpSourceEntry;
 
         // DWARF h:55 / h:58.
@@ -26,7 +26,7 @@ namespace CgsResource
         // CgsResourceHandle.h:93 (DWARF). The resource's identity hash, read from the
         // source pool entry. Out-of-line in the X360 ARTIST build (@0x828D8438); declared
         // here, defined in CgsResourceHandle.cpp.
-        ID GetResourceId() const;   SmallResource* GetResource() const { return static_cast<SmallResource*>(mpResourceMemory); }   // DWARF h:64 (Resource = SmallResource, h:59)
+        ID GetResourceId() const;   SmallResource* GetResource() const { return mpResourceMemory; }   // DWARF h:64 (Resource = SmallResource, h:59)
 
         // CgsResourceHandle.h:61 (DWARF Construct(ResourceHandle::Resource*, Entry*)); the
         // inline body sits at h:220-221. DecFIGS Pool::InitManagementData (PS3 0xCE3C5C) runs
@@ -95,11 +95,8 @@ namespace CgsResource
     // i.e. mpResourceMemory points at the SmallResource and the accessor returns the
     // SmallResource's first dword (its main-memory resource, SmallResource::
     // GetMemoryResource()) reinterpreted as ResourceType*. The null guard tests that
-    // inner pointer ("it has no main memory resource"). GetMemoryResource() is
-    // out-of-line (its own TU), so the build inlined it to the raw load reproduced
-    // below; modelling it as the direct deref keeps both the semantics and the
-    // inline shape. mpResourceMemory is kept as void* (the committed ResourceHandle
-    // field type) and reinterpret_cast through.
+    // inner pointer ("it has no main memory resource"). DWARF lists GetResource and
+    // GetMemoryResource inside operator->.
     //
     // *** FLAG — COMMITTED-TYPE DIVERGENCE (do NOT silently swap) ***
     // GameShared/GameClasses/Fonts/CgsFont.h ALSO defines a
@@ -132,7 +129,7 @@ namespace CgsResource
         // decfigs_inlining attributes the copy to h:370 with Construct's body h:220/221).
         SafeResourceHandle<ResourceType>& operator=(const ResourceHandle& lrHandle)
         {
-            Construct(static_cast<SmallResource*>(lrHandle.mpResourceMemory), lrHandle.mpSourceEntry);
+            Construct(lrHandle.mpResourceMemory, lrHandle.mpSourceEntry);
             return *this;
         }
 
@@ -141,7 +138,7 @@ namespace CgsResource
         // stores the handle as two lwz / stw pairs where a trivial copy is one ld / std).
         SafeResourceHandle<ResourceType>& operator=(const SafeResourceHandle<ResourceType>& lrHandle)
         {
-            Construct(static_cast<SmallResource*>(lrHandle.mpResourceMemory), lrHandle.mpSourceEntry);
+            Construct(lrHandle.mpResourceMemory, lrHandle.mpSourceEntry);
             return *this;
         }
 

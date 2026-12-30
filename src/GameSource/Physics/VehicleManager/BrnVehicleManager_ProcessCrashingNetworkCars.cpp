@@ -134,7 +134,7 @@ namespace Vehicle
                     maRaceCarVehicles[leDriverActiveRaceCarIndex].SetLinearVelocity(lpControls->mLinearVelocity);
                     maRaceCarVehicles[leDriverActiveRaceCarIndex].SetAngularVelocity(Vector3(0.0f, 0.0f, 0.0f));
                     maRaceCarVehicles[leDriverActiveRaceCarIndex].SetMass(
-                        maRaceCarVehicles[leDriverActiveRaceCarIndex].GetAttribs()->mBaseAttribs.GetMass());
+                        maRaceCarVehicles[leDriverActiveRaceCarIndex].GetAttribs().mBaseAttribs.GetMass());
 
                     // The X360 unity inlines VehicleManager::PhysicallyUncrashRaceCar (DWARF
                     // BrnVehicleManager.cpp:7183; PS3 calls it here with lbResetDeformation = true).

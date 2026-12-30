@@ -133,8 +133,7 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
         // The handle's resource memory is the SmallResource slot whose first word is the
         // main-memory texture (the committed SafeResourceHandle double-deref idiom).
         renderengine::Texture* lpColourCalibrationTexture =
-            *reinterpret_cast<renderengine::Texture* const*>(
-                mColourCalibrationTextureHandle.mpResourceMemory);
+            static_cast<renderengine::Texture*>(mColourCalibrationTextureHandle.GetResource()->GetMemoryResource());
         CGS_ASSERT_AT(NULL != lpColourCalibrationTexture, "NULL != lpColourCalibrationTexture", CGS_ARTIST_FILE, 155);
 
         // ARTIST8246AC6C..CCD: address UVW=2, all filters=0.

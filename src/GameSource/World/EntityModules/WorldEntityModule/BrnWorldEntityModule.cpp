@@ -1538,7 +1538,7 @@ WorldEntityModule::PrepareMassive( WorldEntityIO::OutputBuffer_Prepare* lpOutput
             const CgsResource::Events::AcquireResourceResponse* lpResponse =
                 static_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEventData );
             const CgsResource::ResourceHandle lHandle = lpResponse->GetHandle();       // copied whole: 0x822F96FC..0x822F9708
-            if ( !mMassive.Prepare( *static_cast<BrnMassive::MassiveLookupTable**>( lHandle.mpResourceMemory ) ) )
+            if ( !mMassive.Prepare( static_cast<BrnMassive::MassiveLookupTable*>(lHandle.GetResource()->GetMemoryResource()) ) )
             {
                 return false;
             }

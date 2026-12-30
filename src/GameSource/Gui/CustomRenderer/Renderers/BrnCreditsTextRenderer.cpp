@@ -111,7 +111,7 @@ void CreditsTextRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventT
     case 14:
     {
         const CgsGui::GuiEventLoadNotification* lpLoadNotification = static_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
-        CGS_ASSERT_STREAM_AT(*static_cast<void* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory) != 0,
+        CGS_ASSERT_STREAM_AT(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource() != 0,
                              "Invalid resource data sent AboveCarRenderer::RecvEvent", CGS_ARTIST_FILE, 162);
         if (lpLoadNotification->meRequestType == 16)
         {
@@ -142,7 +142,7 @@ void CreditsTextRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventT
         else if (lpLoadNotification->meRequestType == 11 && lpLoadNotification->muLoadRequestId == 203)
         {
             renderengine::Texture2D* lpTexture =
-                *static_cast<renderengine::Texture2D* const*>(lpLoadNotification->mResourceHandle.mpResourceMemory);
+                static_cast<renderengine::Texture2D*>(lpLoadNotification->mResourceHandle.GetResource()->GetMemoryResource());
             CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 200);
             renderengine::TextureState::Parameters lTextureStateParams;
             lTextureStateParams.SetTexture(lpTexture);

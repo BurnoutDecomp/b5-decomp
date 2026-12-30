@@ -365,7 +365,7 @@ namespace Vehicle
                 mauImpactScore[liOtherIndex] = lInfo.muImpactScore;
                 mPlayerWonImpact.SetBitToBool(liOtherIndex, lInfo.mbPlayerWonImpact);
 
-                AggressiveDrivingFlags* lpAggressiveDrivingFlags = &lpVehicleOutputInterface->GetAggressiveDrivingFlags();
+                AggressiveDrivingFlags* lpAggressiveDrivingFlags = lpVehicleOutputInterface->GetAggressiveDrivingFlags();
                 lpAggressiveDrivingFlags->mbPlayerWonSlamThisFrame |= lInfo.mbPlayerWonImpact;
                 lpAggressiveDrivingFlags->mbPlayerLostSlamThisFrame |= !lInfo.mbPlayerWonImpact;
 
@@ -2841,7 +2841,7 @@ namespace Vehicle
             static_cast<u64>(maRaceCarHandlingBodyIDs[liVehicleIndex]),
             GetGlobalEntityIDFromPhysicsEntityID(maRaceCarHandlingBodyIDs[liVehicleIndex].GetEntityId()),
             &maRaceCarVehicles[liVehicleIndex],
-            maRaceCarVehicles[liVehicleIndex].GetAttribs()->mBaseAttribs.mCOMOffset,
+            maRaceCarVehicles[liVehicleIndex].GetAttribs().mBaseAttribs.mCOMOffset,
             lInitialWorldSpaceTransform,
             Vector3(0.0f, 0.0f, 0.0f),
             Vector3(0.0f, 0.0f, 0.0f),
@@ -4021,8 +4021,7 @@ namespace Vehicle
 
             CGS_ASSERT_AT(maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != 0,
                           "maRaceCarModelHandles[leActiveRaceCarIndex].GetResource() != NULL", CGS_ARTIST_FILE, 1324);
-            lpDeformationModel = *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
-                maRaceCarModelHandles[leActiveRaceCarIndex].mpResourceMemory);
+            lpDeformationModel = static_cast<Deformation::StreamedDeformationSpec*>(maRaceCarModelHandles[leActiveRaceCarIndex].GetResource()->GetMemoryResource());
             lpDeformationModel->TransformToNewCOMSpace(lVehicleAttribs.mBaseAttribs.mCOMOffset);
             CGS_ASSERT_AT(lpDeformationModel != 0, "lpDeformationModel != NULL", CGS_ARTIST_FILE, 1329);
 

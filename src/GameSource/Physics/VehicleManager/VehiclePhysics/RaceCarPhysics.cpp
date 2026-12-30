@@ -480,7 +480,7 @@ namespace Vehicle
 
     f32 RaceCarPhysics::GetShowtimeDeformationScale() const
     {
-        return vpu::Clamp(GetAttribs()->mBaseAttribs.GetMass() * KVF_GETSHOWTIMEDEFORMATIONSCALE_MASSSCALE,
+        return vpu::Clamp(GetAttribs().mBaseAttribs.GetMass() * KVF_GETSHOWTIMEDEFORMATIONSCALE_MASSSCALE,
                           KVF_GETSHOWTIMEDEFORMATIONSCALE_MIN_SCALE,
                           KVF_GETSHOWTIMEDEFORMATIONSCALE_MAX_SCALE);
     }

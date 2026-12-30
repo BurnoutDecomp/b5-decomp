@@ -2622,7 +2622,7 @@ void StreetManager::SetupParRivals( const TriggerQueryManager* lpTriggerQueryMan
     // ARTIST dereferences the acquired Districts resource without a null test (0x8233F5BC..
     // 0x8233F5F4); StuntManager::Prepare acquires it before StreetManager::Prepare2 runs.
     const CgsResource::BinaryFileResource* lpBinaryFileResource =
-        *reinterpret_cast<const CgsResource::BinaryFileResource* const*>( mDistrictMapResourceHandle.mpResourceMemory );
+        static_cast<const CgsResource::BinaryFileResource*>(mDistrictMapResourceHandle.GetResource()->GetMemoryResource());
 
     CgsWorld::WorldMap2D lWorldMap;
     lWorldMap.Construct( lpBinaryFileResource->GetData(),

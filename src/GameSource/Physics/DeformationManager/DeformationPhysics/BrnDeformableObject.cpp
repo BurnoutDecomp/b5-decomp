@@ -973,7 +973,7 @@ namespace Deformation
     {
         mHandlingBodyID = lEvent.mHandlingBodyID;
         mGlobalEntityId = lEvent.mGlobalEntityId;
-        mpDeformationSpec = *reinterpret_cast<const StreamedDeformationSpec* const*>(lEvent.mModelHandle.mpResourceMemory);
+        mpDeformationSpec = static_cast<const StreamedDeformationSpec*>(lEvent.mModelHandle.GetResource()->GetMemoryResource());
         mi16NumPhysicalParts = 0;
         mi16NumHingedParts = 0;
         mu16DeformableObjectIndex = lu16DeformableObjectIndex;
@@ -1036,7 +1036,7 @@ namespace Deformation
 
         CGS_ASSERT_AT(mVehicleBody.GetVehiclePhysics() != NULL, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 402);
         const Vehicle::VehicleAttribs::VehicleBaseAttribs* lpBaseAttribs =
-            &mVehicleBody.GetVehiclePhysics()->GetAttribs()->mBaseAttribs;
+            &mVehicleBody.GetVehiclePhysics()->GetAttribs().mBaseAttribs;
         const VecFloat lvfDriveTimeDeformLimitX = lpBaseAttribs->mDrivetimeDeformLimits.GetX();
         const VecFloat lvfDriveTimeDeformLimitNegY = lpBaseAttribs->mDrivetimeDeformLimits.GetY();
         const VecFloat lvfDriveTimeDeformLimitPosZ = lpBaseAttribs->mDrivetimeDeformLimits.GetZ();
@@ -1916,7 +1916,7 @@ namespace Deformation
 
             if ( !lLocalImpulseParams.mbWorldContact )
             {
-                VecFloat lvfImpulseScale = mVehicleBody.GetVehiclePhysics()->GetAttribs()->mCollisionAttribs.GetCarAngularImpulseScale();   // :1524
+                VecFloat lvfImpulseScale = mVehicleBody.GetVehiclePhysics()->GetAttribs().mCollisionAttribs.GetCarAngularImpulseScale();   // :1524
                 lAngularImpulse = lAngularImpulse * lvfImpulseScale;
                 lLinearImpulse = lLinearImpulse * lvfImpulseScale;
             }
@@ -2005,7 +2005,7 @@ namespace Deformation
             // of mpAttribs+0x70) and GetSpeedMPHOnLastCrash() (:681, lane x of +0xEF0), VecFloat operator- and operator>.
             else if (lpVehicle->IsCrashing() &&                  // lbz 0x710 ; beq
                      lpVehicle->mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX() >
-                     VecFloat(lpVehicle->GetAttribs()->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetZ())
+                     VecFloat(lpVehicle->GetAttribs().mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.GetZ())
                          - KVF_SPEED_BELOW_MAX_FOR_EXTREME_DEFORMATION)
                 meAbsorptionSet = E_ABSORPTIONSET_PLAYER_EXTREME_CRASH;   // +26460 = 2
             else
@@ -4188,7 +4188,7 @@ namespace Deformation
 
 		CGS_ASSERT_AT(mVehicleBody.GetVehiclePhysics() != 0, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 4075);
 
-		const BrnPhysics::Vehicle::VehicleAttribs::VehicleBaseAttribs* lpBaseAttribs = &mVehicleBody.GetVehiclePhysics()->GetAttribs()->mBaseAttribs;   // :4069
+		const BrnPhysics::Vehicle::VehicleAttribs::VehicleBaseAttribs* lpBaseAttribs = &mVehicleBody.GetVehiclePhysics()->GetAttribs().mBaseAttribs;   // :4069
 		VecFloat lvfDriveTimeDeformLimitX = lpBaseAttribs->GetDriveTimeDeformLimitX();          // :4070
 		VecFloat lvfDriveTimeDeformLimitNegY = lpBaseAttribs->GetDriveTimeDeformLimitNegY();    // :4071
 		VecFloat lvfDriveTimeDeformLimitPosZ = lpBaseAttribs->GetDriveTimeDeformLimitPosZ();    // :4072
@@ -4455,7 +4455,7 @@ namespace Deformation
                 lOutputMatrix = lpLocator->mLocatorMatrix;
                 lOutputMatrix.Pos() += maVerletOffsets_Scratch[lpLocator->mu8SkinPoint].GetVector3();
                 Matrix44Affine::InParam lPartMat = maIKParts[liPartIndex].GetPartGraphicsTransform();
-                lPosition = mpDeformationSpec->mMeshOffset - GetVehiclePhysics()->GetAttribs()->mBaseAttribs.mCOMOffset
+                lPosition = mpDeformationSpec->mMeshOffset - GetVehiclePhysics()->GetAttribs().mBaseAttribs.mCOMOffset
                             - lPartMat.Pos();
                 lOutputMatrix.Pos() += lPosition;
 

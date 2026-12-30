@@ -1877,7 +1877,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
                 }
                 if (mCalibrationTextureHandle != CgsResource::NULLResourceHandle)
                 {
-                    lpCalibrationTexture = *static_cast<renderengine::Texture**>(mCalibrationTextureHandle.mpResourceMemory);
+                    lpCalibrationTexture = static_cast<renderengine::Texture*>(mCalibrationTextureHandle.GetResource()->GetMemoryResource());
                 }
             }
             lPostFX.Render(mAllocatedRenderTargets, lpWorkBuffer->GetRenderTarget(),
