@@ -200,8 +200,8 @@ struct CsisCommandQueue
 
     // DWARF CgsAemsFactory.h:240: the member template posting a typed command (ARTIST
     // decorations ??$?6V<Command>@...@CsisCommandQueue@...@QAAAAV012@ABV<Command>@12@@Z,
-    // instances 0x826C64A0 / 0x826C6550 / 0x826C6600 / 0x826C66B0). Defined, with its four
-    // explicit instantiations, in AEMS/CgsCsisCommandQueue.cpp.
+    // instances 0x826C64A0 / 0x826C6550 / 0x826C6600 / 0x826C66B0). Defined in
+    // AEMS/CgsCsisCommandQueue.h.
     template <typename T>
     CsisCommandQueue& operator<<(const T& lCommand);
 };

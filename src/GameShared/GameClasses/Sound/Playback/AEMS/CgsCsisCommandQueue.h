@@ -5,6 +5,9 @@
 
 #include "GameShared/GameClasses/Sound/Playback/CgsCommandQueue.h"
 #include "SDKs/Csis/CsisClassHandle.h"   // Csis::ClassHandle
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed overflow assert
 
 #include "types.hpp" // std::uintptr_t
 
@@ -12,7 +15,7 @@
 // CgsSound::Playback::CsisCommandQueue -- the typed enqueue (operator<<) family.
 //   GameShared/GameClasses/Sound/Playback/aems/CgsAemsFactory.h (DWARF/source home;
 //   the X360 overflow assert fires from CgsAemsFactory.h:248) +
-//   GameShared/GameClasses/Sound/Playback/AEMS/CgsCsisCommandQueue.cpp (this TU).
+//   its template body below.
 //
 // This TU homes the four explicit instantiations of the free operator<< that posts a
 // fixed-size CSIS command record onto a CsisCommandQueue. Reconstructed from
@@ -180,10 +183,24 @@ inline CsisUpdateCommand::CsisUpdateCommand(uintptr_t luCommandCount,
         "E_CSIS_COMMAND_UPDATE == GetCommandType()",
             CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 221);
 }
-#undef CGS_ARTIST_CGSAEMSFACTORY_H_FILE
 
-// CsisCommandQueue::operator<< <T> (DWARF CgsAemsFactory.h:240) is a member template
-// declared in CgsCommandQueue.h and instantiated in CgsCsisCommandQueue.cpp.
+// CgsAemsFactory.h:240: post the record's words on the ring. The body stands in this header as in the original (its assert names it), so the
+// callers' unit knows it: AemsPlayerVoice's constructor 0x826DA1E8. ARTIST's copies: SetClassHandle 0x826C64A0 (5 words), Update 0x826C6550
+// (3), Create 0x826C6600 (4), Release 0x826C66B0 (2).
+template <typename T>
+CsisCommandQueue& CsisCommandQueue::operator<<(const T& lCommand)
+{
+    // DWARF local lbResult (CgsAemsFactory.h:244); the overflow assert streams its message (:248).
+    bool lbResult = mQueue.PostCommand(
+        static_cast<unsigned int>(sizeof(T) / sizeof(uintptr_t)),
+        lCommand.AsCommand());
+
+    CGS_ASSERT_STREAM_AT(lbResult, "Possibly need to increase CsisCommandQueue::E_QUEUE_LENGTH",
+                         CGS_ARTIST_CGSAEMSFACTORY_H_FILE, 248);
+
+    return *this;
+}
+#undef CGS_ARTIST_CGSAEMSFACTORY_H_FILE
 
 } // namespace Playback
 } // namespace CgsSound

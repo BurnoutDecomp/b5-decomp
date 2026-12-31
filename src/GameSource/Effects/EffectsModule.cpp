@@ -2611,93 +2611,98 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         liNumEvents = NumRecordedGlassEvents(mEffectsSerialiser.GetStaticLayout());
     }
 
-    for (s32 lnEventLoop = 0; lnEventLoop < liNumEvents; ++lnEventLoop)
+    // A test of its own: ARTIST has it in front of the counter's set-up (0x822974B8 against 0x822974C4), and the PS3 tests the length on
+    // :2798 while the counter is declared on :2800.
+    if (liNumEvents > 0)
     {
-        bool lbIsRaceCar;
-        bool lbIsTrafficCar;
-        bool lbRaceCarIsCrashing = false;
-        BrnPhysics::Deformation::GlassSmashOrCrackEvent lGlassEvent;
-
-        if (!mEffectsSerialiser.IsPlaying())
+        for (s32 lnEventLoop = 0; lnEventLoop < liNumEvents; ++lnEventLoop)
         {
-            lGlassEvent = lpCrashOrCrackQueue->GetEvent(lnEventLoop);
-            if (lGlassEvent.meNewState != BrnPhysics::Deformation::E_GLASS_STATE_SMASHED || lGlassEvent.mbDontPlaySmashEffect)
+            bool lbIsRaceCar;
+            bool lbIsTrafficCar;
+            bool lbRaceCarIsCrashing = false;
+            BrnPhysics::Deformation::GlassSmashOrCrackEvent lGlassEvent;
+
+            if (!mEffectsSerialiser.IsPlaying())
             {
-                continue;
+                lGlassEvent = lpCrashOrCrackQueue->GetEvent(lnEventLoop);
+                if (lGlassEvent.meNewState != BrnPhysics::Deformation::E_GLASS_STATE_SMASHED || lGlassEvent.mbDontPlaySmashEffect)
+                {
+                    continue;
+                }
+                if (mEffectsSerialiser.IsRecording())
+                {
+                    mEffectsSerialiser.GetStaticLayout()->SetGlassEventData(
+                        lGlassEvent.mVehicleEntityId, lGlassEvent.mTransform,
+                        lGlassEvent.maCorners[0], lGlassEvent.maCorners[1], lGlassEvent.maCorners[2], lGlassEvent.maCorners[3],
+                        lGlassEvent.mNormal, lGlassEvent.mLinearVelocity);
+                }
             }
-            if (mEffectsSerialiser.IsRecording())
+            else
             {
-                mEffectsSerialiser.GetStaticLayout()->SetGlassEventData(
-                    lGlassEvent.mVehicleEntityId, lGlassEvent.mTransform,
-                    lGlassEvent.maCorners[0], lGlassEvent.maCorners[1], lGlassEvent.maCorners[2], lGlassEvent.maCorners[3],
-                    lGlassEvent.mNormal, lGlassEvent.mLinearVelocity);
+                // The id out-parameter is the layout's raw word: EntityId's single member is uint32_t mId (DWARF CgsEntityId.h:103).
+                mEffectsSerialiser.GetStaticLayout()->GetGlassEventData(
+                    static_cast<u8>(lnEventLoop), reinterpret_cast<u32*>(&lGlassEvent.mVehicleEntityId), &lGlassEvent.mTransform,
+                    &lGlassEvent.maCorners[0], &lGlassEvent.maCorners[1], &lGlassEvent.maCorners[2], &lGlassEvent.maCorners[3],
+                    &lGlassEvent.mNormal, &lGlassEvent.mLinearVelocity);
             }
-        }
-        else
-        {
-            // The id out-parameter is the layout's raw word: EntityId's single member is uint32_t mId (DWARF CgsEntityId.h:103).
-            mEffectsSerialiser.GetStaticLayout()->GetGlassEventData(
-                static_cast<u8>(lnEventLoop), reinterpret_cast<u32*>(&lGlassEvent.mVehicleEntityId), &lGlassEvent.mTransform,
-                &lGlassEvent.maCorners[0], &lGlassEvent.maCorners[1], &lGlassEvent.maCorners[2], &lGlassEvent.maCorners[3],
-                &lGlassEvent.mNormal, &lGlassEvent.mLinearVelocity);
-        }
 
-        lbIsRaceCar    = lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR;
-        lbIsTrafficCar = lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE;
-        if (lbIsRaceCar)
-        {
-            ActiveRaceCarData* lpActiveRaceCar = &maActiveRaceCarData[lGlassEvent.mVehicleEntityId.GetEntityIndex()];
-            lbRaceCarIsCrashing = lpActiveRaceCar->IsCrashing();
-        }
-
-        // Glass debris over the pane of a traffic car or a crashing race car.
-        if (lbIsTrafficCar || (lbIsRaceCar && lbRaceCarIsCrashing))
-        {
-            BurstAreaEmitParticles(lGlassEvent.maCorners, lGlassEvent.mNormal, lGlassEvent.mLinearVelocity,
-                                   BrnParticle::Native::eDebrisArray_Glass, lfCurrentTime,
-                                   1.0f, 1.75f, 320.0f);   // 0x82001C98, 0x82004F68, 0x820137D4
-        }
-
-        // Up to three shatter effects, three for each square metre.
-        const Vector3 lBminusA = lGlassEvent.maCorners[1] - lGlassEvent.maCorners[0];
-        const Vector3 lCminusA = lGlassEvent.maCorners[2] - lGlassEvent.maCorners[0];
-        const Vector3 lDminusA = lGlassEvent.maCorners[3] - lGlassEvent.maCorners[0];
-        const Vector3 lDminusB = lGlassEvent.maCorners[3] - lGlassEvent.maCorners[1];
-        const Vector3 lCrossABC = Cross(lBminusA, lCminusA);
-        const Vector3 lCrossACD = Cross(lCminusA, lDminusA);
-        const VecFloat lfArea = (Magnitude(lCrossABC) + Magnitude(lCrossACD)) * rw::math::vpu::GetVecFloat_Half();
-
-        const VecFloat lfEffectsPerMetreSq(3.0f);   // 0x8200DD24
-        VecFloat lfNumLionEffects = rw::math::vpu::Round(rw::math::vpu::Min(lfArea * lfEffectsPerMetreSq, VecFloat(3.0f)));
-
-        if (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One())
-        {
-            // The effects walk the longer midline of the pane, half a step in from the edge it starts on.
-            const Vector3 lWidth  = (lCminusA - lDminusB) * rw::math::vpu::GetVecFloat_Half();
-            const Vector3 lHeight = (lCminusA + lDminusB) * rw::math::vpu::GetVecFloat_Half();
-            const rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(MagnitudeSquared(lWidth), MagnitudeSquared(lHeight));
-
-            const Vector3 lStep   = rw::math::vpu::Select(lMask, lWidth, lHeight) / lfNumLionEffects;
-            const Vector3 lOffset = rw::math::vpu::Select(lMask, lDminusA, lBminusA);
-            Vector3 lSpawnPos = lGlassEvent.maCorners[0] + (lOffset + lStep) * rw::math::vpu::GetVecFloat_Half();
-
-            const Vector3 lZAxis = lGlassEvent.mNormal;
-            const Vector3 lXAxis = Normalize(Cross(rw::math::vpu::GetVector3_YAxis(), lZAxis));
-            const Vector3 lYAxis = Cross(lZAxis, lXAxis);
-
-            do
+            lbIsRaceCar    = lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR;
+            lbIsTrafficCar = lGlassEvent.mVehicleEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE;
+            if (lbIsRaceCar)
             {
-                const VecFloat lfRotationAngle(mRandom.RandomFloat(-3.14f, 3.14f));   // 0x820137DC, span 6.28f 0x820137D8
-                const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lfRotationAngle);
-                const Matrix44Affine lGlassEffectTransform(lXAxis * lSinCos.Y() + lYAxis * lSinCos.X(),
-                                                           lYAxis * lSinCos.Y() - lXAxis * lSinCos.X(),
-                                                           lZAxis,
-                                                           lSpawnPos);
-                mGlassSmashManager.FireGlassEffect(lGlassEffectTransform, lGlassEvent.mTransform, lGlassEvent.mVehicleEntityId, lfCurrentTime);
+                ActiveRaceCarData* lpActiveRaceCar = &maActiveRaceCarData[lGlassEvent.mVehicleEntityId.GetEntityIndex()];
+                lbRaceCarIsCrashing = lpActiveRaceCar->IsCrashing();
+            }
 
-                lfNumLionEffects -= rw::math::vpu::GetVecFloat_One();
-                lSpawnPos += lStep;
-            } while (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One());
+            // Glass debris over the pane of a traffic car or a crashing race car.
+            if (lbIsTrafficCar || (lbIsRaceCar && lbRaceCarIsCrashing))
+            {
+                BurstAreaEmitParticles(lGlassEvent.maCorners, lGlassEvent.mNormal, lGlassEvent.mLinearVelocity,
+                                       BrnParticle::Native::eDebrisArray_Glass, lfCurrentTime,
+                                       1.0f, 1.75f, 320.0f);   // 0x82001C98, 0x82004F68, 0x820137D4
+            }
+
+            // Up to three shatter effects, three for each square metre.
+            const Vector3 lBminusA = lGlassEvent.maCorners[1] - lGlassEvent.maCorners[0];
+            const Vector3 lCminusA = lGlassEvent.maCorners[2] - lGlassEvent.maCorners[0];
+            const Vector3 lDminusA = lGlassEvent.maCorners[3] - lGlassEvent.maCorners[0];
+            const Vector3 lDminusB = lGlassEvent.maCorners[3] - lGlassEvent.maCorners[1];
+            const Vector3 lCrossABC = Cross(lBminusA, lCminusA);
+            const Vector3 lCrossACD = Cross(lCminusA, lDminusA);
+            const VecFloat lfArea = (Magnitude(lCrossABC) + Magnitude(lCrossACD)) * rw::math::vpu::GetVecFloat_Half();
+
+            const VecFloat lfEffectsPerMetreSq(3.0f);   // 0x8200DD24
+            VecFloat lfNumLionEffects = rw::math::vpu::Round(rw::math::vpu::Min(lfArea * lfEffectsPerMetreSq, VecFloat(3.0f)));
+
+            if (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One())
+            {
+                // The effects walk the longer midline of the pane, half a step in from the edge it starts on.
+                const Vector3 lWidth  = (lCminusA - lDminusB) * rw::math::vpu::GetVecFloat_Half();
+                const Vector3 lHeight = (lCminusA + lDminusB) * rw::math::vpu::GetVecFloat_Half();
+                const rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(MagnitudeSquared(lWidth), MagnitudeSquared(lHeight));
+
+                const Vector3 lStep   = rw::math::vpu::Select(lMask, lWidth, lHeight) / lfNumLionEffects;
+                const Vector3 lOffset = rw::math::vpu::Select(lMask, lDminusA, lBminusA);
+                Vector3 lSpawnPos = lGlassEvent.maCorners[0] + (lOffset + lStep) * rw::math::vpu::GetVecFloat_Half();
+
+                const Vector3 lZAxis = lGlassEvent.mNormal;
+                const Vector3 lXAxis = Normalize(Cross(rw::math::vpu::GetVector3_YAxis(), lZAxis));
+                const Vector3 lYAxis = Cross(lZAxis, lXAxis);
+
+                do
+                {
+                    const VecFloat lfRotationAngle(mRandom.RandomFloat(-3.14f, 3.14f));   // 0x820137DC, span 6.28f 0x820137D8
+                    const Vector4 lSinCos = CgsNumeric::TrigFunctions<CgsNumeric::TrigBaseFunctions5>::SinCos(lfRotationAngle);
+                    const Matrix44Affine lGlassEffectTransform(lXAxis * lSinCos.Y() + lYAxis * lSinCos.X(),
+                                                               lYAxis * lSinCos.Y() - lXAxis * lSinCos.X(),
+                                                               lZAxis,
+                                                               lSpawnPos);
+                    mGlassSmashManager.FireGlassEffect(lGlassEffectTransform, lGlassEvent.mTransform, lGlassEvent.mVehicleEntityId, lfCurrentTime);
+
+                    lfNumLionEffects -= rw::math::vpu::GetVecFloat_One();
+                    lSpawnPos += lStep;
+                } while (lfNumLionEffects >= rw::math::vpu::GetVecFloat_One());
+            }
         }
     }
 

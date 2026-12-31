@@ -80,7 +80,7 @@ namespace CgsResource
 
         u32 GetHeightInPixels() const { return muFontHeightInPixels; }
 
-        // Glyph lookup (CgsFont.cpp). FindFontChar binary-searches the hash bucket and may return
+        // Glyph lookup. FindFontChar binary-searches the hash bucket and may return
         // null; the GetFontChar overloads add the missing-glyph fallback ('-' then the first glyph).
         const FontChar* FindFontChar(CgsUtf16 lu16Char) const;
         const FontChar* GetFontChar(CgsUtf16 lu16Char) const;
@@ -110,6 +110,35 @@ namespace CgsResource
 
     // The assert path ARTIST bakes for this header (0x820D4F18).
     #define CGS_ARTIST_FONT_HEADER_FILE "..\\..\\..\\GameShared\\GameClasses\\Fonts/CgsFont.h"
+
+    // ARTIST 0x827E6D40, header-inline: its three asserts name this header (lines 280, 284, 285) and its copy stands in the graphics
+    // unit. The glyph ids (mpaFontCharIds) are sorted within each of the 128 hash buckets; mauHashOffsets[hash]..
+    // mauHashOffsets[hash+1] bound this char's bucket. Returns the matching FontChar, or null if the char is not in the font.
+    inline const FontChar* Font::FindFontChar(CgsUtf16 lu16Char) const
+    {
+        const u32 luHash = lu16Char & KU_HASH_MASK;
+        CGS_ASSERT_AT(luHash + 1 < KU_HASH_TABLE_SIZE, "luHash + 1 < KU_HASH_TABLE_SIZE",
+                      CGS_ARTIST_FONT_HEADER_FILE, 280);
+        u32 luBeginIndex = mauHashOffsets[luHash];
+        u32 luEndIndex = mauHashOffsets[luHash + 1];
+        CGS_ASSERT_AT(luEndIndex >= luBeginIndex, "luEndIndex >= luBeginIndex",
+                      CGS_ARTIST_FONT_HEADER_FILE, 284);
+        CGS_ASSERT_AT(luEndIndex <= muNumChars, "luEndIndex <= muNumChars",
+                      CGS_ARTIST_FONT_HEADER_FILE, 285);
+
+        while (luBeginIndex < luEndIndex)
+        {
+            const u32      luMid     = luBeginIndex + ((luEndIndex - luBeginIndex) >> 1);
+            const CgsUtf16 lu16MidId = mpaFontCharIds[luMid];
+            if (lu16MidId == lu16Char)
+                return &mpaFontChars[luMid];
+            if (lu16MidId < lu16Char)
+                luBeginIndex = luMid + 1;
+            else if (lu16MidId > lu16Char)
+                luEndIndex = luMid;
+        }
+        return 0;
+    }
 
     // DWARF CgsFont.h:116 / :120 declare both GetFontChar overloads and no CgsFont.cpp dump defines them: they are header-inline, as
     // ARTIST's own copy shows. Its out-of-line GetFontChar 0x827EC588 asserts with this header's path (line 206) and carries the

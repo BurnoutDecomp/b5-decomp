@@ -161,5 +161,19 @@ inline void TrafficSoundOutputInterface::AddTrafficEntity(const TrafficSoundEnti
     }
 }
 
+// X360 @ 0x82681EC8. Scan of the live entries for the one of this traffic entity; null when none has the index. Header-inline: ARTIST
+// has it among the sound unit's functions, and CollisionStateManager::FindEntity 0x826A0398 shows that its unit knew the body.
+inline const TrafficSoundEntity* TrafficSoundOutputInterface::GetTrafficEntityIndex(u16 lu16Index) const
+{
+    for (u16 luIndex = 0; luIndex < mu16EntityCount; ++luIndex)
+    {
+        if (maActiveEntityList[luIndex].mu16EntityIndex == lu16Index)
+        {
+            return &maActiveEntityList[luIndex];
+        }
+    }
+    return 0;
+}
+
 } // namespace BrnTrafficIO
 } // namespace BrnTraffic

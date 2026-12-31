@@ -3,7 +3,6 @@ target_sources(${PROJECT_NAME}
         BrnReplayDirectorBridgeSerialiser.cpp
         BrnReplayDirectorSerialiser.cpp
         BrnReplayEffectsSerialiser.cpp
-        BrnReplayEffectsSerialiserStaticLayout.cpp
         BrnReplayGameModuleSerialiser.cpp
         BrnReplayGuiModuleSerialiser.cpp
         BrnReplayPropEntitySerialiser.cpp

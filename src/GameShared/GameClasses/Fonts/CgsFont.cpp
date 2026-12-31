@@ -5,42 +5,12 @@
 #include "rw/rwcore_structs.h"                          // rw::IResourceAllocator
 #define CGS_ARTIST_CGSFONT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\fonts\\CgsFont.cpp"
 // CgsResource::Font glyph lookup. Faithful ports of the X360 ARTIST bodies:
-//   FindFontChar          0x827E6D40  (hash + binary search over the bucket)
 //   GetFontChar(CgsUtf8*) 0x827EC588  (UTF-8 -> UTF-16, then FindFontChar + fallback)
 // The debug-text renderer (CgsGraphics::TextRenderer) drives these per character.
 
 
 namespace CgsResource
 {
-    // Faithful port of X360 0x827E6D40. The glyph ids (mpaFontCharIds) are sorted within each of
-    // the 128 hash buckets; mauHashOffsets[hash]..mauHashOffsets[hash+1] bound this char's bucket.
-    // Returns the matching FontChar, or null if the char is not in the font.
-    const FontChar* Font::FindFontChar(CgsUtf16 lu16Char) const
-    {
-        const u32 luHash = lu16Char & KU_HASH_MASK;
-        CGS_ASSERT_AT(luHash + 1 < KU_HASH_TABLE_SIZE, "luHash + 1 < KU_HASH_TABLE_SIZE",
-                      CGS_ARTIST_FONT_HEADER_FILE, 280);
-        u32 luBeginIndex = mauHashOffsets[luHash];
-        u32 luEndIndex = mauHashOffsets[luHash + 1];
-        CGS_ASSERT_AT(luEndIndex >= luBeginIndex, "luEndIndex >= luBeginIndex",
-                      CGS_ARTIST_FONT_HEADER_FILE, 284);
-        CGS_ASSERT_AT(luEndIndex <= muNumChars, "luEndIndex <= muNumChars",
-                      CGS_ARTIST_FONT_HEADER_FILE, 285);
-
-        while (luBeginIndex < luEndIndex)
-        {
-            const u32      luMid     = luBeginIndex + ((luEndIndex - luBeginIndex) >> 1);
-            const CgsUtf16 lu16MidId = mpaFontCharIds[luMid];
-            if (lu16MidId == lu16Char)
-                return &mpaFontChars[luMid];
-            if (lu16MidId < lu16Char)
-                luBeginIndex = luMid + 1;
-            else if (lu16MidId > lu16Char)
-                luEndIndex = luMid;
-        }
-        return 0;
-    }
-
     // GetFontChar (both overloads) is header-inline in CgsFont.h (DWARF CgsFont.h:116 / :120).
 
     // Faithful port of X360 0x82834F20. Walks one line of the string (stops at '\n'), accumulating
