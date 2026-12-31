@@ -171,15 +171,16 @@ void Pan2D::ComputeLevels()
 
     mLevel[5] = lfeLevel;
 
-    // The part of the signal without direction.
-    f32 r0Scale = radius * radius;
-    r0Scale = 1.0f - r0Scale;
-    r0Scale = sqrtf(r0Scale);
-    mLevel[0] = mR0Level[0] * r0Scale;
-    mLevel[1] = mR0Level[1] * r0Scale;
-    mLevel[2] = mR0Level[2] * r0Scale;
-    mLevel[3] = mR0Level[3] * r0Scale;
-    mLevel[4] = mR0Level[4] * r0Scale;
+    // The part of the signal without direction. ARTIST's operand orders in the three arms (0x82B99B64) follow from
+    // one variable for this scale and the arms'.
+    scale = radius * radius;
+    scale = 1.0f - scale;
+    scale = sqrtf(scale);
+    mLevel[0] = mR0Level[0] * scale;
+    mLevel[1] = mR0Level[1] * scale;
+    mLevel[2] = mR0Level[2] * scale;
+    mLevel[3] = mR0Level[3] * scale;
+    mLevel[4] = mR0Level[4] * scale;
 
     // Bring the angle into [-front, 2 pi - front), then add the directional part between the two
     // speakers around it.

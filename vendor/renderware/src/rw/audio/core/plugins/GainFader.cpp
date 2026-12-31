@@ -18,6 +18,7 @@
 // surface, so wiring it up also lights those bodies for the first time.
 // =====================================================================================
 
+#include "rw/audio/core/VectorProduct.h"
 #include "rw/audio/core/plugins/GainFader.h"
 #include "rw/audio/core/Mixer.h"      // the process context (mdStreamTime, src/dst, mpFormat)
 #include "rw/audio/core/MixKernels.h" // the three GainVector* fade curves
@@ -182,23 +183,6 @@ int GainFader::StartFadeHandler(Command *apCommand)
 // vector is built in the DESTINATION buffer as scratch and applied IN PLACE to the source;
 // this plug-in does NOT swap the buffer slots.
 // -------------------------------------------------------------------------------------
-// X360 audio PDB: VectorProductInPlace(float *__restrict pSrc1Dst, float *__restrict pSrc2, int numSamples), inline, 132 bytes. The bottom-tested
-// loop over the sample index gives that size; ARTIST expands it at 0x82B97570. It does not match yet: ARTIST bases the
-// sample pointer on the third vector of a group (0x82B9756C), this form on the second.
-static inline void VectorProductInPlace(f32 *__restrict pSrc1Dst, f32 *__restrict pSrc2, int numSamples)
-{
-    f32 *pDst = pSrc1Dst;
-    int i = 0;
-    do
-    {
-        *reinterpret_cast<__vector4 *>(&pDst[i]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i]));
-        *reinterpret_cast<__vector4 *>(&pDst[i + 4]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i + 4]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i + 4]));
-        *reinterpret_cast<__vector4 *>(&pDst[i + 8]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i + 8]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i + 8]));
-        *reinterpret_cast<__vector4 *>(&pDst[i + 12]) = __vmulfp(*reinterpret_cast<__vector4 *>(&pSrc2[i + 12]), *reinterpret_cast<__vector4 *>(&pSrc1Dst[i + 12]));
-        i += 16;
-    } while (i < numSamples);
-}
-
 int GainFader::Process(GainFader *self, AudioProcessContext *ctx, bool /*discontinuity*/)
 {
     const f32 lfSampleRate = ctx->mpFormat->mfSampleRate;

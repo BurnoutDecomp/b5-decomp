@@ -10,6 +10,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/CompressorLimiter1.h"
+#include "rw/audio/core/VectorProduct.h"
 #include "rw/audio/core/Mixer.h"  // Mixer (the process context) + SampleBuffer
 
 #include <xtl.h>   // XMemSet
@@ -62,33 +63,6 @@ void CompressorLimiter1::Configure(f32 thresholdOn, f32 thresholdOff, f32 compEx
 }
 
 // -------------------------------------------------------------------------------------
-// VectorProduct: name, parameters and their __restrict come from the X360 audio debug data, which gives both
-// loops of Process's second pass one source line each, the calls. The body is read from ARTIST (0x82B67058 and
-// 0x82B6710C, four vectors a round). __forceinline is ours: without it the compiler leaves one of the two calls.
-// -------------------------------------------------------------------------------------
-static __forceinline void VectorProduct(f32 *__restrict pDst, f32 *__restrict pSrc1, f32 *__restrict pSrc2, int numSamples)
-{
-    for (int i = 0; i < numSamples; i += 16)
-    {
-        const __vector4 *pSrc1Vector0 = reinterpret_cast<const __vector4 *>(&pSrc1[i]);
-        const __vector4 *pSrc2Vector0 = reinterpret_cast<const __vector4 *>(&pSrc2[i]);
-        *reinterpret_cast<__vector4 *>(&pDst[i]) = __vmulfp(*pSrc1Vector0, *pSrc2Vector0);
-
-        const __vector4 *pSrc1Vector1 = reinterpret_cast<const __vector4 *>(&pSrc1[i + 4]);
-        const __vector4 *pSrc2Vector1 = reinterpret_cast<const __vector4 *>(&pSrc2[i + 4]);
-        *reinterpret_cast<__vector4 *>(&pDst[i + 4]) = __vmulfp(*pSrc1Vector1, *pSrc2Vector1);
-
-        const __vector4 *pSrc1Vector2 = reinterpret_cast<const __vector4 *>(&pSrc1[i + 8]);
-        const __vector4 *pSrc2Vector2 = reinterpret_cast<const __vector4 *>(&pSrc2[i + 8]);
-        *reinterpret_cast<__vector4 *>(&pDst[i + 8]) = __vmulfp(*pSrc1Vector2, *pSrc2Vector2);
-
-        const __vector4 *pSrc1Vector3 = reinterpret_cast<const __vector4 *>(&pSrc1[i + 12]);
-        const __vector4 *pSrc2Vector3 = reinterpret_cast<const __vector4 *>(&pSrc2[i + 12]);
-        *reinterpret_cast<__vector4 *>(&pDst[i + 12]) = __vmulfp(*pSrc1Vector3, *pSrc2Vector3);
-    }
-}
-
-// -------------------------------------------------------------------------------------
 // Process @0x82B64DB0. Parameters, members and named locals come from the X360 audio debug data, which
 // also gives the two inline steps, FilterAbsSignal and CalcExponent: compiled alone, both make the exact
 // bytes of the copies that build keeps.
@@ -102,8 +76,6 @@ static __forceinline void VectorProduct(f32 *__restrict pDst, f32 *__restrict pS
 //
 // The gain pointers are __restrict: ARTIST loads mThresholdOn once before the channel loop (0x82B64E0C)
 // and again only after the history stores (0x82B658F4), so the gain stores cannot alias it.
-// Not exact: 13 words of the separate form's second pass and six uses of r19 / r20. ARTIST steps its destination pointer from the third
-// vector of a round (0x82B67040), ours from the second.
 // -------------------------------------------------------------------------------------
 void CompressorLimiter1::Process(Mixer *pMixer, int numChannels)
 {
@@ -379,7 +351,7 @@ void CompressorLimiter1::Process(Mixer *pMixer, int numChannels)
         {
             f32 *pSrc = pSrcSampleBuffer->LockChannel(channel);
             f32 *pDst = pDstSampleBuffer->LockChannel(channel);
-            VectorProduct(pDst, pSrc, pDst, 256);
+            VectorProductInPlace(pDst, pSrc, 256);
         }
     }
     else
