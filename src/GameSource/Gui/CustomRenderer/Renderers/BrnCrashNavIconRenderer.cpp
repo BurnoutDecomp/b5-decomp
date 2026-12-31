@@ -2064,7 +2064,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     mTextObject.mv2BottomRight = lv2BottomRightBounds;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_RIGHT;
     mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
-    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String));
+    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.GetText()));
     lpRenderBuffer->SetTransform(mTextTransform);
     mpTextRenderer->RenderString(lpRenderBuffer, mTextObject);
 
@@ -2083,7 +2083,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     mTextObject.mv2BottomRight = lv2BottomRightBounds;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
     mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
-    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String));
+    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.GetText()));
     mpTextRenderer->RenderString(lpRenderBuffer, mTextObject);
 
     lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());   // unk_83011090

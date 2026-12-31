@@ -7989,13 +7989,12 @@ void TrafficEntityModule::RecalculateActiveHulls(
     ActiveHullSet* lpOutNewHulls,
     ActiveHullSet* lpOutOldHulls)
 {
-    u32 luChangedHull;
-
     s32 liRaceCar;
     ActiveHullSet lPrevActiveHulls;
     ActiveHullSet lPrevActiveHullsForLocalPlayer;
     ActiveHullSet lNewHullsForLocalPlayer;
     ActiveHullSet lOldHullsForLocalPlayer;
+    u32 luChangedHull;
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 7275);
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 7276);
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 7277);
@@ -8070,7 +8069,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     // Free the runtime record of every hull that went out of range.
     for (luChangedHull = 0; luChangedHull < lpOutOldHulls->GetLength(); ++luChangedHull)
     {
-        const u32 luHull        = (*lpOutOldHulls)[luChangedHull];
+        const u32 luHull        = lpOutOldHulls->GetItem(luChangedHull);
         const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
         CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7366);
         CGS_ASSERT_AT(mUsedHullRuntimeData.IsBitSet(luHullRuntime),
@@ -8084,7 +8083,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     // Give every hull that came into range a free one.
     for (luChangedHull = 0; luChangedHull < lpOutNewHulls->GetLength(); ++luChangedHull)
     {
-        const u32 luHull = (*lpOutNewHulls)[luChangedHull];
+        const u32 luHull = lpOutNewHulls->GetItem(luChangedHull);
         CGS_ASSERT_AT(mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME,
                       "mauHullRuntimeDataIndices[luHull] == KU_INVALID_HULL_RUNTIME", CGS_ARTIST_FILE, 7378);
 
@@ -8101,7 +8100,7 @@ void TrafficEntityModule::RecalculateActiveHulls(
     // The lights of an old hull no longer run, so its stop lines in the hulls that stay active go green.
     for (luChangedHull = 0; luChangedHull < lpOutOldHulls->GetLength(); ++luChangedHull)
     {
-        const u32   luHull = (*lpOutOldHulls)[luChangedHull];
+        const u32   luHull = lpOutOldHulls->GetItem(luChangedHull);
         const Hull* lpHull = GetHull(luHull);
         for (u32 luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
         {

@@ -327,7 +327,7 @@ namespace Vehicle
             const Wheel::TireAttribs& lTireAttribs = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetTireAttribs();
             if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mRoadContact.mbIsOnGround)
             {
-                if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mbBrokenAdhesiveLimit)
+                if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).HasBrokenAdhesiveLimit())
                     lColour = lColourRed;
                 else
                     lColour = lColourGreen;
@@ -354,7 +354,7 @@ namespace Vehicle
             lLineEnd = lLineStart + Vector2(lWheelLatDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8
                                             lWheelLatDirection.Z() * -30.0f * lfValue);   // -30.0 0x820951A8
             lpDisplay->DrawLine(lLineStart, lLineEnd, lColourBlack);
-            if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).mbBrokenAdhesiveLimit)
+            if (mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).HasBrokenAdhesiveLimit())
             {
                 lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetDynamicLongForce() / 10000.0f;   // the reciprocal at 0x82002540
                 lLineEnd = lLineStart + Vector2(lWheelLongDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8

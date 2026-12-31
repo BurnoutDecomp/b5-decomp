@@ -1450,7 +1450,7 @@ namespace Deformation
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
                 lvfLength = lvfLength * lvfHackedOneOver60;
                 lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
-                maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
+                maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].GetData(), lDirAndMag);
             }
 
             for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)   // :965
@@ -1464,7 +1464,7 @@ namespace Deformation
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
                 lvfLength = lvfLength * lvfHackedOneOver60;
                 lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
-                maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
+                maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].GetData(), lDirAndMag);
             }
         }
     }
@@ -3494,7 +3494,8 @@ namespace Deformation
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
                 lvfLength = lvfLength * lvfHackedOneOver60;
                 lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
-                maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].mData, lDirAndMag);
+                // Through the getter: DWARF has Sphere::mData private (CgsSphere.h:62) and GetData beside it (:43).
+                maSweptSpheres[liSensorIndex].Set(maWorldSensorSpheres[liSensorIndex].GetData(), lDirAndMag);
             }
 
             for ( s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex )   // :3213
@@ -3508,7 +3509,7 @@ namespace Deformation
                 lvfLength = vpu::NormalizeReturnMagnitude(lVelocity, lDir);
                 lvfLength = lvfLength * lvfHackedOneOver60;
                 lDirAndMag.Set(lDir.GetX(), lDir.GetY(), lDir.GetZ(), lvfLength);
-                maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].mData, lDirAndMag);
+                maSweptSpheres[liSphereIndex].Set(maWorldSensorSpheres[liSphereIndex].GetData(), lDirAndMag);
             }
         }
 

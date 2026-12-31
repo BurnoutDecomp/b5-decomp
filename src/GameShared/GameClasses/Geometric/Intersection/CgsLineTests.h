@@ -67,8 +67,8 @@ namespace CgsGeometric
     {
         using namespace rw::math::vpl;
 
-        VectorIntrinsic lLE = VecCompGreaterEqual(lBox1.mMax.mV, lBox0.mMin.mV);
-        VectorIntrinsic lGE = VecCompGreaterEqual(lBox0.mMax.mV, lBox1.mMin.mV);
+        VectorIntrinsic lLE = VecCompLessEqual(lBox0.GetMin().mV, lBox1.GetMax().mV);
+        VectorIntrinsic lGE = VecCompGreaterEqual(lBox0.GetMax().mV, lBox1.GetMin().mV);
 
         VectorIntrinsic lBothX = VecAnd(lLE, lGE);
         VectorIntrinsic lBothY = __vpermwi(lBothX, 0x4B);
@@ -76,7 +76,7 @@ namespace CgsGeometric
 
         VectorIntrinsic lIntersects = VecAnd(VecAnd(lBothX, lBothY), lBothZ);
 
-        rw::math::vpu::MaskScalar lResult(__vspltw(lIntersects, 0));
+        rw::math::vpu::MaskScalar lResult(VecSplat_Word<0>(lIntersects));
         return lResult;
     }
 
@@ -424,8 +424,8 @@ namespace CgsGeometric
         rw::math::vpu::Matrix44 lAOSLineReciprocal(rw::math::vpu::Vector4(lLineReciprocalIn.mV), rw::math::vpu::Vector4(lLineReciprocalIn.mV), rw::math::vpu::Vector4(lLineReciprocalIn.mV), rw::math::vpu::Vector4(lLineReciprocalIn.mV));
         rw::math::vpu::Matrix44 lLineReciprocal = Transpose(lAOSLineReciprocal);
 
-        rw::math::vpu::Matrix44 lAOSInf(rw::math::vpu::Vector4(lBox0.mMin.mV), rw::math::vpu::Vector4(lBox1.mMin.mV), rw::math::vpu::Vector4(lBox2.mMin.mV), rw::math::vpu::Vector4(lBox3.mMin.mV));
-        rw::math::vpu::Matrix44 lAOSSup(rw::math::vpu::Vector4(lBox0.mMax.mV), rw::math::vpu::Vector4(lBox1.mMax.mV), rw::math::vpu::Vector4(lBox2.mMax.mV), rw::math::vpu::Vector4(lBox3.mMax.mV));
+        rw::math::vpu::Matrix44 lAOSInf(rw::math::vpu::Vector4(lBox0.GetMin().mV), rw::math::vpu::Vector4(lBox1.GetMin().mV), rw::math::vpu::Vector4(lBox2.GetMin().mV), rw::math::vpu::Vector4(lBox3.GetMin().mV));
+        rw::math::vpu::Matrix44 lAOSSup(rw::math::vpu::Vector4(lBox0.GetMax().mV), rw::math::vpu::Vector4(lBox1.GetMax().mV), rw::math::vpu::Vector4(lBox2.GetMax().mV), rw::math::vpu::Vector4(lBox3.GetMax().mV));
         rw::math::vpu::Matrix44 lSup = Transpose(lAOSSup);
         rw::math::vpu::Matrix44 lInf = Transpose(lAOSInf);
 

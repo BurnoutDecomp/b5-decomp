@@ -154,7 +154,8 @@ __forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
 
     ShaderConstantTable& lShaderTable = CgsGraphics::mShaderConstantTable;
     ShaderConstantTableElement& lTableElement = lShaderTable.maConstants[luShaderConstantIndex];
-    ShaderConstantTableElement::ShaderState* lConstantShaderState = lbIsInternal
+    ShaderConstantTableElement::ShaderState* lConstantShaderState;
+    lConstantShaderState = lbIsInternal
         ? &lShaderTable.maConstantsForInternalVariables[luShaderConstantIndex][ShaderType]
         : &lTableElement.maShaderState[ShaderType];
 
@@ -182,8 +183,19 @@ __forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
                 && lConstantShaderState->mpLatestCopyInPushBuffer != 0)
             {
                 u64 lComparisonResult = 0;
+                // The default stands last: DecFIGS has its threshold on :462 and its call on :465, and :471 is the test behind
+                // the switch (:446).
                 switch (luConstantCount)
                 {
+                case 4:
+                    lComparisonResult = FastQWmemcmp_Matrix(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                    break;
+                case 1:
+                    lComparisonResult = FastQWmemcmp_Vector(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                    break;
+                case 3:
+                    lComparisonResult = FastQWmemcmp_Matrix3x3(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
+                    break;
                 default:
                     {
                         const u32 KU_COMPARISON_BY_VALUE_THRESHOLD = 8;
@@ -191,15 +203,6 @@ __forceinline void ApplySingleConstantIfNecessary(u32 luShaderConstantIndex,
                             lComparisonResult = FastQWmemcmp(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer,
                                                              luConstantCount * sizeof(Vector4));
                     }
-                    break;
-                case 4:
-                    lComparisonResult = FastQWmemcmp_Matrix(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
-                    break;
-                case 3:
-                    lComparisonResult = FastQWmemcmp_Matrix3x3(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
-                    break;
-                case 1:
-                    lComparisonResult = FastQWmemcmp_Vector(lpShaderConstantsToApply, lConstantShaderState->mpLatestCopyInPushBuffer);
                     break;
                 }
 
@@ -253,10 +256,10 @@ __forceinline void ApplyConstantsIfNecessary(u32 luNumConstants,
     const bool lbShaderHasChanged,
     const renderengine::ProgramBuffer* lpProgramBuffer)
 {
-    u32 luInlinedMax = luNumConstants - (luNumConstants & 1);
+    u32 luInlinedMax;
     u32 luI;
     s8 liShaderConstantIndex;
-    for (luI = 0; luI < luInlinedMax; )
+    for (luInlinedMax = luNumConstants - (luNumConstants & 1), luI = 0; luI < luInlinedMax; )
     {
         if (ConstantType == E_SHADER_CONSTANT_TYPE_INTERNAL)
         {

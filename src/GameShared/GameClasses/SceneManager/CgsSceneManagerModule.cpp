@@ -2387,7 +2387,7 @@ namespace CgsSceneManager
                 &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);                // :1247
             lpCollisionGenerator->Finish();                                                          // :1248
 
-            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)              // :1251
+            if (lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults() != 0)              // :1251
             {
                 lpWorldTestResult = &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0);   // :1253
             }
@@ -2451,7 +2451,7 @@ namespace CgsSceneManager
     //           Finish();
     //           list = GetResultList(idx)  (the :303 "luIndex < mu16NumUsedResultLists" tripwire,
     //                                       then the four-word copy)
-    //           if (list.mu16NumResults != 0)   (`HIWORD(v21)` == the +0xC halfword)
+    //           if (list.GetNumResults() != 0)   (`HIWORD(v21)` == the +0xC halfword)
     //               result = GetResultList(idx).GetLineTestResult(0)  (the :143 "lu16Index < mu16NumResults" tripwire)
     //               AddTriangleCollisionLineTestNearestResult(queue, event.mQueryId, 0, 0, result, true)
     //           else
@@ -2500,7 +2500,7 @@ namespace CgsSceneManager
 
                 const EntityId lEntityId(0u);                              // :1907
                 const VolumeInstanceId lVolumeId = ZeroVolumeInstanceId();   // :1908
-                if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)
+                if (lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults() != 0)
                 {
                     lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
                         lTest.mQueryId, lEntityId, lVolumeId,
@@ -2995,7 +2995,8 @@ namespace CgsSceneManager
                 KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);                                             // :1096
             lpCollisionGenerator->Finish();
 
-            liWorldTestResultCount = lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults;
+            // mu16NumResults is private in DWARF, with GetNumResults() beside it.
+            liWorldTestResultCount = lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults();
             if (liWorldTestResultCount > 0)
             {
                 lpWorldTestResults = &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0);
@@ -3082,7 +3083,7 @@ namespace CgsSceneManager
                 &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // :1334
             lpCollisionGenerator->Finish();                                     // :1335
 
-            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)   // :1338
+            if (lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults() != 0)   // :1338
             {
                 lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, true);
                 return;
@@ -3207,7 +3208,7 @@ namespace CgsSceneManager
             const u16 luResultIndex = lpCollisionGenerator->TestSphereAgainstPolySoupList(
                 &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);               // :1572
             lpCollisionGenerator->Finish();                                                           // :1575
-            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)               // :1578
+            if (lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults() != 0)               // :1578
             {
                 lpSceneOutputBuffer->GetResultsQueue()->AddVolumeTestDeepestResult(lRequest.mQueryId, KF_NO_DEPTH, true);
                 return;
@@ -3376,7 +3377,7 @@ namespace CgsSceneManager
     //                 TriangleCollisionManager's PolygonSoupListSpatialMap), 0x20, 0, 0) ; Finish
     //     0x828C7098  GetResultList(idx) -- the :303 "luIndex < mu16NumUsedResultLists" tripwire and
     //                 the four-word copy ; `lhz 0x6C(r1)` == its mu16NumResults
-    //     != 0:       n = GetResultList(idx).mu16NumResults ; results = GetResultList(idx).GetLineTestResult(0)
+    //     != 0:       n = GetResultList(idx).GetNumResults() ; results = GetResultList(idx).GetLineTestResult(0)
     //                 (two more :303 tripwires, then :143 "lu16Index < mu16NumResults")
     //     == 0:       n = 0, results = NULL
     //     0x828C71D8  AddTriangleCollisionLineTestResult(GetResultsQueue(sceneOut) (0x828AF900),
@@ -3413,12 +3414,12 @@ namespace CgsSceneManager
 
             const EntityId lEntityId(0u);                              // :1811 (r26)
             const VolumeInstanceId lVolumeId = ZeroVolumeInstanceId();   // :1812 (r25)
-            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)
+            if (lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults() != 0)
             {
                 lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestResult(
                     lTest.mQueryId, lEntityId, lVolumeId,
                     &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0),
-                    lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults);
+                    lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults());
             }
             else
             {
@@ -3500,7 +3501,7 @@ namespace CgsSceneManager
             const u16 luResultIndex = lpCollisionGenerator->TestSphereAgainstPolySoupList(
                 &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);              // :1440 / :1444
             lpCollisionGenerator->Finish();                                                          // :1447
-            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)              // :1450
+            if (lpCollisionGenerator->GetResultList(luResultIndex).GetNumResults() != 0)              // :1450
             {
                 lpSceneOutputBuffer->GetResultsQueue()->AddSphereTestFastResult(lRequest.mQueryId, true);
                 return;

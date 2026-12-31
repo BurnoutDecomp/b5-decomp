@@ -59,8 +59,8 @@ void VehicleTypeRuntime::Prepare(const BrnPhysics::Deformation::StreamedDeformat
     mCabPivot_TrailerPivot_BackAxle_FwdAxle.SetW(laWheelPositions[1].GetZ());
     mCabPivot_TrailerPivot_BackAxle_FwdAxle.SetZ(laWheelPositions[3].GetZ());
 
-    mBBoxOffset = lpModel->mCollisionOffset;
-    mBBoxHalfSize = lpModel->mHandlingBodyDimensions;
+    mBBoxOffset = lpModel->GetCollisionOffset();
+    mBBoxHalfSize = lpModel->GetHalfExtents();
 
     CGS_ASSERT_AT(lVehicleAttribs.mBaseAttribs.GetMass() > 0.0f, "lVehicleAttribs.mBaseAttribs.GetMass() > 0.0f",
                   CGS_ARTIST_FILE_BRNTRAFFICVEHICLETYPERUNTIME_CPP, 125);

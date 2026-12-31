@@ -235,7 +235,8 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
                 {
                     lStrStream << "Out of range, ";
                 }
-                lStrStream << " Taken down " << lpRoute->GetTakenDownCount() << " times";
+                // The member itself: DWARF's RaceBalancingRoute has no accessor for it, and DecFIGS loads it on this line (:284).
+                lStrStream << " Taken down " << lpRoute->miTakenDownCount << " times";
                 lpDisplay->DrawText(lStrStream.GetBuffer(), lfRouteBaseX, lfRouteBaseY + 110.0f, lfFontSize, rw::RGBA(255, 255, 255, 255));
 
                 lStrStream.Reset();
