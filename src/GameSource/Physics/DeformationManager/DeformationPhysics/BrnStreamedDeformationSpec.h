@@ -242,15 +242,15 @@ namespace Deformation
         LocatorPointSpec       CreateLo(u32 luTag) const;      // X360 0x825E32F0 return-by-value copy (BrnStreamedDeformationSpec.cpp:481)
         // DWARF h:94 / h:98, header-inline (out-of-line copies 0x82704930 / 0x825B31E0): ARTIST expands both in
         // VehicleTypeRuntime::Prepare (0x82761E8C / 0x82761ECC).
-        ETagPointType GetLocatorTy(u32 luTag) const
+        ETagPointType GetLocatorType(u32 luTag) const
         {
             CGS_ASSERT_AT(luTag < muNumLocators, "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 94);
             return mpaLocatorPoints[luTag].meTagPointType;
         }
-        const Matrix44Affine* GetLocatorXf(u32 luTag) const
+        const Matrix44Affine& GetLocatorXform(u32 luTag) const
         {
             CGS_ASSERT_AT(luTag < muNumLocators, "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE, 98);
-            return &mpaLocatorPoints[luTag].mLocatorMatrix;
+            return mpaLocatorPoints[luTag].mLocatorMatrix;
         }
 
         // Streamed record: count then a 32-bit array slot (asm count @ +0, ptr @ +4 -- eight

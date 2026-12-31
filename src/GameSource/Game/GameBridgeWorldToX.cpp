@@ -330,7 +330,7 @@ namespace BrnGame
         else if (mDirectorBridgeSerialiser.IsPlaying())
         {
             lpDirectorInputBuffer->SetPlayerCarIndex(
-                static_cast<EActiveRaceCarIndex>(mDirectorBridgeSerialiser.GetActivePlayerIndex()));
+                mDirectorBridgeSerialiser.GetActivePlayerIndex());
 
             EActiveRaceCarIndex leActiveRaceCarIndex;
             for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
@@ -346,7 +346,7 @@ namespace BrnGame
                  leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
                  leActiveRaceCarIndex++)
             {
-                lpDirectorInputBuffer->SetCrashingCentreOfMass(leActiveRaceCarIndex, *mDirectorBridgeSerialiser.GetCentreOfMassTransform(leActiveRaceCarIndex));
+                lpDirectorInputBuffer->SetCrashingCentreOfMass(leActiveRaceCarIndex, mDirectorBridgeSerialiser.GetCentreOfMassTransform(leActiveRaceCarIndex));
             }
             lpDirectorInputBuffer->SetPlayerBoostPercentage(mDirectorBridgeSerialiser.ReadPlayerBoostPercentage());
             lpDirectorInputBuffer->SetPlayerCrashInfo(mDirectorBridgeSerialiser.ReadCrashInfo());

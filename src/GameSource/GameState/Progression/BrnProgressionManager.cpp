@@ -4552,7 +4552,7 @@ void ProgressionManager::UpdateRivals(BrnGameState::GameStateModuleIO::GameActio
 // THE RECORD (176 bytes == 0xB0, the size the console hands AddEvent). The stack offsets fall out
 // of the frame: AddEvent's r4 is `0x160+var_100`, so var_100 IS record+0x00 and every other var_
 // lands at (0x100 - var) -- var_F0 -> +0x10, var_E0 -> +0x20, var_A8 -> +0x58, var_98 -> +0x68,
-// var_60 -> +0xA0, var_5E -> +0xA2. Modelled below as `AddRivalCarAction`, offsets pinned by
+// var_60 -> +0xA0, var_5E -> +0xA2. Modelled below as `AddRivalAction`, offsets pinned by
 // static_assert, every field reached BY NAME.
 //
 // THE THREE PC GUARDS (each marked [PC GUARD] in the body): a null Rival/RivalData, an
@@ -4568,7 +4568,7 @@ namespace
     // REHOMED 2026-09-10: it lives next to RivalStateChangeAction in BrnGameActions.h now that the
     // PC consumer (AddRivalCar / RemoveAllRivalsFromWorld, BrnRaceCarEntityModule_Rivals.cpp) exists;
     // producer and consumer share that one definition and its offset proofs.
-    using BrnGameState::GameStateModuleIO::AddRivalCarAction;
+    using BrnGameState::GameStateModuleIO::AddRivalAction;
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -4612,17 +4612,16 @@ void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
 
     // DWARF cpp:3573. The console leaves the record's 13 tail pad bytes as stack residue (no memset
     // anywhere in 0x8238B0A8..0x8238B330).
-    AddRivalCarAction lAddRivalAction;
+    AddRivalAction lAddRivalAction;
 
     lAddRivalAction.mRival = *lpRival;                                     // 7x ld/std  -> record +0x20
 
     // `lhz 0x10(lpRival) ; extsh` then GetPersonality, whose OWN :497 assert
     // ("luIndex < muPersonalityCount", BrnProgressionData.h) fires inside it -- not restated here.
-    lAddRivalAction.mPersonality = *mpProgressionData->GetPersonality(
-        static_cast<u32>(lpRival->GetPersonalityIndex()));                 // 4x lwz/stw -> record +0x58
+    lAddRivalAction.mPersonality = *mpProgressionData->GetPersonality(lpRival->GetPersonalityIndex());                 // 4x lwz/stw -> record +0x58
 
     lAddRivalAction.mRivalSavedData = *lpRivalSavedData;                   // 7x ld/std  -> record +0x68
-    lAddRivalAction.mu8RivalIndex   = static_cast<u8>(liRivalIndex);       // stb r26    -> record +0xA2
+    lAddRivalAction.miRivalIndex    = static_cast<s8>(liRivalIndex);       // stb r26    -> record +0xA2
 
     // `slwi r11, r28, 2 ; add r11, r28, r11 ; slwi r11, r11, 2 ; add r31, r11, r27`
     // == this + 20 * district == &maRoamingSections[district] (the 20-byte Array<u16,8> stride).
@@ -4644,15 +4643,15 @@ void ProgressionManager::AddRivalToWorld(const Rival* lpRival, s32 liRivalIndex,
 
     // DWARF cpp:3585; the console dereferences the resource unconditionally
     // (`addis r3, r27, 2 ; addi r3, r3, 0x904`).
-    const BrnAI::AISection* lpAISection = mpAISectionData->GetAISection(static_cast<u32>(luDistrictSectionIndex));
+    const BrnAI::AISection* lpAISection = mpAISectionData->GetAISection(luDistrictSectionIndex);
 
-    lAddRivalAction.mi16AISectionIndex = static_cast<s16>(luDistrictSectionIndex);   // sth r31 -> record +0xA0 (0x8238B2E8, after the lookup)
-    lAddRivalAction.mSpawnPosition = lpAISection->GetMiddle();             // stvx -> record +0x00
+    lAddRivalAction.muStartingAiSection = luDistrictSectionIndex;   // sth r31 -> record +0xA0 (0x8238B2E8, after the lookup)
+    lAddRivalAction.mStartingPosition = lpAISection->GetMiddle();             // stvx -> record +0x00
     // unk_82181520, read out of the image at file offset 0x181520:
     //   00000000 00000000 3F800000 00000000 == (0.0f, 0.0f, 1.0f, 0.0f)
     // i.e. +Z -- the spawn heading every rival is dropped into the world with.
     // rw::math::vpu::GetVector3_ZAxis() reads that row of the image (gKVector).
-    lAddRivalAction.mSpawnHeading = rw::math::vpu::GetVector3_ZAxis();      // lvx128/stvx -> record +0x10
+    lAddRivalAction.mStartingAt = rw::math::vpu::GetVector3_ZAxis();      // lvx128/stvx -> record +0x10
 
     // ARTIST 0x8238B324: AddEvent(queue, &record @ 0x60(r1), 0xC4, 0xB0).
     lpGameActionQueue->AddGameAction(lAddRivalAction);  // li r5, 0xC4 ; li r6, 0xB0

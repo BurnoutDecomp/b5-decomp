@@ -40,6 +40,7 @@
 // ============================================================================
 
 #include "types.hpp"
+#include "rw/core/base/ostypes.h"   // RwRGBA
 #include "rw/math/vpu/types.h"                                         // Vector2/3/4, Vector3Plus
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // CgsResource::SafeResourceHandle
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"                 // CgsGraphics::Camera (the render-state block)
@@ -95,9 +96,9 @@ namespace Native
         EParticleBlend              meBlendMode;                 // +0x04
         f32                         mrLifeTime;                  // +0x08
         f32                         mrMidTime;                   // +0x0C
-        u8                          mStartColour[4];             // +0x10 RwRGBA (r,g,b,a)
-        u8                          mMidColour[4];               // +0x14
-        u8                          mEndColour[4];               // +0x18
+        RwRGBA                      mStartColour;                // +0x10
+        RwRGBA                      mMidColour;                  // +0x14
+        RwRGBA                      mEndColour;                  // +0x18
         f32                         mrStartSize;                 // +0x1C
         f32                         mrMidSize;                   // +0x20
         f32                         mrEndSize;                   // +0x24

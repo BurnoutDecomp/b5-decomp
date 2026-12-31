@@ -16,6 +16,7 @@
 //   flt_820147FC = 0x3F000000 = 0.5f
 // ============================================================================
 #define CGS_ARTIST_UNITY_BRNBOOSTSTRATEGY_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.cpp"
+#include "SharedClasses/Progression/BrnTrainingTypes.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.h"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (KF_ONCOMING_MINSPEED)
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // EGameModeType
@@ -181,7 +182,7 @@ void BoostStrategy::Update(RaceCarEntityModuleIO::GameEventQueue* lpEventQueue,
             mfBoostAmount > mfMaxBoost * 0.5f)
         {
             BrnGameState::GameStateModuleIO::RequestGameTrainingEvent lRequestTraining;
-            lRequestTraining.meTrainingType = 50;
+            lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_BOOST;
             lpEventQueue->AddGameEvent(lRequestTraining);
         }
     }

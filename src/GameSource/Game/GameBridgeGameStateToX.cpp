@@ -833,17 +833,17 @@ namespace BrnGame
 
             case E_ACTION_EVENT_AT_JUNCTION_AVAILABLE:
             {
-                const JunctionInfoAction* lpJunctionInfoAction = reinterpret_cast<const JunctionInfoAction*>(lpAction);
+                const SendJunctionPlayerIsAtAction* lpJunctionInfoAction = reinterpret_cast<const SendJunctionPlayerIsAtAction*>(lpAction);
                 GuiEventJunctionInfo lJunctionInfoEvent;
                 lJunctionInfoEvent.mbOnEntry = lpJunctionInfoAction->mbOnEntry;
                 lJunctionInfoEvent.meGameModeType = lpJunctionInfoAction->meGameModeType;
-                lJunctionInfoEvent.mi8Difficulty = lpJunctionInfoAction->mi8Difficulty;
-                lJunctionInfoEvent.mi8MedalAchieved = lpJunctionInfoAction->mi8MedalAchieved;
-                lJunctionInfoEvent.mbCanEnterEvent = lpJunctionInfoAction->mbCanEnterEvent;
+                lJunctionInfoEvent.mi8Difficulty = lpJunctionInfoAction->miEventDifficulty;
+                lJunctionInfoEvent.mi8MedalAchieved = lpJunctionInfoAction->miMedalAchieved;
+                lJunctionInfoEvent.mbCanEnterEvent = lpJunctionInfoAction->mbIsPlayerBelowEventStartSpeed;
                 lJunctionInfoEvent.mbEventUnlocked = lpJunctionInfoAction->mbEventUnlocked;
                 lJunctionInfoEvent.mSpecialEventCarId = lpJunctionInfoAction->mSpecialEventCarId;
                 lJunctionInfoEvent.mbSpecificCarEventValid = lpJunctionInfoAction->mbSpecificCarEventValid;
-                lJunctionInfoEvent.miEventID = lpJunctionInfoAction->muEventJunctionID;
+                lJunctionInfoEvent.miEventID = lpJunctionInfoAction->miEventID;
                 lJunctionInfoEvent.mbIsNewlyDiscovered = lpJunctionInfoAction->mbIsNewlyDiscovered;
                 lJunctionInfoEvent.mbIsAutoUnlockedChallenge = lpJunctionInfoAction->mbIsAutoUnlockedChallenge;
                 mGuiModule.AddGuiEvent(lJunctionInfoEvent, lpGuiInput);
@@ -1650,7 +1650,7 @@ namespace BrnGame
                 const NearMissAction* lpNearMissAction = reinterpret_cast<const NearMissAction*>(lpAction);
                 GuiNearMissEvent lNearMissEvent;
                 lNearMissEvent.miCount = lpNearMissAction->miCount;
-                lNearMissEvent.meNearMissType = static_cast<BrnWorld::ENearMissType>(lpNearMissAction->meNearMissType);
+                lNearMissEvent.meNearMissType = lpNearMissAction->meNearMissType;
                 mGuiModule.AddGuiEvent(lNearMissEvent, lpGuiInput);
                 break;
             }

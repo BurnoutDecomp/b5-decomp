@@ -471,7 +471,7 @@ private:
     // `lpEventData->GetEventInstanceId() != 0` with the message "lpEventData->IsSpecialEvent()"
     // and then assigns the result to `const CgsID lPlayersCarId`, and
     // BrnProgressionManager_EventFinish.cpp:352-358 casts it to CgsID with a NAME NOTE saying the
-    // semantically-right accessor is GetUnlockCarId(). BrnGameActions.h:1287's JunctionInfoAction
+    // semantically-right accessor is GetUnlockCarId(). BrnGameActions.h:1287's SendJunctionPlayerIsAtAction
     // is the third witness (it records "RaceEventData+0x10 -> GuiEventJunctionInfo::
     // mSpecialEventCarId"). GetEventInstanceId() and GetUnlockCarId() are KEPT as aliases so no
     // committed caller has to change; new code calls GetSpecialEventCarId().

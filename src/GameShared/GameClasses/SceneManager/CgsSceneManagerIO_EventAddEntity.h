@@ -14,15 +14,14 @@
 // InSceneUpdateInterface::AddEntity @ 0x822B11F8 that stages the event before
 // AddEvent). The staged event local is the 32-byte block passed by &address to
 // InEventAddEntity::AddEvent:
-//     +0x00  mTransformLane (Vector3, `stvx128 v1, r0, r10` -- a full 16-byte vmx lane)
+//     +0x00  mPosition (Vector3, `stvx128 v1, r0, r10` -- a full 16-byte vmx lane)
 //     +0x10  mEntityId      (u32,     `v12 = a2`)
-//     +0x14  miField14      (s32,     `v13 = a3`)
-//     +0x18  mfField18      (f32,     `v14 = a4`)
+//     +0x14  mx32EntityTypeFlags (u32,    `v13 = a3`)
+//     +0x18  mfRadius       (f32,     `v14 = a4`)
 // alignas(16): the leading 16-byte vmx lane is stored with stvx128, so the element is
 // 16-byte aligned and pads to 0x20 (32 bytes). The trailing scalars (entity id, an
-// int, a float) round out the record. No DecFIGS DWARF covers this element; the field
-// types are taken from the producer's stage stores (the vector lane, then the entity
-// id / int / float scalars).
+// int, a float) round out the record. Names and types: DWARF
+// CgsSceneManagerIO_SceneUpdate.h:69 to :75.
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                  // Vector3 (16-byte SIMD lane)
@@ -40,10 +39,10 @@ namespace SceneManagerIO
     class CGS_ALIGN(16) InEventAddEntity : public CgsModule::Event
     {
     public:
-        Vector3  mTransformLane;  // +0x00 (stvx128 vmx lane)
+        Vector3  mPosition;       // +0x00 (stvx128 vmx lane)
         EntityId mEntityId;       // +0x10 (staged from a2)
-        s32      miField14;       // +0x14 (staged from a3)
-        f32      mfField18;       // +0x18 (staged from a4)
+        u32      mx32EntityTypeFlags; // +0x14 (staged from a3)
+        f32      mfRadius;        // +0x18 (staged from a4)
     };
 }
 }

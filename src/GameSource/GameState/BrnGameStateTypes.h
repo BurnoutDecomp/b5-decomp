@@ -134,6 +134,14 @@ enum EShowtimeBehaviour : s32
     E_SHOWTIME_MODE_COUNT      = 3,
 };
 
+// The modules that report ready for an invite (DWARF BrnGameStateTypes.h:80).
+enum EModulePreparedForInvite
+{
+    E_MODULE_PREPARED_FOR_INVITE_GAME_STATE = 0,
+    E_MODULE_PREPARED_FOR_INVITE_NETWORK    = 1,
+    E_MODULE_PREPARED_FOR_INVITE_COUNT      = 2,
+};
+
 // Stunt-element classification id (DWARF BrnGameStateTypes.h:58). Identifies the kind of
 // world stunt element (a jump/smash/billboard trigger) that the stunt sub-systems
 // complete and the action queue reports. DealWithStunt (X360 0x8232CEB0) uses this as the

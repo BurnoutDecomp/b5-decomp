@@ -280,7 +280,7 @@ namespace Vehicle
     //   Zeroes the bounce report + latch block, the +0x10 direction vector, the +0x30 launch block
     //   and the +0x110 sensor count; SEEDS the +0x100 assist envelope = splat(flt_82002138 = 0.01)
     //   and mfDamageBudget(+0x38)=flt_82F2A2C8; sets mbBounceBoostPending(+0x09)=1 and
-    //   miCurrentTargetId(+0xF4)=-1.
+    //   midTargetLastFrame(+0xF4)=-1.
     // ---------------------------------------------------------------------------------------
     // Statement order: DecFIGS line table 0x6BB600, RaceCarPhysics.cpp:103..:126.
     void PlayerParameters::Reset()
@@ -289,7 +289,7 @@ namespace Vehicle
         mbGoodImpact         = false;                    // :104
         mbCarBounce          = false;                    // :105
         mbGoodImpactReport   = false;                    // :106
-        miOtherEntityId      = 0;                        // :107
+        midRecentImpactEntityId      = 0;                        // :107
         mBounceDirection.SetZero();                      // :108
         mbSixaxisTiltApplied = false;                    // :109
         mbJustBounced        = false;                    // :110
@@ -306,7 +306,7 @@ namespace Vehicle
         mu8NumBounceSensors  = 0;                        // :121
         mfUncappedSpeedTimer = 0.0f;                     // :122
         mfPlayerCarStrength  = 0.0f;                     // :123
-        miCurrentTargetId    = -1;                       // :124
+        midTargetLastFrame    = -1;                       // :124
         mvfTargetAssistLerpFactor      = 0.01f;                    // :125, 0x82002138: the splat ARTIST stores to +0x100 (0x825B8A60)
         mfTimeUntilPush      = 0.0f;                     // :126
     }
@@ -591,7 +591,7 @@ namespace Vehicle
         msPlayerParams.mBounceDirection  = lvBounceDirection;     // stvx128 v127 @ +0x10
         msPlayerParams.mbCarBounce       = lbFirstBounce;         // byte_82FB8483 = a2
         msPlayerParams.mbGoodImpactReport = lbOverMinStress;      // byte_82FB848B = a3
-        msPlayerParams.miOtherEntityId   = (s32)static_cast<u32>(lOtherEntityId);   // dword_82FB848C = a4
+        msPlayerParams.midRecentImpactEntityId   = lOtherEntityId;   // dword_82FB848C = a4
     }
 
     // ---------------------------------------------------------------------------------------
@@ -609,7 +609,7 @@ namespace Vehicle
         *lpbOnCar             = msPlayerParams.mbCarBounce;           // lbz byte_82FB8483 -> r6
         *lpbBoostedBounce     = msPlayerParams.mbGoodImpact;          // lbz byte_82FB8484 -> r7
         *lpbGoodImpact        = msPlayerParams.mbGoodImpactReport;    // lbz byte_82FB848B -> r8
-        *lpidImpactEntityId = static_cast<u32>(msPlayerParams.miOtherEntityId);   // lwz dword_82FB848C ; stw -> r9
+        *lpidImpactEntityId = msPlayerParams.midRecentImpactEntityId;   // lwz dword_82FB848C ; stw -> r9
         *lpContactPoint       = msPlayerParams.mBounceDirection;      // lvx128 (+0x10) ; stvx128 -> r10
 
         const bool lbBounced = msPlayerParams.mbBouncedThisFrame;  // result = byte_82FB8482
@@ -1085,7 +1085,7 @@ namespace Vehicle
                 if (lfDot > KF_TARGET_ASSIST_ANGLE_TOLERANCE)                                                                    // 0x82F2A328
                 {
                     lfScore *= 2.0f - lfDot;
-                    if (msPlayerParams.maTargetIds[liTargetIndex] == msPlayerParams.miCurrentTargetId)
+                    if (msPlayerParams.maTargetIds[liTargetIndex] == msPlayerParams.midTargetLastFrame)
                     {
                         lfScore *= KF_TARGET_ASSIST_PERSIST_BONUS;                                                             // 0x82F2A32C
                     }
@@ -1099,11 +1099,11 @@ namespace Vehicle
 
             if (liBestTargetIndex >= 0)
             {
-                msPlayerParams.miCurrentTargetId = msPlayerParams.maTargetIds[liBestTargetIndex];
+                msPlayerParams.midTargetLastFrame = msPlayerParams.maTargetIds[liBestTargetIndex];
             }
             else
             {
-                msPlayerParams.miCurrentTargetId = 0;
+                msPlayerParams.midTargetLastFrame = 0;
             }
 
             if (msPlayerParams.mbJustBounced)
@@ -1368,7 +1368,7 @@ namespace Vehicle
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mbBouncedThisFrame)   == 0x02), "byte_82FB8482");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, muBounceChainCount)   == 0x06), "word_82FB8486");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mbBounceBoostPending) == 0x09), "byte_82FB8489");
-        CGS_STATIC_ASSERT((offsetof(PlayerParameters, miOtherEntityId)      == 0x0C), "dword_82FB848C");
+        CGS_STATIC_ASSERT((offsetof(PlayerParameters, midRecentImpactEntityId)      == 0x0C), "dword_82FB848C");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mBounceDirection)     == 0x10), "+0x10 vector");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mAimDirection)        == 0x20), "+0x20 aim (SetShowtimeAimDirection stvx128)");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mbDisableShowtime)    == 0x30), "byte_82FB84B0");
@@ -1381,7 +1381,7 @@ namespace Vehicle
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, maTargetPositions)    == 0x50), "unk_82FB84D0 (UpdateDrivers' GetTargetAssistParams arg 1)");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, maTargetIds)          == 0xD0), "dword_82FB8550");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, miNumTargets)         == 0xF0), "dword_82FB8570");
-        CGS_STATIC_ASSERT((offsetof(PlayerParameters, miCurrentTargetId)    == 0xF4), "dword_82FB8574");
+        CGS_STATIC_ASSERT((offsetof(PlayerParameters, midTargetLastFrame)    == 0xF4), "dword_82FB8574");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mvfTargetAssistLerpFactor)      == 0x100), "unk_82FB8580 (assist envelope)");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, mu8NumBounceSensors)  == 0x110), "byte_82FB8590");
         CGS_STATIC_ASSERT((offsetof(PlayerParameters, maBounceSensors)      == 0x120), "unk_82FB85A0 (32B-stride sensor scratch)");

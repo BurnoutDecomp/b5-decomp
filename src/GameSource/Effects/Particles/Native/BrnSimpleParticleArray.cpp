@@ -48,26 +48,22 @@ namespace Native
 
         // BrnSimpleParticleRenderer.cpp:118 -- Vector4 Convert(const RwRGBA&): each byte through
         // fcfid/frsp, then fmuls by 1/255 (Initialize @0x8227ADF4..0x8227AE58, three times).
-        rw::math::vpu::Vector4 ConvertColour(const u8 laColour[4])
+        rw::math::vpu::Vector4 Convert(const RwRGBA& lArg)
         {
-            rw::math::vpu::Vector4 lResult;
-            lResult.mV.v[0] = static_cast<f32>(laColour[0]) * 0.0039215689f;
-            lResult.mV.v[1] = static_cast<f32>(laColour[1]) * 0.0039215689f;
-            lResult.mV.v[2] = static_cast<f32>(laColour[2]) * 0.0039215689f;
-            lResult.mV.v[3] = static_cast<f32>(laColour[3]) * 0.0039215689f;
-            return lResult;
+            const f32 lfOneOver255 = 0.0039215689f;   // DWARF :120
+            return rw::math::vpu::Vector4(lArg.red * lfOneOver255, lArg.green * lfOneOver255, lArg.blue * lfOneOver255, lArg.alpha * lfOneOver255);
         }
 
         // BrnSimpleParticleRenderer.cpp:108 -- void Convert(const Vector4&, RwRGBA&): each lane
         // times 255 (fmuls), `fctidz` (truncate to a 64-bit integer), then the LOW byte of that
         // doubleword (`lbz +7` on the big-endian stack slot). A lane above 1.0 therefore WRAPS
         // modulo 256 rather than saturating; that is the console's store and it is kept.
-        void ConvertColour(const rw::math::vpu::Vector4& lrColour, u8 laColour[4])
+        void Convert(const rw::math::vpu::Vector4& lArg, RwRGBA& lResult)
         {
-            laColour[0] = static_cast<u8>(lrColour.mV.v[0] * 255.0f);
-            laColour[1] = static_cast<u8>(lrColour.mV.v[1] * 255.0f);
-            laColour[2] = static_cast<u8>(lrColour.mV.v[2] * 255.0f);
-            laColour[3] = static_cast<u8>(lrColour.mV.v[3] * 255.0f);
+            lResult.red   = static_cast<u8>(lArg.mV.v[0] * 255.0f);
+            lResult.green = static_cast<u8>(lArg.mV.v[1] * 255.0f);
+            lResult.blue  = static_cast<u8>(lArg.mV.v[2] * 255.0f);
+            lResult.alpha = static_cast<u8>(lArg.mV.v[3] * 255.0f);
         }
 
         // dword_82FACBA0 / dword_82FACBA4 -- the handle AcquireTexture publishes for an array
@@ -200,9 +196,9 @@ namespace Native
     {
         const CB4ParticleArrayStandardParams* const lpParams = mpStandardParams;
 
-        mParticleData.mStartColour = ConvertColour(lpParams->mStartColour);   // +0x30
-        mParticleData.mMidColour   = ConvertColour(lpParams->mMidColour);     // +0x40
-        mParticleData.mEndColour   = ConvertColour(lpParams->mEndColour);     // +0x50
+        mParticleData.mStartColour = Convert(lpParams->mStartColour);   // +0x30
+        mParticleData.mMidColour   = Convert(lpParams->mMidColour);     // +0x40
+        mParticleData.mEndColour   = Convert(lpParams->mEndColour);     // +0x50
 
         // ARTIST 0x8227AF84-0x8227AF98 constructs and stores a Vector3 with a zero padding lane.
         mParticleData.mAcceleration = rw::math::vpu::Vector3(0.0f, lpParams->mrGravity, 0.0f);
@@ -227,9 +223,9 @@ namespace Native
     // =========================================================================================
     void BrnSimpleParticleArray::UpdateParams(const Attrib::Gen::nativeparticleparams& lParams)
     {
-        ConvertColour(lParams.StartColour(), mpStandardParams->mStartColour);   // PS3 :1016
-        ConvertColour(lParams.MidColour(),   mpStandardParams->mMidColour);
-        ConvertColour(lParams.EndColour(),   mpStandardParams->mEndColour);
+        Convert(lParams.StartColour(), mpStandardParams->mStartColour);   // PS3 :1016
+        Convert(lParams.MidColour(),   mpStandardParams->mMidColour);
+        Convert(lParams.EndColour(),   mpStandardParams->mEndColour);
 
         mpStandardParams->mpacTextureName = lParams.TextureName();
         mpStandardParams->mbUseDrag       = lParams.UseDrag();

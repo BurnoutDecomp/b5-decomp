@@ -74,28 +74,28 @@ namespace SpatialPartitionIO
     struct CGS_ALIGN(16) InEventAddEntity : public CgsModule::Event
     {
         Vector3 mPosition;      // +0x00 (16-byte vmx lane)
-        u16     mu16EntityId;   // +0x10
+        u16     mu16EntityIndex;  // +0x10
         u16     mu16Pad12;      // +0x12
-        u32     mx32TypeFlags;  // +0x14
+        u32     mx32EntityTypeFlags; // +0x14
         f32     mfRadius;       // +0x18
     };
 
     struct InEventRemoveEntity : public CgsModule::Event
     {
-        u16 mu16EntityId;       // +0x00
+        u16 mu16EntityIndex;      // +0x00
         u16 mu16Pad02;          // +0x02
     };
 
     struct CGS_ALIGN(16) InEventSetEntityPosition : public CgsModule::Event
     {
         Vector3 mPosition;      // +0x00 (16-byte vmx lane)
-        u16     mu16EntityId;   // +0x10
+        u16     mu16EntityIndex;  // +0x10
         u16     mu16Pad12;      // +0x12
     };
 
     struct InEventSetEntityRadius : public CgsModule::Event
     {
-        u16 mu16EntityId;       // +0x00
+        u16 mu16EntityIndex;      // +0x00
         u16 mu16Pad02;          // +0x02
         f32 mfRadius;           // +0x04
     };

@@ -4278,7 +4278,7 @@ namespace Deformation
 		if ( liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() )
 		{
 			// `*(432 * sensorIndex + this + 6896)` -- maDeformationSensors[sensorIndex].mpWorldSpaceSphere.
-			return *maDeformationSensors[liSensorIndex].mpWorldSpaceSphere;
+			return *maDeformationSensors[liSensorIndex].GetWorldSpaceSphere();
 		}
 
 		CGS_ASSERT_AT(liSensorIndex - mpDeformationSpec->GetNumDeformationSensors() < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,

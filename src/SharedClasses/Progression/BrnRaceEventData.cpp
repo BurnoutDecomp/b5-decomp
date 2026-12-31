@@ -52,8 +52,8 @@ u64 RaceEventData::GetEventInstanceId() const
 // ⛔ EventJunction::GetEventId / EventJunction::GetId -- DELETED 2026-08-27.
 //
 // The RETIRE-WHEN below is discharged: DriveThruManager::UnlockCarChallengeForCar, their only
-// caller, now reads GetID() at both sites and posts the junction id into JunctionInfoAction::
-// muEventJunctionID as the 4-byte word the console stores. Nothing declares or references the
+// caller, now reads GetID() at both sites and posts the junction id into SendJunctionPlayerIsAtAction::
+// miEventID as the 4-byte word the console stores. Nothing declares or references the
 // two aliases any more, so the definitions go with the declarations rather than sitting here as
 // an unreferenced widening someone can pick up again. The analysis is kept verbatim because it
 // is the evidence for the caller's fix:
@@ -74,9 +74,9 @@ u64 RaceEventData::GetEventInstanceId() const
 // its 40-byte action-201 record at record+0x04 as a WORD (`stw r11, 0x100+var_9C(r1)`, record
 // base var_A0), while the committed reconstruction memcpy'd an 8-byte CgsID to record+0x14.
 // Both the offset and the width were wrong; the widened write also clobbered rec+0x14..0x1B
-// (JunctionInfoAction::maPad0C tail + mSpecialEventCarId) and left muEventJunctionID at zero,
+// (SendJunctionPlayerIsAtAction::maPad0C tail + mSpecialEventCarId) and left miEventID at zero,
 // so every junction this arm announced identified itself to the GUI as event 0. The caller now
-// builds a real JunctionInfoAction and fills the six fields the console fills.
+// builds a real SendJunctionPlayerIsAtAction and fills the six fields the console fills.
 // ---------------------------------------------------------------------------------------------
 
 }

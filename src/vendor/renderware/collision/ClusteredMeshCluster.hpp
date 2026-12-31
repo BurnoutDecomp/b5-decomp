@@ -73,6 +73,7 @@ struct CGS_ALIGN(16) ClusteredMeshCluster
 
     math::vpu::Vector3 GetVertex(u8 vertid, const f32& vertexGranularity);
     u8* UnitData();
+    u32 GetUnitType(u32 offset);   // DecFIGS clusteredmeshcluster.h; no ARTIST copy
     u32 GetUnitSize(u32 offset, const ClusterParams& clusterParams);
     void Get3Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, const f32& granularity);
     void Get4Vertices(math::vpu::Vector3* out, u8 v0, u8 v1, u8 v2, u8 v3, const f32& granularity);
@@ -107,6 +108,11 @@ CGS_STATIC_ASSERT((offsetof(ClusterParams,mSurfaceIdSize)==7), "ARTIST surface I
 inline u8* ClusteredMeshCluster::UnitData()
 {
     return reinterpret_cast<u8*>(this) + (static_cast<u32>(muUnitDataStart) + 1) * 16;
+}
+
+inline u32 ClusteredMeshCluster::GetUnitType(u32 offset)
+{
+    return UnitData()[offset] & UNITTYPE_MASK;
 }
 
 // ARTIST 0x828A9C70 and DecFIGS clusteredmeshcluster_methods.h:660.

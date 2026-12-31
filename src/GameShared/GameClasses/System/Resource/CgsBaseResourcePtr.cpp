@@ -32,14 +32,6 @@ namespace CgsResource
 
     // BaseResourcePtr::IsEqual (ARTIST 0x8227D298) is header-inline: CgsResourcePtr.h.
 
-    void BaseResourcePtr::RemoveFromCurrentList()
-    {
-        if (mpNext != 0) mpNext->mpPrev = mpPrev;
-        if (mpPrev != 0) mpPrev->mpNext = mpNext;
-        mpNext = this;
-        mpPrev = this;
-    }
-
     // ARTIST828D6230 inserts this detached node immediately before lpList.
     void BaseResourcePtr::AddToNewList(BaseResourcePtr* lpList)
     {

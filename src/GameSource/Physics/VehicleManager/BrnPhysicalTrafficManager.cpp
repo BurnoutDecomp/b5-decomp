@@ -580,7 +580,7 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
     //       1 (CAB), else of type 0x1C (E_TAGPOINT_ARTICULATIONPOINT_FRONT); the count if none.
     //   0x825F3D14..0x825F3D88  index >= count -> streamed "Failed to find articulation tag point"
     //       (BrnPhysicalTrafficVehicle.cpp:463); non-gating, the index is used regardless.
-    //   0x825F3D8C..0x825F3DC4  GetLocatorXf(index) (0x825B31E0) row 3 (+0x30) broadcast and
+    //   0x825F3D8C..0x825F3DC4  GetLocatorXform(index) (0x825B31E0) row 3 (+0x30) broadcast and
     //       accumulated t' + x T0 + y T1 + z T2 == TransformPoint; `stvx128 v0, r0, r25` -> +0.
     //   0x825F3DC8..0x825F3E3C  vcmpeqfp. self-compares of x, y, z ->
     //       "RwMathVPU::IsValid( mArticulationPointLocal )" (:469).
@@ -603,7 +603,7 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
                              CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 463);
 
         mArticulationPointLocal = rw::math::vpu::TransformPoint(
-            lTagPoints.GetLocatorXf(luTagPointIndex)->Pos(), lTagPointSpaceToModelSpace);   // :466
+            lTagPoints.GetLocatorXform(luTagPointIndex).Pos(), lTagPointSpaceToModelSpace);   // :466
         CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
                       "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 469);
     }

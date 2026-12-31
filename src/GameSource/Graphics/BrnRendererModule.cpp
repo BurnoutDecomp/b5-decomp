@@ -1003,7 +1003,7 @@ void BrnRendererModule::CreateObjectToMeshJob(ERendererModelOnlyDispatchJob luJo
     lObjectToMeshJobInfo.mpDispatchListInput = lpDispatchListInput;
     std::memcpy(lObjectToMeshJobInfo.mpDispatchObjectContext, &lDispatchObjectContextDefaults,
         sizeof(CgsGraphics::DispatchObjectContext));
-    lObjectToMeshJobInfo.mpDispatchObjectContext->miListIdBase = luGroupIndex;
+    lObjectToMeshJobInfo.mpDispatchObjectContext->muDispatchListRelativeOffset = luGroupIndex;
     lObjectToMeshJobInfo.mpaDispatchListOutputArray = mapaObjectToMeshJobOutputDispatchLists[luJob];
     lObjectToMeshJobInfo.muDispatchListOutputCount = 25;
     CgsGraphics::DispatchCommand* lpOutputBinStart = lpDispatchInterpreter->GetSingleBufferedDispatchFrame()->GetBin().GetBase();   // DWARF :1785, `void *` there
@@ -1269,9 +1269,9 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
     DrawRenderableMesh::SetOcclusionCullIndexCountThreshold(muOcclusionCullIndexCountThreshold);
 
     lDispatchObjectContextShared.mbPreZEnabled = mbRenderPreZ;
-    lDispatchObjectContextShared.mbPreZAlphaEnabled = mbRenderPreZAlpha;
+    lDispatchObjectContextShared.mbPreZAlpha = mbRenderPreZAlpha;
     lDispatchObjectContextShared.mvfPreZNearThreshold = mfPreZDistanceThreshold;
-    lDispatchObjectContextShared.miListIdBase = 0;
+    lDispatchObjectContextShared.muDispatchListRelativeOffset = 0;
     lDispatchObjectContextShared.mpJobState = 0;
     lDispatchObjectContextShared.ResetShadowing();
     mOcclusionCullManager.SetOccludeeNearClipOffset(mfOccludeeNearClipOffset);

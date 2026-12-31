@@ -22,6 +22,11 @@
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"   // CgsNetwork::K_INVALID_PLAYER_ID
 #include "SharedClasses/Progression/BrnRace.h"   // BrnProgression::Race (AddCustomRaceEvent)
 
+// Enums whose homes this header does not include (the records below only hold them).
+namespace BrnPhysics { namespace Vehicle { enum EImpactType ; } }
+namespace BrnWorld { enum EComboEntryType ; enum ENearMissType ; enum EPowerParkOutcome ; }
+namespace BrnProgression { enum ETrainingType ; }
+
 namespace BrnProgression { class Profile; }
 
 // Owning header for the BrnGameState::GameStateModuleIO GameEvent<> family slices reconstructed
@@ -581,7 +586,7 @@ CGS_STATIC_ASSERT((sizeof(PlayerExitedModeEvent) == 1), "posted with size 1");
 // (EModulePreparedForInvite: 0 game state, 1 network); the network state manager posts 1.
 struct PreparedForInviteEvent : public GameEvent<E_EVENT_PREPARED_FOR_INVITE>
 {
-    s32 meModulePreparedForInvite;   // +0x00 FLAG: typed s32 until EModulePreparedForInvite has a home
+    EModulePreparedForInvite meModulePreparedForInvite;   // +0x00 FLAG: typed s32 until EModulePreparedForInvite has a home
 };
 CGS_STATIC_ASSERT((sizeof(PreparedForInviteEvent) == 4), "posted with size 4");
 
@@ -1133,7 +1138,7 @@ struct OnlineRoadRulesConnectInfoEvent : public GameEvent<E_EVENT_ONLINE_ROAD_RU
 // decoupled -- StartNetworkGameEvent precedent).
 struct PowerParkResultEvent : public GameEvent<E_EVENT_POWER_PARK_RESULT>
 {
-    s32 meOutcome;               // 0x00 (:2814, BrnWorld::EPowerParkOutcome; s32 storage)
+    BrnWorld::EPowerParkOutcome meOutcome;               // 0x00 (:2814, BrnWorld::EPowerParkOutcome; s32 storage)
     s32 miOverallRating;         // 0x04 (:2815)
     s32 miOtherPlayersInvolved;  // 0x08 (:2816)
 };
@@ -1151,7 +1156,7 @@ struct BoostTimeCompleteEvent : public GameEvent<E_EVENT_BOOST_TIME_COMPLETE>
 struct NearMissEvent : public GameEvent<E_EVENT_NEAR_MISS>
 {
     s32 miCount;         // 0x00 (:1490)
-    s32 meNearMissType;  // 0x04 (:1491, BrnWorld::ENearMissType; s32 storage)
+    BrnWorld::ENearMissType meNearMissType;  // 0x04 (:1491, BrnWorld::ENearMissType; s32 storage)
 };
 
 // Near-miss chain completed (DWARF :1516). X360 case 66: miCount (lwz +0, fcfid) feeds
@@ -1196,7 +1201,7 @@ struct OncomingCompletedEvent : public GameEvent<E_EVENT_ONCOMING_COMPLETED>
 struct NearMissScoredEvent : public GameEvent<E_EVENT_NEAR_MISS_SCORED>
 {
     s32 miCount;         // 0x00 (:1490)
-    s32 meNearMissType;  // 0x04 (:1491, BrnWorld::ENearMissType; s32 storage -- same
+    BrnWorld::ENearMissType meNearMissType;  // 0x04 (:1491, BrnWorld::ENearMissType; s32 storage -- same
                          //       decoupling the sibling NearMissEvent above uses)
 };
 
@@ -1222,7 +1227,7 @@ struct InAirEvent : public GameEvent<E_EVENT_IN_AIR>
 struct TailgatingEvent : public GameEvent<E_EVENT_TAILGATING>
 {
     f32 mfDistance;             // 0x00 (:1532)
-    s32 meTailgatedCarIndex;    // 0x04 (:1533, EActiveRaceCarIndex; s32 storage keeps this
+    ::EActiveRaceCarIndex meTailgatedCarIndex;    // 0x04 (:1533, EActiveRaceCarIndex; s32 storage keeps this
                                 //       header free of BurnoutConstants.h)
 };
 
@@ -1236,12 +1241,12 @@ struct TailgatingEvent : public GameEvent<E_EVENT_TAILGATING>
 //                        against the player index too, for the victim-side rumble.
 struct VehicleImpactEvent : public GameEvent<E_EVENT_VEHICLE_IMPACT>
 {
-    s32 meImpactType;                  // 0x00 (:1327, BrnPhysics::Vehicle::EImpactType; s32
+    BrnPhysics::Vehicle::EImpactType meImpactType;                  // 0x00 (:1327, BrnPhysics::Vehicle::EImpactType; s32
                                        //       storage keeps this header free of the physics
                                        //       constants header, same reason meTailgatedCarIndex
                                        //       above stores EActiveRaceCarIndex as s32)
-    s32 meAggressorActiveRaceCarIndex; // 0x04 (:1328, EActiveRaceCarIndex)
-    s32 meVictimActiveRaceCarIndex;    // 0x08 (:1329, EActiveRaceCarIndex)
+    ::EActiveRaceCarIndex meAggressorActiveRaceCarIndex; // 0x04 (:1328, EActiveRaceCarIndex)
+    ::EActiveRaceCarIndex meVictimActiveRaceCarIndex;    // 0x08 (:1329, EActiveRaceCarIndex)
 };
 
 // ---- The crash / pickup / training payloads ProcessGameEvents reads. Member names and
@@ -1317,7 +1322,7 @@ struct EnterNewRoadEvent : public GameEvent<E_EVENT_ENTER_NEW_ROAD>
 // home in this tree yet).
 struct CrashComboItemEvent : public GameEvent<E_EVENT_CRASH_COMBO_ITEM>
 {
-    s32 meEntryType;   // +0x00
+    BrnWorld::EComboEntryType meEntryType;   // +0x00
     f32 mfValue;       // +0x04
 };
 
@@ -1333,7 +1338,7 @@ struct AftertouchEvent : public GameEvent<E_EVENT_AFTERTOUCH>
 // meTrainingType is BrnProgression::ETrainingType, stored as s32.
 struct RequestGameTrainingEvent : public GameEvent<E_EVENT_GAME_TRAINING_REQUEST>
 {
-    s32 meTrainingType;   // +0x00
+    BrnProgression::ETrainingType meTrainingType;   // +0x00
 };
 
 // [FX-SHOWTIME2 2026-09-24] The showtime bounce report (X360 id 52, 32 bytes). DWARF

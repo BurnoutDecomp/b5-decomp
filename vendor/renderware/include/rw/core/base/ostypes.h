@@ -34,3 +34,13 @@ struct RwRGBARealTag
 
 // ostypes.h:857
 typedef RwRGBARealTag RwRGBAReal;
+
+// DecFIGS rw/core/base/detail/hosttype.h:116 to :123 -- the eight-bit colour.
+struct RwRGBATag
+{
+    unsigned char red;
+    unsigned char green;
+    unsigned char blue;
+    unsigned char alpha;
+};
+typedef RwRGBATag RwRGBA;

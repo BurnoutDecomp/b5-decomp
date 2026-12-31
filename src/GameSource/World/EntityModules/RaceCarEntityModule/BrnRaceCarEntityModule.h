@@ -96,7 +96,7 @@ namespace BrnGameState { namespace GameStateModuleIO {
         struct CarSelectionRequestStreamingAction;
     struct PrepareForModeAction;
     struct StopModeAction;          // game action 39 -- HandleStopModeAction's record
-    struct AddRivalCarAction;       // game action 196 -- AddRivalCar's record
+    struct AddRivalAction;       // game action 196 -- AddRivalCar's record
     struct SetupNetworkCarAction;   // game action 5 -- HandleSetupNetworkCarAction's record
     class GameEventQueue;           // DWARF home BrnGameEvents.h:314
 } }
@@ -936,7 +936,7 @@ public:
     // freeburn rival -- an E_RACE_CAR_TYPE_AI car of the Rival's car -- looking down the record's
     // heading from its spawn position, then seed the AI module's out-of-range record for it at
     // the record's AI section with the rival's district and medals-to-unlock.
-    void AddRivalCar(const BrnGameState::GameStateModuleIO::AddRivalCarAction* lpAction,
+    void AddRivalCar(const BrnGameState::GameStateModuleIO::AddRivalAction* lpAction,
                      RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput);
 
     // X360 0x82307A30. The game-action 39 (E_ACTION_STOP_MODE) consumer -- the WORLD-side mode

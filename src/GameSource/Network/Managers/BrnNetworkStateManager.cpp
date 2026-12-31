@@ -3694,9 +3694,6 @@ namespace BrnNetwork
 
     namespace
     {
-        // PreparedForInviteEvent names the module that is ready for the invite; the network
-        // module is 1. FLAG: EModulePreparedForInvite has no home yet.
-        const s32 KI_MODULE_PREPARED_FOR_INVITE_NETWORK = 1;
 
         // CreateGame: an eight-player game that needs two to launch.
         const s32 KI_CREATE_GAME_MAX_PLAYERS = 8;
@@ -4171,7 +4168,7 @@ namespace BrnNetwork
                     CgsNetwork::E_COMPONENTS_GAMES) == CgsNetwork::ServerInterfaceDirtySock::E_STATUS_IDLE)
             {
                 GsmIO::PreparedForInviteEvent lPreparedForInviteEvent;
-                lPreparedForInviteEvent.meModulePreparedForInvite = KI_MODULE_PREPARED_FOR_INVITE_NETWORK;
+                lPreparedForInviteEvent.meModulePreparedForInvite = BrnGameState::E_MODULE_PREPARED_FOR_INVITE_NETWORK;
                 mpNetworkModule->GetGameEventQueue()->AddGameEvent(lPreparedForInviteEvent);
                 meState = E_STATE_PREPARED_FOR_INVITE;
             }

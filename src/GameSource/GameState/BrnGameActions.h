@@ -35,7 +35,7 @@
 #include "GameSource/GameState/Progression/BrnDerivedCars.h"    // BrnProgression::DerivedCarArray (ShowModeResultsAction)
 #include "SharedClasses/Progression/BrnRival.h"                // [takedown P1] BrnProgression::Rival (RivalStateChangeAction::mRival)
 #include "GameSource/GameState/Progression/BrnProgressionRivalData.h" // [takedown P1] BrnProgression::RivalData (RivalStateChangeAction::mRivalSavedData)
-#include "SharedClasses/Progression/BrnRaceEventData.h"    // [rivals] BrnProgression::EventRacerPersonality (AddRivalCarAction::mPersonality)
+#include "SharedClasses/Progression/BrnRaceEventData.h"    // [rivals] BrnProgression::EventRacerPersonality (AddRivalAction::mPersonality)
 #include "GameSource/GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h" // [network N1] BrnGameState::BurnoutSkillzData (BurnoutSkillzAction)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
@@ -55,6 +55,7 @@ enum ECarType ;
 // forward declaration avoids dragging the whole physics-constants header into every TU that
 // includes the game-action family, and the two rival-impact records below only need the type.
 namespace BrnPhysics { namespace Vehicle { enum EImpactType ; } }
+namespace BrnWorld { enum EComboEntryType ; enum ENearMissType ; }
 
 // Owning header for the BrnGameState::GameStateModuleIO GameAction<> family slices reconstructed
 // by the GameMode/ModeManager leaf batch. Each struct is a minimal slice: only the members the
@@ -1423,26 +1424,26 @@ CGS_STATIC_ASSERT((sizeof(RivalStateChangeAction) == 120), "X360 posts RivalStat
 // SIMD alias; Rival and RivalData are 56 bytes each; EventRacerPersonality is 16) -- the
 // static_asserts are the proof, not an assumption.
 // =============================================================================================
-struct AddRivalCarAction : public GameAction<E_ACTION_ADD_RIVAL>
+struct AddRivalAction : public GameAction<E_ACTION_ADD_RIVAL>
 {
-    Vector3                               mSpawnPosition;      // +0x00  stvx AISection::GetMiddle()
-    Vector3                               mSpawnHeading;       // +0x10  stvx unk_82181520 == (0, 0, 1, 0)
+    Vector3                               mStartingPosition;   // +0x00  stvx AISection::GetMiddle()
+    Vector3                               mStartingAt;         // +0x10  stvx unk_82181520 == (0, 0, 1, 0)
     BrnProgression::Rival                 mRival;              // +0x20  7x ld/std, 56 B
     BrnProgression::EventRacerPersonality mPersonality;        // +0x58  4x lwz/stw, 16 B
     BrnProgression::RivalData             mRivalSavedData;     // +0x68  7x ld/std, 56 B
-    s16                                   mi16AISectionIndex;  // +0xA0  sth r31
-    u8                                    mu8RivalIndex;       // +0xA2  stb r26
+    u16                                   muStartingAiSection;  // +0xA0  sth r31
+    s8                                    miRivalIndex;        // +0xA2  stb r26
     u8                                    mau8Pad[13];         // +0xA3  stack residue on the console; the producer zeroes it
 };
-CGS_STATIC_ASSERT((sizeof(AddRivalCarAction) == 0xB0),
+CGS_STATIC_ASSERT((sizeof(AddRivalAction) == 0xB0),
               "the AddRivalCar record is the 176 bytes AddEvent is given (li r6, 0xB0)");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mSpawnPosition)     == 0x00), "record +0x00");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mSpawnHeading)      == 0x10), "record +0x10");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mRival)             == 0x20), "record +0x20");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mPersonality)       == 0x58), "record +0x58");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mRivalSavedData)    == 0x68), "record +0x68");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mi16AISectionIndex) == 0xA0), "record +0xA0");
-CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mu8RivalIndex)      == 0xA2), "record +0xA2");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, mStartingPosition)     == 0x00), "record +0x00");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, mStartingAt)      == 0x10), "record +0x10");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, mRival)             == 0x20), "record +0x20");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, mPersonality)       == 0x58), "record +0x58");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, mRivalSavedData)    == 0x68), "record +0x68");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, muStartingAiSection) == 0xA0), "record +0xA0");
+CGS_STATIC_ASSERT((offsetof(AddRivalAction, miRivalIndex)      == 0xA2), "record +0xA2");
 
 // =============================================================================================
 // ⭐ THE THREE CRASH-PLAY ACTION RECORDS (added 2026-08-29 with BrnCrashPlayManager.cpp).
@@ -1464,8 +1465,7 @@ CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mu8RivalIndex)      == 0xA2), "re
 // DecFIGS BrnGameActions.h:3438 puts JustBouncedAction::mbFromStationary at +0x04 (behind one
 // int32_t miBounceChain); ARTIST reads it at +0x20. Same story for RoadRulesEnterRoadAction
 // (DWARF puts three Challenge*Entry structs + a CgsID[2] ahead of mRoadId; ARTIST reads mRoadId
-// at +0x10) and SendJunctionPlayerIsAtAction (DWARF leads with a bool mbOnEntry; ARTIST reads
-// muJunctionID at +0x00). This is the same merge-window drift the +5/+8/+13 id bands show. The
+// at +0x10). This is the same merge-window drift the +5/+8/+13 id bands show. The
 // ARTIST offset wins -- it is rung 1 -- so the heads stay unnamed rather than being back-filled
 // with DWARF members that demonstrably are not there.
 // =============================================================================================
@@ -1761,14 +1761,6 @@ struct RoadRulesNewRulersAction : public GameAction<E_ACTION_ROAD_RULES_NEW_RULE
     CgsContainers::BitArray<64u> mRoadRulesChangedBitArray;   // +0x00
 };
 CGS_STATIC_ASSERT((sizeof(RoadRulesNewRulersAction) == 8), "action 285 wire size (posted size 8)");
-
-// Consumer: CrashPlayManager::OnEnterJunction @0x822A7E30 -- `lwz r11, 0(r30)`, three times,
-// and nothing else. Its assert string is "lpJAction->muJunctionID != 0", so again the member
-// name is attested by the binary, matching DWARF BrnGameActions.h:1557.
-struct SendJunctionPlayerIsAtAction
-{
-    u32 muJunctionID;        // +0x00
-};
 
 // X360 0x822A0250 (HasToChangeLocation).
 //
@@ -2820,7 +2812,7 @@ struct OverheadSignHitAction : public GameAction<E_ACTION_OVERHEAD_SIGN_HIT>
 struct NearMissAction : public GameAction<E_ACTION_NEAR_MISS>
 {
     s32 miCount;         // +0x00 (:2338)
-    s32 meNearMissType;  // +0x04 (:2339, BrnWorld::ENearMissType; s32 storage -- the same
+    BrnWorld::ENearMissType meNearMissType;  // +0x04 (:2339, BrnWorld::ENearMissType; s32 storage -- the same
                          //        decoupling BrnGameEvents.h's NearMissEvent uses, so this
                          //        header does not pull in the World near-miss header)
 };
@@ -3010,7 +3002,7 @@ CGS_STATIC_ASSERT((sizeof(UpdatePrepareForInviteAction) == 1), "action 93 is pos
 // held as the word the invite manager reads.
 struct PreparedForInviteAction : public GameAction<E_ACTION_PREPARED_FOR_INVITE>
 {
-    s32 meModulePreparedForInvite;   // +0x00
+    EModulePreparedForInvite meModulePreparedForInvite;   // +0x00
 };
 CGS_STATIC_ASSERT((sizeof(PreparedForInviteAction) == 4), "action 94 is posted with size 4");
 
@@ -3401,7 +3393,7 @@ struct CancelCrashBreakerAction : public GameAction<E_ACTION_CANCEL_CRASH_BREAKE
 // event it is copied from.
 struct CrashComboAction : public GameAction<E_ACTION_CRASH_COMBO>
 {
-    s32 meEntryType;   // +0x00
+    BrnWorld::EComboEntryType meEntryType;   // +0x00
     f32 mfValue;       // +0x04
 };
 
@@ -3460,35 +3452,32 @@ CGS_STATIC_ASSERT((offsetof(SendCarStatsAction, meCarType) == 0x14),
 
 // ---- 201 ---------------------------------------------------------------------------------
 // The junction/event-availability record: what the player is standing at, and whether they may
-// start it. Producer CheckIfPlayerIsAtJunctionWithAnEvent @0x82390418
+// start it (DWARF BrnGameActions.h:1554 to :1570). Producer CheckIfPlayerIsAtJunctionWithAnEvent @0x82390418
 // (`li r6,0x28 / li r5,0xC9` @0x82390DCC -> AddEvent(q, &var_C0, 201, 40)); the store map is the
 // var_C0-based frame at 0x82390954..0x823909B8 (the "at a junction with an event" post) and
 // 0x82390E6C..0x82390EA8 (the "left the junction" post). Consumer @0x823EA810 copies ten of the
 // twelve fields into GuiEventJunctionInfo (id 311) -- the mapping is 1:1 by name, which is what
 // pins the SEMANTICS of every field the GUI reads (BrnGuiEventTypeDefs.h GuiEventJunctionInfo).
-struct JunctionInfoAction : public GameAction<E_ACTION_EVENT_AT_JUNCTION_AVAILABLE>
+struct SendJunctionPlayerIsAtAction : public GameAction<E_ACTION_EVENT_AT_JUNCTION_AVAILABLE>
 {
-    u32   muJunctionLogicBoxId;    // +0x00 JunctionLogicBox+0x00, cached at gsm+284364. NOT read
-                                   //       by the GUI arm. FLAG: field name from its source, not
-                                   //       from an attested member name.
-    u32   muEventJunctionID;       // +0x04 JunctionLogicBox+0x38 -> GuiEventJunctionInfo::miEventID
+    u32   muJunctionID;            // +0x00 the junction's logic box, cached at gsm+284364; OnEnterJunction 0x822A7E30 reads it (lwz 0(r30))
+    s32   miEventID;               // +0x04 JunctionLogicBox+0x38 -> GuiEventJunctionInfo::miEventID
     BrnTraffic::LightTriggerId mTrafficLightTriggerId; // +0x08 the packed traffic-light trigger id (tag 0x39|hull<<8|light);
-                                   //       NOT read by the GUI arm. DWARF's member name (BrnGameActions.h:1559).
-    u8    maPad0C[4];              // +0x0C never stored (the CgsID below forces 8-alignment)
+                                   //       NOT read by the GUI arm
     CgsID mSpecialEventCarId;      // +0x10 RaceEventData+0x10 -> GuiEventJunctionInfo::mSpecialEventCarId
     EGameModeType meGameModeType;  // +0x18 ProgressionManager::GetEvent(...) -- the RUNTIME mode enum,
                                    //       10 (E_MODE_OFFLINE_COUNT) on the "no event here" post
-    s8    mi8Difficulty;           // +0x1C -1 on the "no event here" post
-    s8    mi8MedalAchieved;        // +0x1D Profile::GetMedalAchievedForEventWithID, -1 when none
-    bool  mbOnEntry;               // +0x1E 1 on the arrival post, 0 on the departure post
-    bool  mbCanEnterEvent;         // +0x1F gsm+284369 (the "may start" gate)
+    s8    miEventDifficulty;       // +0x1C -1 on the "no event here" post
+    s8    miMedalAchieved;         // +0x1D Profile::GetMedalAchievedForEventWithID, -1 when none
+    bool  mbOnEntry;               // +0x1E 1 on the arrival post, 0 on the departure post (first in DWARF, here on this console)
+    bool  mbIsPlayerBelowEventStartSpeed; // +0x1F gsm+284369 (the "may start" gate)
     bool  mbEventUnlocked;         // +0x20
     bool  mbSpecificCarEventValid; // +0x21
     bool  mbIsNewlyDiscovered;     // +0x22 gsm+284368
     bool  mbIsAutoUnlockedChallenge;// +0x23
     u8    maPad24[4];              // +0x24 tail padding to the attested 40
 };
-CGS_STATIC_ASSERT((sizeof(JunctionInfoAction) == 40),
+CGS_STATIC_ASSERT((sizeof(SendJunctionPlayerIsAtAction) == 40),
               "X360 CheckIfPlayerIsAtJunctionWithAnEvent posts action 201 with size 40");
 // ---- 208 ---------------------------------------------------------------------------------
 // [drive-thru wave 2026-08-27] The game-completion results record. Producer
@@ -3549,9 +3538,9 @@ struct WrongCarForChallengeAction : public GameAction<E_ACTION_WRONG_CAR_FOR_CHA
 CGS_STATIC_ASSERT((sizeof(WrongCarForChallengeAction) == 8),
               "X360 StartModeAtLights posts action 272 with size 8");
 
-CGS_STATIC_ASSERT((offsetof(JunctionInfoAction, mSpecialEventCarId) == 0x10 &&
-              offsetof(JunctionInfoAction, meGameModeType) == 0x18 &&
-              offsetof(JunctionInfoAction, mbIsAutoUnlockedChallenge) == 0x23),
+CGS_STATIC_ASSERT((offsetof(SendJunctionPlayerIsAtAction, mSpecialEventCarId) == 0x10 &&
+              offsetof(SendJunctionPlayerIsAtAction, meGameModeType) == 0x18 &&
+              offsetof(SendJunctionPlayerIsAtAction, mbIsAutoUnlockedChallenge) == 0x23),
               "action-201 field offsets are the @0x823EA810 consumer loads");
 
 // ---- 200 ---------------------------------------------------------------------------------
@@ -4327,13 +4316,10 @@ CGS_STATIC_ASSERT((sizeof(SetTakedownCameraAction) == 8 &&
 // 9-dword BoxRegion copy loop into +0x04..+0x27 (@0x823867F8), `stfs f1, +0x28` (max speed),
 // `stb 1, +0x2C` (is drive-thru). The takedown-camera producers (StartTakedownCamera @0x82388E58,
 // EndTakedownCamera @0x82388F58, ClearAllTakedowns @0x82389024) write only +0x00 and +0x2C.
-// The box region is kept as the console's 36-byte wire span: the host BrnTrigger::BoxRegion is
-// 16-aligned and larger, so it cannot be embedded here at +0x04 (BrnRegion.h is deliberately not
-// included by this header; DriveThruManager memcpy's its 36 bytes in).
 struct SetPlayerCarDriverAction : public GameAction<E_ACTION_SET_PLAYER_CAR_DRIVER>
 {
     BrnWorld::CarControl meCarControl;             // +0x00  1 == entity module (player), 2 == AI module
-    u8                   maDriveThruBoxRegion[36]; // +0x04  the 9-dword BoxRegion image (drive-thru producer only)
+    BrnTrigger::BoxRegion mDriveThruBoxRegion;     // +0x04  DWARF :1648, nine floats (drive-thru producer only)
     f32                  mfMaxResetSpeed;          // +0x28
     bool                 mbIsDriveThru;            // +0x2C
     u8                   maPad2D[3];               // +0x2D  tail pad to 48

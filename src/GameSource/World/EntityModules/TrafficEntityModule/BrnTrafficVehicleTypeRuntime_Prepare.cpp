@@ -73,19 +73,19 @@ void VehicleTypeRuntime::Prepare(const BrnPhysics::Deformation::StreamedDeformat
     u32 luTag;
     for (luTag = 0; luTag < lTags.GetNumLocatorPoints(); luTag++)
     {
-        switch (lTags.GetLocatorTy(luTag))
+        switch (lTags.GetLocatorType(luTag))
         {
             case BrnPhysics::Deformation::E_TAGPOINT_ARTICULATIONPOINT_FRONT:
             {
                 Vector3 lModelSpaceTagPointPos =
-                    rw::math::vpu::TransformPoint(lTags.GetLocatorXf(luTag)->Pos(), lTagPointSpaceToModelSpace);
+                    rw::math::vpu::TransformPoint(lTags.GetLocatorXform(luTag).Pos(), lTagPointSpaceToModelSpace);
                 mCabPivot_TrailerPivot_BackAxle_FwdAxle.SetY(lModelSpaceTagPointPos.GetZ());
                 break;
             }
             case BrnPhysics::Deformation::E_TAGPOINT_ARTICULATIONPOINT_REAR:
             {
                 Vector3 lModelSpaceTagPointPos =
-                    rw::math::vpu::TransformPoint(lTags.GetLocatorXf(luTag)->Pos(), lTagPointSpaceToModelSpace);
+                    rw::math::vpu::TransformPoint(lTags.GetLocatorXform(luTag).Pos(), lTagPointSpaceToModelSpace);
                 mCabPivot_TrailerPivot_BackAxle_FwdAxle.SetX(lModelSpaceTagPointPos.GetZ());
                 break;
             }

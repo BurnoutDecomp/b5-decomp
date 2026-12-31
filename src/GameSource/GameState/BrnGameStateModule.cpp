@@ -2197,15 +2197,15 @@ void GameStateModule::SendVehicleImpactMessages(
     // (PlayerHitRivalAction / RivalHitPlayerAction, both named lImpactAction). ARTIST 0x82381A00..0x82381A88 has
     // no assert and no null test; the aggressor index is loaded before GetPlayerActiveRaceCarIndex (0x82381A14).
     GameStateModuleIO::ShowHudMessageAction lHudMessageAction;
-    if (lpImpactEvent->meAggressorActiveRaceCarIndex == static_cast<s32>(GetPlayerActiveRaceCarIndex()))
+    if (lpImpactEvent->meAggressorActiveRaceCarIndex == GetPlayerActiveRaceCarIndex())
     {
         GameStateModuleIO::PlayerHitRivalAction lImpactAction;
         lImpactAction.meImpactType =
-            static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
+            lpImpactEvent->meImpactType;
         lImpactAction.meAggressorActiveRaceCarIndex =
-            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
+            lpImpactEvent->meAggressorActiveRaceCarIndex;
         lImpactAction.meVictimActiveRaceCarIndex =
-            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
+            lpImpactEvent->meVictimActiveRaceCarIndex;
         lHudMessageAction.mMessageId = K_IMPACT_WIN_MESSAGE_IDS[lpImpactEvent->meImpactType];
         lpActionQueue->AddGameAction(lImpactAction);
     }
@@ -2213,11 +2213,11 @@ void GameStateModule::SendVehicleImpactMessages(
     {
         GameStateModuleIO::RivalHitPlayerAction lImpactAction;
         lImpactAction.meImpactType =
-            static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
+            lpImpactEvent->meImpactType;
         lImpactAction.meAggressorActiveRaceCarIndex =
-            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
+            lpImpactEvent->meAggressorActiveRaceCarIndex;
         lImpactAction.meVictimActiveRaceCarIndex =
-            static_cast< ::EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
+            lpImpactEvent->meVictimActiveRaceCarIndex;
         lHudMessageAction.mMessageId = K_IMPACT_LOSE_MESSAGE_IDS[lpImpactEvent->meImpactType];
         lpActionQueue->AddGameAction(lImpactAction);
     }
@@ -3014,7 +3014,7 @@ void GameStateModule::ProcessTakedownEvents(
 #include "rw/math/vpu/vector3_operation.h"                              // Dot (the showtime arm's two vmsum3fp128)
 
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                  // PreWorldInputBuffer / OutputBuffer / ControllerInput
-#include "GameSource/GameState/BrnGameActions.h"                        // JunctionInfoAction / WrongCarForChallengeAction
+#include "GameSource/GameState/BrnGameActions.h"                        // SendJunctionPlayerIsAtAction / WrongCarForChallengeAction
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h"
 #include "GameSource/GameState/TrainingManager/BrnTrainingManager.h"    // GetCurrentTrainingType
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"
@@ -3076,7 +3076,7 @@ static f32 KF_SHOWTIME_INTRO_COS_MAX_ANGLE = 0.0f;
 //                                               var_9F  +0x21 mbSpecificCarEventValid
 //                                               var_9E  +0x22 mbIsNewlyDiscovered
 //                                               var_9D  +0x23 mbIsAutoUnlockedChallenge
-// which is exactly the committed GameStateModuleIO::JunctionInfoAction (BrnGameActions.h:1287)
+// which is exactly the committed GameStateModuleIO::SendJunctionPlayerIsAtAction (BrnGameActions.h:1287)
 // and exactly the eleven loads the mounted consumer arm emits at 0x823EA810.
 //
 // A REAL CONSOLE DEFECT, RECORDED RATHER THAN REPRODUCED: mi8Difficulty (+0x1C) IS NEVER STORED
@@ -3224,7 +3224,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         bool lbPlayerAllowedToStartEvent = !mModeManager.IsInGameMode() && !mTrainingManager.IsVoiceoverPlaying() &&
                                            !(lpPlayerRaceCarState->mfSpeedMPH > KF_MAX_SPEED_FOR_START_RACE_MPH);
 
-        GameStateModuleIO::JunctionInfoAction lAction;
+        GameStateModuleIO::SendJunctionPlayerIsAtAction lAction;
 
         // "The junction under the car CHANGED this frame": only the training tips below read it. The statements are in the
         // order of the PS3 lines (BrnGameStateModule.cpp:6738..:6751).
@@ -3236,20 +3236,20 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         mbCanEnterEventAtJunction = lbPlayerAllowedToStartEvent;
 
         lAction.mbOnEntry                 = true;
-        lAction.muJunctionLogicBoxId      = muJunctionIDPlayerIsAt;
-        lAction.muEventJunctionID         = lpJunctionLogicBox->GetEventJunctionID();
+        lAction.muJunctionID              = muJunctionIDPlayerIsAt;
+        lAction.miEventID                 = lpJunctionLogicBox->GetEventJunctionID();
         lAction.mTrafficLightTriggerId    = lLightTriggerId;
         lAction.mbIsNewlyDiscovered       = mbJunctionNewlyDiscovered;
         lAction.mbIsAutoUnlockedChallenge = false;
 
-        if (static_cast<s32>(lAction.muEventJunctionID) > 0)                       // @0x823909C0
+        if (lAction.miEventID > 0)                       // @0x823909C0
         {
             const BrnProgression::ProgressionData* lpProgressionData =
                 mProgressionManager.GetProgressionData();
             CGS_ASSERT_AT(lpProgressionData, "lpProgressionData", CGS_ARTIST_FILE, 7048);               // :7048
 
             const BrnProgression::RaceEventData* lpRaceEvent =
-                lpProgressionData->FindOfflineEvent(lAction.muEventJunctionID);
+                lpProgressionData->FindOfflineEvent(lAction.miEventID);
             CGS_ASSERT_AT(lpRaceEvent, "lpRaceEvent", CGS_ARTIST_FILE, 7051);                           // :7051
 
             BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
@@ -3261,8 +3261,8 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
             lAction.mSpecialEventCarId      = lpRaceEvent->GetSpecialEventCarId();  // std @0x82390AE4
             lAction.mbSpecificCarEventValid = false;                               // @0x82390ADC
             lAction.mbEventUnlocked         = true;                                // @0x82390AE8
-            lAction.mi8MedalAchieved        = static_cast<s8>(
-                lpProfile->GetMedalAchievedForEventWithID(static_cast<s32>(lAction.muEventJunctionID)));
+            lAction.miMedalAchieved         = static_cast<s8>(
+                lpProfile->GetMedalAchievedForEventWithID(lAction.miEventID));
 
             if (lAction.mSpecialEventCarId != 0)                                   // @0x82390AF0
             {
@@ -3294,7 +3294,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
                 }
             }
 
-            lAction.mbCanEnterEvent = mbCanEnterEventAtJunction &&
+            lAction.mbIsPlayerBelowEventStartSpeed = mbCanEnterEventAtJunction &&
                                       lAction.mbEventUnlocked &&
                                       !mTrainingManager.IsVoiceoverPlaying();
         }
@@ -3302,10 +3302,10 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         {
             // "This traffic light is not an event junction" (@0x82390DA8..0x82390DC0).
             lAction.mbEventUnlocked  = false;
-            lAction.mbCanEnterEvent  = false;
+            lAction.mbIsPlayerBelowEventStartSpeed  = false;
             lAction.meGameModeType   = GameStateModuleIO::E_MODE_OFFLINE_COUNT;    // li r11, 0xA
-            lAction.mi8Difficulty    = -1;
-            lAction.mi8MedalAchieved = -1;
+            lAction.miEventDifficulty= -1;
+            lAction.miMedalAchieved  = -1;
         }
 
         lpOutput->GetGameActionQueue()->AddGameAction(lAction);                    // li r5,0xC9 / li r6,0x28
@@ -3326,15 +3326,15 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         lpTrafficData->GetJunctionLogicBoxForTrafficLight(mLightTriggerPlayerIsAt);
     CGS_ASSERT_AT(lpJunctionLogicBox, "lpJunctionLogicBox", CGS_ARTIST_FILE, 7127);                     // :7127
 
-    GameStateModuleIO::JunctionInfoAction lAction;
+    GameStateModuleIO::SendJunctionPlayerIsAtAction lAction;
     lAction.mbOnEntry                 = false;                                     // PS3 cpp:6845..:6854
-    lAction.muJunctionLogicBoxId      = muJunctionIDPlayerIsAt;
-    lAction.muEventJunctionID         = lpJunctionLogicBox->GetEventJunctionID();
+    lAction.muJunctionID              = muJunctionIDPlayerIsAt;
+    lAction.miEventID                 = lpJunctionLogicBox->GetEventJunctionID();
     lAction.meGameModeType            = GameStateModuleIO::E_MODE_OFFLINE_COUNT;
-    lAction.mi8Difficulty             = -1;
-    lAction.mi8MedalAchieved          = -1;
+    lAction.miEventDifficulty         = -1;
+    lAction.miMedalAchieved           = -1;
     lAction.mTrafficLightTriggerId    = mLightTriggerPlayerIsAt;
-    lAction.mbCanEnterEvent           = mbCanEnterEventAtJunction;
+    lAction.mbIsPlayerBelowEventStartSpeed           = mbCanEnterEventAtJunction;
     lAction.mbIsNewlyDiscovered       = false;
     lAction.mbIsAutoUnlockedChallenge = false;
     // (mbEventUnlocked / mbSpecificCarEventValid / mSpecialEventCarId are not stored on this path either.)

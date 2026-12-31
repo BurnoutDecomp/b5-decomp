@@ -208,14 +208,14 @@ void SpatialPartitionManager::ProcessUpdateQueue(const SpatialPartitionIO::Input
             {
                 const SpatialPartitionIO::InEventSetEntityPosition& lrEvent =
                     *static_cast<const SpatialPartitionIO::InEventSetEntityPosition*>(lpEvent);
-                lpPartition->SetEntityPosition(lrEvent.mu16EntityId, lrEvent.mPosition);
+                lpPartition->SetEntityPosition(lrEvent.mu16EntityIndex, lrEvent.mPosition);
                 break;
             }
             case SpatialPartitionIO::E_SPATIAL_PARTITION_UPDATE_ADD_ENTITY:
             {
                 const SpatialPartitionIO::InEventAddEntity& lrEvent =
                     *static_cast<const SpatialPartitionIO::InEventAddEntity*>(lpEvent);
-                lpPartition->AddEntity(lrEvent.mu16EntityId, lrEvent.mx32TypeFlags,
+                lpPartition->AddEntity(lrEvent.mu16EntityIndex, lrEvent.mx32EntityTypeFlags,
                                        lrEvent.mPosition, lrEvent.mfRadius);
                 break;
             }
@@ -223,14 +223,14 @@ void SpatialPartitionManager::ProcessUpdateQueue(const SpatialPartitionIO::Input
             {
                 const SpatialPartitionIO::InEventRemoveEntity& lrEvent =
                     *static_cast<const SpatialPartitionIO::InEventRemoveEntity*>(lpEvent);
-                lpPartition->RemoveEntity(lrEvent.mu16EntityId);
+                lpPartition->RemoveEntity(lrEvent.mu16EntityIndex);
                 break;
             }
             case SpatialPartitionIO::E_SPATIAL_PARTITION_UPDATE_SET_ENTITY_RADIUS:
             {
                 const SpatialPartitionIO::InEventSetEntityRadius& lrEvent =
                     *static_cast<const SpatialPartitionIO::InEventSetEntityRadius*>(lpEvent);
-                lpPartition->SetEntityRadius(lrEvent.mu16EntityId, lrEvent.mfRadius);
+                lpPartition->SetEntityRadius(lrEvent.mu16EntityIndex, lrEvent.mfRadius);
                 break;
             }
             default:

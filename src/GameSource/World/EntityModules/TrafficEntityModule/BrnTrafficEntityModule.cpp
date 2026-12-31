@@ -1382,22 +1382,14 @@ void SetGlassFractureConstants( f32 lfFractureStrength,
                                 Vector4 lvUVOffsets )
 {
     // 0x82714870 `fcmpu cr6, f1, 0.0 ; ble` -> the 0.0 arm, else `fdivs f13, 1.0, f1`.
-    const f32 lfInverseStrength =
+    const f32 lfRangeNormaliser =
         ( lfFractureStrength > 0.0f ) ? ( 1.0f / lfFractureStrength ) : 0.0f;
 
-    const Vector4 lv4Fracture( ( 1.0f - lfFractureStrength ) * lfInverseStrength,
-                                  lfInverseStrength,
-                                  0.0f,
-                                  0.0f );
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 30, lv4Fracture );
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 30, Vector4( ( 1.0f - lfFractureStrength ) * lfRangeNormaliser, lfRangeNormaliser, 0.0f, 0.0f ) );
 
     CgsGraphics::mShaderConstantTable.SetShaderConstantData( 31, lvUVOffsets );
 
-    const Vector4 lv4UVScale( lvUVScale.X(),
-                                 lvUVScale.X() * lfEqualisationFactor,
-                                 lvUVScale.Y(),
-                                 lvUVScale.Y() * lfEqualisationFactor );
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 32, lv4UVScale );
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 32, Vector4( lvUVScale.X(), lvUVScale.X() * lfEqualisationFactor, lvUVScale.Y(), lvUVScale.Y() * lfEqualisationFactor ) );
 }
 }
 
@@ -14487,8 +14479,8 @@ TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInt
         }
         else
         {
-            leLocatorType = lLightLocators.GetLocatorTy( luTagPoint );
-            lLocatorPos   = lLightLocators.GetLocatorXf( luTagPoint )->Pos();
+            leLocatorType = lLightLocators.GetLocatorType( luTagPoint );
+            lLocatorPos   = lLightLocators.GetLocatorXform( luTagPoint ).Pos();
         }
 
         switch ( leLocatorType )
@@ -14569,7 +14561,7 @@ TrafficEntityModule::SubmitCoronasForVehicle( BrnCoronaManager::BrnSubmissionInt
         case BrnPhysics::Deformation::E_TAGPOINT_LIGHTS_FRONTSPOTRIGHT:
             if ( lbShouldHaveRunningLightsOn )
             {
-                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLightLocators.GetLocatorXf( luTagPoint )->Pos(),
+                Vector3 lCoronaPosition = rw::math::vpu::TransformPoint( lLightLocators.GetLocatorXform( luTagPoint ).Pos(),
                                                                          lTagPointToWorldMat );
                 lpCoronaSubmissionInterface->AddCorona( lCoronaPosition, lTransform.At(), lfLightScale,
                                                         lfSpotLightOpacity, eCoronaTypeTrafficSpotlights );
@@ -15021,8 +15013,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                 if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
                 {
                     Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
-                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liOpaqueList, true,
-                                             liTechnique, true, false, 0xFF, 0, 0, NULL, NULL, 0);
+                    lpModel->RenderZOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTechnique, false, 0);
                 }
             }
         }
@@ -15071,8 +15062,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                         lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
                     }
                     // Both mesh lists take the opaque list (0x8272A1B8).
-                    lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liOpaqueList, true,
-                                             liTechnique, true, false, 0xFF, 0, 0, NULL, NULL, lu8RenderDamageFlags);
+                    lpModel->RenderZOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTechnique, false, lu8RenderDamageFlags);
                 }
             }
         }

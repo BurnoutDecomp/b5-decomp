@@ -553,8 +553,8 @@ void DrawRenderable::Interpret(DispatchCommand* lpCommandParam, DispatchFrame* l
     u8 lu8TransparentList = static_cast<u8>(luPackedData >> 16);
     const u8 lu8TechniqueIndex = static_cast<u8>(luPackedData >> 8);
     u8 lbFrustumTest = static_cast<u8>(luPackedData);
-    lu8OpaqueList = static_cast<u8>(lu8OpaqueList + lpDispatchObjectContext->miListIdBase);
-    lu8TransparentList = static_cast<u8>(lu8TransparentList + lpDispatchObjectContext->miListIdBase);
+    lu8OpaqueList = static_cast<u8>(lu8OpaqueList + lpDispatchObjectContext->muDispatchListRelativeOffset);
+    lu8TransparentList = static_cast<u8>(lu8TransparentList + lpDispatchObjectContext->muDispatchListRelativeOffset);
 
     const Vector4* lpBinData = reinterpret_cast<const Vector4*>(lpCommand + 1);
     ReceiveDirtyConstantsFromDispatchBinIntoContext(lpBinData, lpDispatchObjectContext);
@@ -675,7 +675,7 @@ void DrawRenderable::Interpret(DispatchCommand* lpCommandParam, DispatchFrame* l
 
         if (lpDispatchObjectContext->mbPreZEnabled && lpDrawRenderableInfo->mu8PreZList != 0xFF
             && !lpMaterialTechnique->IsTranslucent()
-            && (!lpMaterialTechnique->IsAlphaTested() || lpDispatchObjectContext->mbPreZAlphaEnabled))
+            && (!lpMaterialTechnique->IsAlphaTested() || lpDispatchObjectContext->mbPreZAlpha))
         {
             s32 liPreZTechniqueIndex = rw::core::stdc::Min(liMaxTechniqueIndex, static_cast<s32>(lpDrawRenderableInfo->mu8PreZTechniqueIndex));
             const Vector4& lCentrePos = lBoxToClipSpace.GetRow(3);
@@ -686,7 +686,7 @@ void DrawRenderable::Interpret(DispatchCommand* lpCommandParam, DispatchFrame* l
 
             MaterialTechnique* lpPreZMaterialTechnique = lpMaterialAssembly->GetMaterial(liPreZTechniqueIndex);
             u32 luListToUse = lpDrawRenderableInfo->mu8PreZList;
-            luListToUse += lpDispatchObjectContext->miListIdBase;
+            luListToUse += lpDispatchObjectContext->muDispatchListRelativeOffset;
             DispatchList* lpDispatchList = lpMeshOnlyDispatchFrame->GetList(luListToUse);
             lpDispatchList->ReserveKey();
             lpDispatchBin->Reserve(KU_MAX_QUADWORDS_PER_MESH);

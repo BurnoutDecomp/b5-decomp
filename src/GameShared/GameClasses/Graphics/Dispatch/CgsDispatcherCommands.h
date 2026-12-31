@@ -60,19 +60,20 @@ struct DispatchObjectContext_JobState;
 //   +0x00  mapConstantData[50]      -- shader-constant pointer shadow; [0] = the
 //                                     world matrix, [3] = the view-projection
 //                                     (DrawRenderable::Interpret asserts both)
-//   +0xC8  miListIdBase (word 50)   -- added to the command's list-id bytes
+//   +0xC8  muDispatchListRelativeOffset (word 50) -- added to the command's list-id bytes
 //   +0xD0  mbPreZEnabled            -- from BrnRendererModule::mbRenderPreZ
-//   +0xD1  mbPreZAlphaEnabled       -- from mbRenderPreZAlpha
+//   +0xD1  mbPreZAlpha              -- from mbRenderPreZAlpha
 //   +0xE0  mvfPreZNearThreshold     -- the pre-Z distance
 // -----------------------------------------------------------------------------
 struct DispatchObjectContext
 {
     const rw::math::vpu::Vector4* mapConstantData[50]; // +0x00 (X360 u32 slots)
-    s32   miListIdBase;                                // +0xC8
+    u32   muDispatchListRelativeOffset;               // +0xC8 (DWARF CgsShaderConstants.h:747)
     DispatchObjectContext_JobState* mpJobState;         // +0xCC (DWARF CgsShaderConstants.h:749)
     bool  mbPreZEnabled;                               // +0xD0
-    bool  mbPreZAlphaEnabled;                          // +0xD1
-    u8    maPad0xD2[14];                               // +0xD2..0xDF (unrecovered)
+    bool  mbPreZAlpha;                                 // +0xD1
+    bool  mbSortByDistance;                            // +0xD2 (DWARF :753)
+    bool  mbPreZSortByDistance;                        // +0xD3 (DWARF :754)
     rw::math::vpu::VecFloat mvfPreZNearThreshold;      // +0xE0 (DWARF CgsShaderConstants.h:755)
 
     // X360 0x827E9418 -- zero the 50-slot shader-constant shadow block.

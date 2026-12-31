@@ -292,10 +292,9 @@ namespace CgsSceneManager
                             {
                                 Vector3 v[4];
                                 rw::collision::ClusteredMeshCluster& cluster = lpCM->GetCluster(index);
-                                u32 unitType;
+                                u32 unitType = cluster.GetUnitType(offset);
                                 u8* data = cluster.UnitData() + offset;
 
-                                unitType = data[0] & rw::collision::UNITTYPE_MASK;
                                 const u32 triangleMask = ~(-static_cast<s32>(unitType ^ 1) >> 31);
                                 const u32 quadMask = ~(-static_cast<s32>(unitType ^ rw::collision::UNITTYPE_QUAD) >> 31);
                                 const u32 triListMask = ~(-static_cast<s32>(unitType ^ rw::collision::UNITTYPE_TRILIST) >> 31);

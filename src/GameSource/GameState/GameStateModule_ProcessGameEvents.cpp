@@ -257,7 +257,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             const RequestGameTrainingEvent* lpTrainingRequestEvent =
                 reinterpret_cast<const RequestGameTrainingEvent*>(lpEvent);
-            mTrainingManager.RequestTraining(static_cast<BrnProgression::ETrainingType>(lpTrainingRequestEvent->meTrainingType));
+            mTrainingManager.RequestTraining(lpTrainingRequestEvent->meTrainingType);
             break;
         }
 
@@ -776,12 +776,12 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
             if (lpImpactEvent->meAggressorActiveRaceCarIndex == GetPlayerActiveRaceCarIndex())
             {
-                mModeManager.GetScoringSystem()->OnPlayerHitsRival(static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType));
-                mRumbleManager.OnVehicleAggressorImpact(static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType));
+                mModeManager.GetScoringSystem()->OnPlayerHitsRival(lpImpactEvent->meImpactType);
+                mRumbleManager.OnVehicleAggressorImpact(lpImpactEvent->meImpactType);
             }
             if (lpImpactEvent->meVictimActiveRaceCarIndex == GetPlayerActiveRaceCarIndex())
             {
-                mRumbleManager.OnVehicleVictimImpact(static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType));
+                mRumbleManager.OnVehicleVictimImpact(lpImpactEvent->meImpactType);
             }
             break;
         }
@@ -834,7 +834,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             if (!mModeManager.IsInGameMode() && !mCarSelectManager.IsInJunkyard())
             {
                 PreparedForInviteAction lPreparedForInviteAction;
-                lPreparedForInviteAction.meModulePreparedForInvite = 0;   // E_MODULE_PREPARED_FOR_INVITE_GAME_STATE
+                lPreparedForInviteAction.meModulePreparedForInvite = E_MODULE_PREPARED_FOR_INVITE_GAME_STATE;
                 lpOutputActionQueue->AddGameAction(lPreparedForInviteAction);
             }
             break;
@@ -984,7 +984,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 reinterpret_cast<const TailgatingEvent*>(lpEvent);
             TailgatingAction lAction;
             lAction.mfDistance          = lpTailgatingEvent->mfDistance;
-            lAction.meTailgatedCarIndex = static_cast< ::EActiveRaceCarIndex>(lpTailgatingEvent->meTailgatedCarIndex);
+            lAction.meTailgatedCarIndex = lpTailgatingEvent->meTailgatedCarIndex;
             lpOutputActionQueue->AddGameAction(lAction);
             break;
         }
@@ -1635,7 +1635,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             }
 
             PowerParkResultAction lPowerParkAction;
-            lPowerParkAction.meOutcome       = static_cast<BrnWorld::EPowerParkOutcome>(lpPowerParkEvent->meOutcome);
+            lPowerParkAction.meOutcome       = lpPowerParkEvent->meOutcome;
             lPowerParkAction.miOverallRating = lpPowerParkEvent->miOverallRating;
             lpOutputActionQueue->AddGameAction(lPowerParkAction);
             break;

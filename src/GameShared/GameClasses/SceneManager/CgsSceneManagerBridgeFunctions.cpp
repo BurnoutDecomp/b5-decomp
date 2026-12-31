@@ -220,7 +220,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
         CGS_ASSERT_STREAM_AT(lu16EntityIndex < KI_MAX_NUM_ENTITIES,
                              "Out of bounds entity index from entity manager: " << lu16EntityIndex << ", entity ID was: " << lCommand.mEntityId,
                              KAC_ARTIST_BRIDGE_ASSERT_FILE, 193);
-        mSpatialPartitionManager.AddEntity(lu16EntityIndex, static_cast<u32>(lCommand.miField14), lCommand.mTransformLane, lCommand.mfField18);
+        mSpatialPartitionManager.AddEntity(lu16EntityIndex, lCommand.mx32EntityTypeFlags, lCommand.mPosition, lCommand.mfRadius);
     }
 
     liLength = lpAddDynamicVolumeQueue->GetLength();

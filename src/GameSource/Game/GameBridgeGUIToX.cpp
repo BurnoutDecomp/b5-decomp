@@ -1254,7 +1254,7 @@ namespace BrnGame
                 {
                     const BrnGui::GuiEventRequestTraining* lpGuiEventRequestTraining = reinterpret_cast<const BrnGui::GuiEventRequestTraining*>(lpEvent);
                     RequestGameTrainingEvent lRequestTraining;
-                    lRequestTraining.meTrainingType = lpGuiEventRequestTraining->meTrainingType;
+                    lRequestTraining.meTrainingType = static_cast<BrnProgression::ETrainingType>(lpGuiEventRequestTraining->meTrainingType);
                     lpGameEventQueue->AddGameEvent(lRequestTraining);
                     break;
                 }

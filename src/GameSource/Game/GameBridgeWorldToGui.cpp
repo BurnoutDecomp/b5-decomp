@@ -542,9 +542,9 @@ void BrnGameModule::BridgeWorldImpactInformationToGui(
             const BrnGameState::GameStateModuleIO::VehicleImpactEvent* lpImpactEvent =
                 static_cast<const BrnGameState::GameStateModuleIO::VehicleImpactEvent*>(lpEvent);
             BrnGui::GuiImpactEvent lGuiEvent;
-            lGuiEvent.meAggressorActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
-            lGuiEvent.meVictimActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
-            lGuiEvent.meImpactType = static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
+            lGuiEvent.meAggressorActiveRaceCarIndex = lpImpactEvent->meAggressorActiveRaceCarIndex;
+            lGuiEvent.meVictimActiveRaceCarIndex = lpImpactEvent->meVictimActiveRaceCarIndex;
+            lGuiEvent.meImpactType = lpImpactEvent->meImpactType;
             mGuiModule.AddGuiEvent(lGuiEvent, lpGuiInput);
         }
         liEventId = lpGameEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);

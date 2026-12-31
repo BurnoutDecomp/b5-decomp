@@ -686,25 +686,17 @@ void SetGlassFractureConstants(float lfFractureStrength,
                                Vector4 lvUVOffsets)
 {
     // inv = strength > 0 ? 1/strength : 0  (0x822BD2B4 fcmpu vs 0.0f -> fdivs / fmr 0.0f)
-    const float lfInverseStrength =
+    const float lfRangeNormaliser =
         (lfFractureStrength > 0.0f) ? (1.0f / lfFractureStrength) : 0.0f;
 
     // Constant 30: {(1 - strength) * inv, inv, 0, 0}.
-    const Vector4 lv4Fracture( (1.0f - lfFractureStrength) * lfInverseStrength,
-                               lfInverseStrength,
-                               0.0f,
-                               0.0f );
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData(30, lv4Fracture);
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 30, Vector4( (1.0f - lfFractureStrength) * lfRangeNormaliser, lfRangeNormaliser, 0.0f, 0.0f ) );
 
     // Constant 31: the incoming UV-offsets vector, verbatim (held in v127 across the call).
     CgsGraphics::mShaderConstantTable.SetShaderConstantData(31, lvUVOffsets);
 
     // Constant 32: {uv.x, uv.x * equalisation, uv.y, uv.y * equalisation}.
-    const Vector4 lv4UVScale( lvUVScale.X(),
-                              lvUVScale.X() * lfEqualisationFactor,
-                              lvUVScale.Y(),
-                              lvUVScale.Y() * lfEqualisationFactor );
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData(32, lv4UVScale);
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 32, Vector4( lvUVScale.X(), lvUVScale.X() * lfEqualisationFactor, lvUVScale.Y(), lvUVScale.Y() * lfEqualisationFactor ) );
 }
 
 // ARTIST 822E7B20 reads this writable byte, initialized to one.
@@ -7938,8 +7930,7 @@ void RaceCarEntityModule::HandleGameActions(
 
                 if( lpPlayerCarDriverAction->mbIsDriveThru )
                 {
-                    const BrnTrigger::BoxRegion* lpDriveThruBoxRegion =
-                        reinterpret_cast<const BrnTrigger::BoxRegion*>( lpPlayerCarDriverAction->maDriveThruBoxRegion );
+                    const BrnTrigger::BoxRegion* lpDriveThruBoxRegion = &lpPlayerCarDriverAction->mDriveThruBoxRegion;
                     Vector3 lResetPosition  = lpDriveThruBoxRegion->GetPosition();
                     Vector3 lResetDirection = lpDriveThruBoxRegion->ComputeDirection();
                     f32 lfResetSpeed;
@@ -7970,7 +7961,7 @@ void RaceCarEntityModule::HandleGameActions(
             break;
 
         case E_ACTION_ADD_RIVAL:   // 196, 0x8230D258
-            AddRivalCar( reinterpret_cast<const AddRivalCarAction*>( lpAction ), lpOutput );
+            AddRivalCar( reinterpret_cast<const AddRivalAction*>( lpAction ), lpOutput );
             break;
 
         case E_ACTION_SHUTDOWN_FINISHED:   // 121, 0x8230D26C
@@ -8113,10 +8104,10 @@ void RaceCarEntityModule::HandleGameActions(
 
         case E_ACTION_EVENT_AT_JUNCTION_AVAILABLE:   // 201, 0x8230D6D4
         {
-            const JunctionInfoAction* lpJAction = reinterpret_cast<const JunctionInfoAction*>( lpAction );
+            const SendJunctionPlayerIsAtAction* lpJAction = reinterpret_cast<const SendJunctionPlayerIsAtAction*>( lpAction );
             if( lpJAction->mbOnEntry )
             {
-                mCrashPlayManager.OnEnterJunction( reinterpret_cast<const SendJunctionPlayerIsAtAction*>( lpJAction ) );
+                mCrashPlayManager.OnEnterJunction( lpJAction );
             }
             break;
         }
@@ -9868,11 +9859,11 @@ void RaceCarEntityModule::ProcessTakedownEvents(
 //                            r8 = 0 keepResetSection, r9 = 0 wheel, r10 = record+0x20 (the Rival,
 //                            whose +0 IS its CgsID))
 //   0x82301B58  lbz r11, 0x14(rival) == GetDistrict ; lhz r30, 0x16(rival) -- byte +0x16 zero-
-//               extended, GetNumMedalsToUnlock ; lwz 0xA0(record) == mi16AISectionIndex
+//               extended, GetNumMedalsToUnlock ; lwz 0xA0(record) == muStartingAiSection
 //   0x82301BA8  SetUpOutOfRangeRaceCar(GetRaceCarAIInterface(), global, v1 == position,
 //                                      v2 == heading, section, district, medals)
 // ============================================================================================
-void RaceCarEntityModule::AddRivalCar(const BrnGameState::GameStateModuleIO::AddRivalCarAction* lpAddRivalAction,
+void RaceCarEntityModule::AddRivalCar(const BrnGameState::GameStateModuleIO::AddRivalAction* lpAddRivalAction,
                                       RaceCarEntityModuleIO::OutputBuffer_PreScene*              lpOutput)
 {
     const BrnProgression::Rival* lpRival = &lpAddRivalAction->mRival;                                             // :9064
@@ -9891,7 +9882,7 @@ void RaceCarEntityModule::AddRivalCar(const BrnGameState::GameStateModuleIO::Add
 
     // 0x82301B04..0x82301B18: look from the spawn position towards position + heading.
     Matrix44Affine lTransform = BrnDirector::Camera::Utils::CreateLookAt(                                         // :9085
-        lpAddRivalAction->mSpawnPosition, lpAddRivalAction->mSpawnPosition + lpAddRivalAction->mSpawnHeading);
+        lpAddRivalAction->mStartingPosition, lpAddRivalAction->mStartingPosition + lpAddRivalAction->mStartingAt);
 
     // Opponent index -1: a roaming rival is not a grid opponent. No wheel id: SpawnRaceCar resolves it from the model.
     EGlobalRaceCarIndex leNewGlobalRaceCarIndex =                                                                 // :9090
@@ -9901,9 +9892,9 @@ void RaceCarEntityModule::AddRivalCar(const BrnGameState::GameStateModuleIO::Add
     // 0x82301B58..0x82301B94: seed the AI module's out-of-range record for the new car.
     lpOutput->GetRaceCarAIInterface()->SetUpOutOfRangeRaceCar(
         leNewGlobalRaceCarIndex,
-        lpAddRivalAction->mSpawnPosition,
-        lpAddRivalAction->mSpawnHeading,
-        static_cast<u16>(lpAddRivalAction->mi16AISectionIndex),
+        lpAddRivalAction->mStartingPosition,
+        lpAddRivalAction->mStartingAt,
+        lpAddRivalAction->muStartingAiSection,
         lpRival->GetDistrict(),
         lpRival->GetNumMedalsToUnlock());
 }

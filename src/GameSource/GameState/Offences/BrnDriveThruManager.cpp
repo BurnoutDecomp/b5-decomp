@@ -29,7 +29,7 @@
 #include "GameSource/GameState/BrnGameStateModule.h"               // BrnGameState::GameStateModule (CheckForAllEventsBeingFound)
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // OnFindAllCarParks/OnBodyShop
 #include "GameSource/GameState/BrnGameStateModuleIO.h"             // GameStateModuleIO::OutputBuffer
-#include "GameSource/GameState/BrnGameActions.h"                   // GameStateModuleIO::JunctionInfoAction (the action-201 record)
+#include "GameSource/GameState/BrnGameActions.h"                   // GameStateModuleIO::SendJunctionPlayerIsAtAction (the action-201 record)
                                                                    //   + EGameModeType (E_MODE_BURNING_ROUTE)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // RCEntityActiveRaceCarOutputInterface
 
@@ -866,9 +866,7 @@ void DriveThruManager::SetPlayerCarDriver(GameStateModuleIO::GameActionQueue* lp
     // li r6,0x30 / li r5,7 / addi r4,&action; DWARF BrnGameActions.h:1645 SetPlayerCarDriverAction). The driver
     // selector (+0x00) is stored in each arm with the multiplier (0x823867D4 / 0x823867EC), the drive-thru flag
     // (+0x2C, ARTIST stb r31,0x7c(r1) @0x823867F4, the same register as selector 1) after the SetTimestepMultiplier
-    // call, and the region box is the 9-dword struct-copy loop @0x823867F8..0x82386818. BrnGameActions.h keeps that
-    // span as maDriveThruBoxRegion[36] (it does not include BrnRegion.h), so the copy goes through the box's real
-    // type, the way ProgressionManager::OnEventFinishUpdateProfile reaches its DerivedCarArray member.
+    // call, and the region box is the 9-dword struct-copy loop @0x823867F8..0x82386818.
     GameStateModuleIO::SetPlayerCarDriverAction lDrivePlayerAction;
     // Each arm stores its selector and calls SetTimestepMultiplier(1.0 / KF_DRIVE_THRU_SLO_MO) itself (no multiplier
     // temporary); the XDK tail-merges the two calls into ARTIST's single bl @0x823867F0.
@@ -884,8 +882,7 @@ void DriveThruManager::SetPlayerCarDriver(GameStateModuleIO::GameActionQueue* lp
     }
 
     lDrivePlayerAction.mbIsDriveThru = true;
-    // ARTIST 0x823867F8..0x82386818: the BoxRegion struct copy into the action's mDriveThruBoxRegion span.
-    *reinterpret_cast<BrnTrigger::BoxRegion*>(lDrivePlayerAction.maDriveThruBoxRegion) = *lpBoxRegion;
+    lDrivePlayerAction.mDriveThruBoxRegion = *lpBoxRegion;   // ARTIST 0x823867F8..0x82386818
     lDrivePlayerAction.mfMaxResetSpeed = lfMaxSpeed;
     lpActionQueue->AddGameAction(lDrivePlayerAction);
 }
@@ -968,14 +965,14 @@ void DriveThruManager::UnlockCarChallengeForCar(CgsID lRepairedCarID, GameStateM
 
             if (!lpProfileEvent->IsFound())
             {
-                GameStateModuleIO::JunctionInfoAction lJunctionAction;   // DWARF :1026
+                GameStateModuleIO::SendJunctionPlayerIsAtAction lJunctionAction;   // DWARF :1026
 
                 lpProfileEvent->SetFound(true);
                 mpProgressionManager->GetProfile()->AddGameModeTypeToDiscovered(GameStateModuleIO::E_MODE_BURNING_ROUTE);
 
                 // ARTIST leaves the record's other bytes unwritten (0x82386A08..0x82386A58).
-                lJunctionAction.muEventJunctionID         = lpEventJunction->GetID();
-                lJunctionAction.mbCanEnterEvent           = false;
+                lJunctionAction.miEventID                 = lpEventJunction->GetID();
+                lJunctionAction.mbIsPlayerBelowEventStartSpeed = false;
                 lJunctionAction.mbOnEntry                 = false;
                 lJunctionAction.mbIsNewlyDiscovered       = true;
                 lJunctionAction.mbEventUnlocked           = true;

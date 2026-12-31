@@ -818,7 +818,7 @@ namespace Vehicle
         bool  mbBounceBoostPending;    // +0x09  byte_82FB8489 (ShouldBounceBoostNextImpact)
         bool  mbSixaxisTiltApplied;    // +0x0A  byte_82FB848A
         bool  mbGoodImpactReport;      // +0x0B  byte_82FB848B (GetRecentBounce flag 5)
-        s32   miOtherEntityId;         // +0x0C  dword_82FB848C (SetJustBounced a4)
+        CgsSceneManager::EntityId midRecentImpactEntityId;         // +0x0C  dword_82FB848C (SetJustBounced a4)
 
         // ---- +0x10 : bounce direction (one VMX register) ----
         Vector3 mBounceDirection;      // +0x10  (SetJustBounced stvx128 v127 @ +0x10)
@@ -870,7 +870,7 @@ namespace Vehicle
         // `EntityId* lpOutTargetAssistIDs`. They are entity ids, not bare ints.
         CgsSceneManager::EntityId maTargetIds[8];       // +0xD0  dword_82FB8550 (per-candidate id, 8 slots)
         s32   miNumTargets;            // +0xF0  dword_82FB8570
-        s32   miCurrentTargetId;       // +0xF4  dword_82FB8574 (Reset -> -1)
+        CgsSceneManager::EntityId midTargetLastFrame;       // +0xF4  dword_82FB8574 (Reset -> -1)
         u8    maReservedF8[0x100 - 0xF8];  // +0xF8..+0x100
 
         // ---- +0x100 : the target-assist strength envelope (NAMED 2026-08-24, showtime wave). ----

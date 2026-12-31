@@ -158,18 +158,28 @@ namespace CgsResource
         return ((mResourceMemory == *lpResource) != 0);
     }
 
+    // DWARF CgsResourcePtr.h:115; header-inline, PS3 h:358 to :367.
+    inline void BaseResourcePtr::RemoveFromCurrentList()
+    {
+        if (mpNext != 0)
+        {
+            mpNext->mpPrev = mpPrev;
+        }
+        if (mpPrev != 0)
+        {
+            mpPrev->mpNext = mpNext;
+        }
+        mpNext = this;
+        mpPrev = this;
+    }
+
     // DWARF CgsResourcePtr.h:72 declares ~BaseResourcePtr and no .cpp dump defines it: it is
     // header-inline. ARTIST expands it inline where a by-value ResourcePtr dies
     // (RaceCarStreamer::OnGraphicsLoaded 0x822CC8F4..0x822CC920) and keeps one out-of-line copy
     // at 0x821F1E18: unlink from the alias ring, then re-self-link.
     inline BaseResourcePtr::~BaseResourcePtr()
     {
-        BaseResourcePtr* lpNext = mpNext;
-        if (lpNext != 0) lpNext->mpPrev = mpPrev;
-        BaseResourcePtr* lpPrev = mpPrev;
-        if (lpPrev != 0) lpPrev->mpNext = mpNext;
-        mpNext = this;
-        mpPrev = this;
+        RemoveFromCurrentList();
     }
 
 

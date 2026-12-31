@@ -39,6 +39,7 @@
 //
 // =================================================================================================
 
+#include "SharedClasses/Progression/BrnTrainingTypes.h"
 #include "GameSource/World/AI/BrnAIModule.h"
 #include "GameSource/World/AI/BrnAIModule_Constants.h"
 #include "GameSource/World/AI/BrnAIDriver.h"
@@ -154,7 +155,7 @@ void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
         if (lbBuzzByOccurred)
         {
             BrnGameState::GameStateModuleIO::RequestGameTrainingEvent lTraining;   // :712
-            lTraining.meTrainingType = 16;
+            lTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_OTHER_DRIVER;
             lpOutputBuffer->GetGameEventQueue()->AddGameEvent(lTraining);
         }
     }

@@ -140,11 +140,11 @@ namespace BrnReplays
         // lpStatic tripwire at its own header line, all non-gating) ----
 
         // @0x823A86A8 (h:193) -- the active player slot.
-        s32 GetActivePlayerIndex()
+        EActiveRaceCarIndex GetActivePlayerIndex()
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 193);   // :193 (non-gating)
-            return lpStatic->miActivePlayerCarIndex;
+            return static_cast<EActiveRaceCarIndex>(lpStatic->miActivePlayerCarIndex);
         }
 
         // @0x823A8708 (h:215) -- one vehicle's activity byte.
@@ -164,11 +164,11 @@ namespace BrnReplays
         }
 
         // @0x823A87E0 (h:287) -- one vehicle's centre-of-mass transform.
-        Matrix44Affine* GetCentreOfMassTransform(s32 liVehicleIndex)
+        const Matrix44Affine& GetCentreOfMassTransform(s32 liVehicleIndex)
         {
             DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 287);   // :287 (non-gating)
-            return &lpStatic->maCentreOfMassTransforms[liVehicleIndex];
+            return lpStatic->maCentreOfMassTransforms[liVehicleIndex];
         }
 
         // Inlined at 0x823E3E40..0x823E3E88 and 0x823E3DFC..0x823E3E3C.

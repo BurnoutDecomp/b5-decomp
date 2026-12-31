@@ -468,15 +468,15 @@ namespace SceneManagerIO
     }
 
     // ----- Add an entity to the scene (X360 0x822B11F8) -----
-    // Stages { mTransformLane = v1 (caller-supplied, not exposed by this committed 3-arg signature),
-    // mEntityId = a2, miField14 = a3, mfField18 = a4 } and appends to mAddEntityQueue.
+    // Stages { mPosition = v1 (caller-supplied, not exposed by this committed 3-arg signature),
+    // mEntityId = a2, mx32EntityTypeFlags = a3, mfRadius = a4 } and appends to mAddEntityQueue.
     inline void InSceneUpdateInterface::AddEntity(CgsSceneManager::EntityId lEntityId, u32 luEntityTypeFlag, f32 lfBoundingRadius)
     {
         InEventAddEntity lEvent;
         lEvent.mEntityId = lEntityId;                            // stw a2 @+0x10
-        lEvent.miField14 = static_cast<s32>(luEntityTypeFlag);   // stw a3 @+0x14
-        lEvent.mfField18 = lfBoundingRadius;                     // stfs a4 @+0x18
-        // mTransformLane (@+0x00, X360 `stvx128 v1`) is the caller-supplied vmx arg; the committed
+        lEvent.mx32EntityTypeFlags = luEntityTypeFlag;   // stw a3 @+0x14
+        lEvent.mfRadius = lfBoundingRadius;                     // stfs a4 @+0x18
+        // mPosition (@+0x00, X360 `stvx128 v1`) is the caller-supplied vmx arg; the committed
         // 3-arg signature does not expose it, so it is left as the record's own storage.
 
         CGS_ASSERT(mAddEntityQueue.GetLength() < mAddEntityQueue.GetMaxLength(),
@@ -771,10 +771,10 @@ namespace SceneManagerIO
                                            Vector3 lCentre, f32 lfBoundingRadius)
     {
         InEventAddEntity lEvent;
-        lEvent.mTransformLane = lCentre;                         // stvx128 v1 @+0x00
+        lEvent.mPosition = lCentre;                         // stvx128 v1 @+0x00
         lEvent.mEntityId      = lEntityId;                       // stw a2 @+0x10
-        lEvent.miField14      = static_cast<s32>(luEntityTypeFlag); // stw a3 @+0x14
-        lEvent.mfField18      = lfBoundingRadius;                // stfs a4 @+0x18
+        lEvent.mx32EntityTypeFlags      = luEntityTypeFlag; // stw a3 @+0x14
+        lEvent.mfRadius      = lfBoundingRadius;                // stfs a4 @+0x18
 
         CGS_ASSERT_STREAM_AT(mAddEntityQueue.GetLength() < mAddEntityQueue.GetMaxLength(),
                    "SceneManager.mAddEntityQueue too small, increase value in SceneManagerConstants.h",
