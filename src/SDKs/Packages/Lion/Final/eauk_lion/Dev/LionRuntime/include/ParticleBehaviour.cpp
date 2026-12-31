@@ -692,15 +692,7 @@ cParticleBehaviour* cParticleBehaviour::Serialise(cLionSerialiser& aSer) const
 // only apBeh0/apBeh1 and writes only this, so the order is not load-bearing; it is preserved
 // so the body can be walked against the listing line by line.
 // ============================================================================================
-namespace
-{
-// flt_82010C20 -- the weight's fixed-point scale. Same constant Build() uses to go back from
-// unit floats to bytes, under the name KF_COLOUR_UNIT_TO_U8 above.
-const f32 KF_COLOUR_WEIGHT_SCALE = 255.0f;
-
-}  // namespace
-
-// cColour8::operator* / operator+ / Lerp(U8) (Colour.h:73 / :65 / :99, asm 0x8290C204..0x8290C298 and
+// cColour8::operator* / operator+ / Lerp(FP32) (Colour.h:73 / :65 / :93, asm 0x8290C204..0x8290C298 and
 // 0x8290C320..0x8290C364, with three unrolled twins each) are header-inline members in the original
 // (colour_c.inl; the universe holds no out-of-line copy), so their bodies live in eauk_common/Common/
 // Colour.h with the reasoning about the dead clamps.
@@ -823,15 +815,15 @@ void cParticleBehaviour::Lerp(const cParticleBehaviour* apBeh0,
     // r24 = this - lo, r23 = hi - this) off one cursor; re-rolled to the source's own index.
     for (u32 i = 0; i < KU_COLOUR_STEP_LIMIT; ++i)
     {
-        mColour[i].Lerp(apBeh0->mColour[i], apBeh1->mColour[i], static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
+        mColour[i].Lerp(apBeh0->mColour[i], apBeh1->mColour[i], aWeight);
         mColourTime[i] = (apBeh1->mColourTime[i] - apBeh0->mColourTime[i]) * aWeight + apBeh0->mColourTime[i];
     }
 
     // --- 0x8290C3B4 .. 0x8290C8C0 --------------------------------------------------------
     mRGBADiff.Lerp4(apBeh0->mRGBADiff, apBeh1->mRGBADiff, lvWeight);
-    mRGBA0.Lerp(apBeh0->mRGBA0, apBeh1->mRGBA0, static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
-    mRGBA1.Lerp(apBeh0->mRGBA1, apBeh1->mRGBA1, static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
-    mRGBAVar.Lerp(apBeh0->mRGBAVar, apBeh1->mRGBAVar, static_cast<u8>(aWeight * KF_COLOUR_WEIGHT_SCALE));
+    mRGBA0.Lerp(apBeh0->mRGBA0, apBeh1->mRGBA0, aWeight);
+    mRGBA1.Lerp(apBeh0->mRGBA1, apBeh1->mRGBA1, aWeight);
+    mRGBAVar.Lerp(apBeh0->mRGBAVar, apBeh1->mRGBAVar, aWeight);
 
     // ARTIST 0x8290C8A8..0x8290C9DC: one test per field against 0.5f (0x82001DA0; `fcmpu ; bge`), the later layer from the middle on.
     if (aWeight < 0.5f)

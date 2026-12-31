@@ -1509,10 +1509,10 @@ CGS_STATIC_ASSERT((offsetof(AddRivalCarAction, mu8RivalIndex)      == 0xA2), "re
 struct JustBouncedAction : public GameAction<E_ACTION_JUST_BOUNCED>
 {
     Vector3 mContactPoint;   // +0x00 DWARF :3446 -- the event's +0x10 vector, copied whole
-    s32  miEventWord0;       // +0x10 DWARF miBounceChain (:3438), the event's word 0
+    s32  miBounceChain;       // +0x10 DWARF miBounceChain (:3438), the event's word 0
     s32  miCurrentComboCount;// +0x14
-    s32  miTotalVehiclesCrashed; // +0x18 (maiNumCarsCrashed[0..3] summed by the producer)
-    s32  miEventWord2;       // +0x1C DWARF midImpactEntityId (:3445), the event's word 2
+    s32  miTotalVehiclesHit; // +0x18 (maiNumCarsCrashed[0..3] summed by the producer)
+    CgsSceneManager::EntityId midImpactEntityId;       // +0x1C DWARF midImpactEntityId (:3445), the event's word 2
     bool mbFromStationary;   // +0x20 DWARF BrnGameActions.h:3439
     bool mbOnCar;            // +0x21 DWARF BrnGameActions.h:3440
     bool mbBoostedBounce;    // +0x22 DWARF BrnGuiEventTypeDefs.h:4520 via the GUI twin
@@ -1521,10 +1521,10 @@ struct JustBouncedAction : public GameAction<E_ACTION_JUST_BOUNCED>
 };
 CGS_STATIC_ASSERT((sizeof(JustBouncedAction) == 0x30),                      "action 144 wire size (li r6, 0x30)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mContactPoint)          == 0x00), "rec+0x00  stvx128 (the event's +0x10)");
-CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miEventWord0)           == 0x10), "rec+0x10  lwz 0(event)");
+CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miBounceChain)           == 0x10), "rec+0x10  lwz 0(event)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miCurrentComboCount)    == 0x14), "rec+0x14  lwz 0x20D0(gsm)");
-CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miTotalVehiclesCrashed) == 0x18), "rec+0x18  the four-word sum");
-CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miEventWord2)           == 0x1C), "rec+0x1C  lwz 8(event)");
+CGS_STATIC_ASSERT((offsetof(JustBouncedAction, miTotalVehiclesHit) == 0x18), "rec+0x18  the four-word sum");
+CGS_STATIC_ASSERT((offsetof(JustBouncedAction, midImpactEntityId)           == 0x1C), "rec+0x1C  lwz 8(event)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbFromStationary)       == 0x20), "rec+0x20  lbz 4(event)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbOnCar)                == 0x21), "rec+0x21  lbz 5(event)");
 CGS_STATIC_ASSERT((offsetof(JustBouncedAction, mbBoostedBounce)        == 0x22), "rec+0x22  lbz 6(event)");

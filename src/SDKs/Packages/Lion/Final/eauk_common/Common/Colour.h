@@ -110,13 +110,16 @@ public:
         return *this;
     }
 
-    // Colour.h:99 -- the U8-weight overload: *this = aC0 * (255 - weight) + aC1 * weight.
-    // ARTIST evaluates the right-hand term first (r30 holds the weight, r26 its complement,
-    // 0x8290C1C4 `subfic r11,r30,0xFF`) and adds the lower to it.
-    __forceinline void Lerp(const cColour8 c0, const cColour8 c1, const u8 weight)
+    // Colour.h:93, body colour.h:91 / :92 (DWARF's locals lWeight and lWeight0, both U8): the FP32 overload, the only one DWARF
+    // gives a body and the one cParticleBehaviour::Lerp calls. ARTIST scales the weight by 255.0f (0x82010C20), takes the
+    // complement before the first product (0x8290C1C4 `subfic r11,r30,0xFF`) and copies both colours by value.
+    __forceinline void Lerp(const cColour8 a, const cColour8 b, const f32 aWeight)
     {
-        // ARTIST has the complement before the first product (0x8290C1C4, ahead of the colour loop).
-        const u8 lInverseWeight = 255 - weight;
-        *this = c0 * lInverseWeight + c1 * weight;
+        u8 lWeight  = static_cast<u8>(aWeight * 255.0f);
+        u8 lWeight0 = 255 - lWeight;
+        *this = a * lWeight0 + b * lWeight;
     }
+
+    // Colour.h:96: declared, no build shows a call.
+    void Lerp(const cColour8 a, const cColour8 b, const u8 aWeight);
 };

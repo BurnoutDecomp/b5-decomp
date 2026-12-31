@@ -1227,7 +1227,7 @@ namespace BrnDirector
                 maGameState.mShowTimeInfo.mbComboLevelIncreasedThisFrame =
                     maGameState.mShowTimeInfo.miComboLevel < lpBounceAction->miCurrentComboCount;
                 maGameState.mShowTimeInfo.miComboLevel             = lpBounceAction->miCurrentComboCount;
-                maGameState.mShowTimeInfo.miTotalVehiclesHit       = lpBounceAction->miTotalVehiclesCrashed;
+                maGameState.mShowTimeInfo.miTotalVehiclesHit       = lpBounceAction->miTotalVehiclesHit;
                 maGameState.mShowTimeInfo.mbVehicleImpactThisFrame = lpBounceAction->mbOnCar && lpBounceAction->mbGoodImpact;
                 break;
             }

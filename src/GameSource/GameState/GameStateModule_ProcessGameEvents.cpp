@@ -1597,21 +1597,19 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 reinterpret_cast<const JustBouncedEvent*>(lpEvent);
 
             JustBouncedAction lBouncyBouncy;   // +0x24..+0x2F are never written
-            lBouncyBouncy.miEventWord0           = lpBounceEvent->miBounceChain;
+            lBouncyBouncy.miBounceChain          = lpBounceEvent->miBounceChain;
             lBouncyBouncy.mbFromStationary       = lpBounceEvent->mbFromStationary;
             lBouncyBouncy.mbOnCar                = lpBounceEvent->mbOnCar;
             lBouncyBouncy.mbBoostedBounce        = lpBounceEvent->mbBoostedBounce;
             lBouncyBouncy.mbGoodImpact           = lpBounceEvent->mbGoodImpact;
             lBouncyBouncy.miCurrentComboCount    = mModeManager.GetScoringSystem()->GetCrashScorer()->GetCurrentComboCount();
-            lBouncyBouncy.miTotalVehiclesCrashed = mModeManager.GetScoringSystem()->GetCrashScorer()->GetNumCarsCrashed();
-            lBouncyBouncy.miEventWord2           = static_cast<s32>(static_cast<u32>(lpBounceEvent->midImpactEntityId));
+            lBouncyBouncy.miTotalVehiclesHit     = mModeManager.GetScoringSystem()->GetCrashScorer()->GetNumCarsCrashed();
+            lBouncyBouncy.midImpactEntityId      = lpBounceEvent->midImpactEntityId;
             lBouncyBouncy.mContactPoint          = lpBounceEvent->mContactPoint;
             lpOutputActionQueue->AddGameAction(lBouncyBouncy);
 
             // The three arguments are read back from the posted record.
-            CgsSceneManager::EntityId lImpactEntityId;
-            lImpactEntityId = static_cast<u32>(lBouncyBouncy.miEventWord2);
-            mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithPlayerBounced(lBouncyBouncy.mbOnCar, lBouncyBouncy.mbGoodImpact, lImpactEntityId);
+            mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithPlayerBounced(lBouncyBouncy.mbOnCar, lBouncyBouncy.mbGoodImpact, lBouncyBouncy.midImpactEntityId);
             break;
         }
 

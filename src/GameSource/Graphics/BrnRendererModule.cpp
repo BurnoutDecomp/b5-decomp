@@ -1268,11 +1268,11 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
     DrawRenderableMesh::SetOcclusionManager(&mOcclusionCullManager);
     DrawRenderableMesh::SetOcclusionCullIndexCountThreshold(muOcclusionCullIndexCountThreshold);
 
-    lDispatchObjectContextShared.miListIdBase = 0;
-    lDispatchObjectContextShared.mpJobState = 0;
     lDispatchObjectContextShared.mbPreZEnabled = mbRenderPreZ;
     lDispatchObjectContextShared.mbPreZAlphaEnabled = mbRenderPreZAlpha;
     lDispatchObjectContextShared.mvfPreZNearThreshold = mfPreZDistanceThreshold;
+    lDispatchObjectContextShared.miListIdBase = 0;
+    lDispatchObjectContextShared.mpJobState = 0;
     lDispatchObjectContextShared.ResetShadowing();
     mOcclusionCullManager.SetOccludeeNearClipOffset(mfOccludeeNearClipOffset);
 
@@ -1297,7 +1297,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
     SortDispatchLists(lSingleBufferedDispatchFrame);
     PerfMonCpu::StopMonitor(mCpuMonitors.miStartSortJobs);
 
-    const bool lbMotionBlurEnabled = mEffectsArbitrator.GetMotionBlurData().IsActive();
+    const bool8_t lbMotionBlurEnabled = mEffectsArbitrator.GetMotionBlurData().IsActive();
     const u8 luStencilValueWorld = static_cast<u8>(static_cast<s32>(mEffectsArbitrator.GetMotionBlurData().GetWorldBlendAmount() * 255.0f));   // 0x82010C20
     const u8 luStencilValueVehicles = static_cast<u8>(static_cast<s32>(mEffectsArbitrator.GetMotionBlurData().GetCarsBlendAmount() * 255.0f));   // 0x82010C20
 
@@ -1720,8 +1720,10 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
             lpParticleModule->RenderQuarterResParticles(lParticleRenderData, lpQuarterResBuffer);
             if (lbEnableCalibrationUnfriendlyPostFx)
             {
-                bool lbOverrideSunIntensity = mDebugComponent.GetOverrideSunBrightness();
-                f32 lfOverriddenSunIntensity = mDebugComponent.GetOverriddenSunBrightness();
+                bool lbOverrideSunIntensity;
+                f32 lfOverriddenSunIntensity;
+                lbOverrideSunIntensity = mDebugComponent.GetOverrideSunBrightness();
+                lfOverriddenSunIntensity = mDebugComponent.GetOverriddenSunBrightness();
                 mSunCorona.RenderOccludedFlare(mAllocatedRenderTargets.GetSunCoronaBuffer(),
                     maShaderConstantsFrames[mu8ShaderConstantsFrameInternal].GetKeyLightColour(),
                     maShaderConstantsFrames[mu8ShaderConstantsFrameInternal].GetWhiteLevel(),
@@ -1803,14 +1805,6 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
                     f32 lfPlayerSpeedMPH;
                     f32 lfBlurStrength;
 
-                    lvPlayerAngularVelocity = mEffectsArbitrator.GetAngularVelocity();
-                    lfPlayerSpeedMPH = mEffectsArbitrator.GetSpeedMPH();
-                    lfBlurStrength = lfPlayerSpeedMPH * B4BLUR_OO_MAX_CAR_SPEED;
-                    if (lfBlurStrength > 1.0f)
-                    {
-                        lfBlurStrength = 1.0f;
-                    }
-
                     f32 lfBlurHorizontal = lBlurData.mv2BlurCentre.X();
                     f32 lfBlurVertical = lBlurData.mv2BlurCentre.Y();
                     f32 lfBlurSteeringOffset = -0.125f;   // 0x82009B70
@@ -1819,6 +1813,15 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
                     f32 lfBlendSteeringOffset = -0.125f;   // 0x82009B70
                     f32 lfBlendWidth;
                     f32 lfBlendHeight;
+
+                    lvPlayerAngularVelocity = mEffectsArbitrator.GetAngularVelocity();
+                    lfPlayerSpeedMPH = mEffectsArbitrator.GetSpeedMPH();
+                    lfBlurStrength = lfPlayerSpeedMPH * B4BLUR_OO_MAX_CAR_SPEED;
+                    if (lfBlurStrength > 1.0f)
+                    {
+                        lfBlurStrength = 1.0f;
+                    }
+
 
                     lfBlurHorizontal = lfBlurHorizontal + lvPlayerAngularVelocity.Y() * lfBlurSteeringOffset;
                     lfBlendHorizontal = lfBlendHorizontal + lvPlayerAngularVelocity.Y() * lfBlendSteeringOffset;
@@ -1864,7 +1867,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
             MotionBlurState& lMotionBlurState = lPostFX.GetMotionBlurState();
             MotionBlurState::EQuality leBlurQuality = mEffectsArbitrator.GetMotionBlurData().IsExpensiveMotionBlur()
                 ? MotionBlurState::E_QUALITY_EXPENSIVE : MotionBlurState::E_QUALITY_CHEAP;
-            lMotionBlurState.Update(lParticleRenderData.mCgsCamera.mView, lParticleRenderData.mCgsCamera.mProjection,
+            lMotionBlurState.Update(lParticleRenderData.mCgsCamera.GetViewMatrix(), lParticleRenderData.mCgsCamera.GetProjectionMatrix(),
                 lParticleRenderData.mfCurrentTimeStep, leBlurQuality);
 
             renderengine::Texture* lpCalibrationTexture = 0;
