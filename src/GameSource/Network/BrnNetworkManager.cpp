@@ -1352,7 +1352,7 @@ namespace BrnNetwork
 #include "GameSource/Network/BrnNetworkModule.h"                                           // AddOutputGuiEvent / Get*EventQueue
 #include "GameSource/Network/BrnNetworkModuleIO.h"                                         // OutputBuffer status / lobby / results interfaces
 #include "GameSource/Network/BrnNetworkOutEventTypeDefs.h"                                 // NetworkOut* records
-#include "GameSource/Network/BrnNetworkPlayer.h"                                           // IsEliminated / IsFirstUpdateMessage
+#include "GameSource/Network/BrnNetworkPlayer.h"                                           // IsEliminated / IsWaitingForFirstUpdate
 #include "GameSource/Network/BrnNetworkGameParams.h"                                       // GameParams
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParamsClass.h"                     // PlayerParams
 #include "GameSource/Network/Parameters/BrnNetworkPlayerInfoData.h"                        // PlayerInfoData
@@ -1689,7 +1689,7 @@ namespace BrnNetwork
 
                     lpPlayerStatusData->mbIsLocalPlayer = false;
                     lpNetPlayer = static_cast<BrnNetworkPlayer*>(GetPlayerManager()->GetPlayerByID(lPlayerID));
-                    lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetPlayer->IsFirstUpdateMessage();
+                    lpPlayerStatusData->mbIsInLocalGameWorld = !lpNetPlayer->IsWaitingForFirstUpdate();
                     lpPlayerStatusData->mbIsEliminated       = lpNetPlayer->IsEliminated();
                 }
 

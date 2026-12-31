@@ -17,10 +17,7 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"          // CgsModule::EventQueue (remove queue)
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"  // CgsSceneManager::SceneQueryId
 
-// The add-box producer (AddTriggerRegion) takes a trigger region by pointer and reads its
-// leading BoxRegion + GenericRegion category byte. Forward-declared here (full layouts are
-// pulled by the .cpp) to keep the header light.
-namespace BrnTrigger { struct TriggerRegion; struct GenericRegion; }
+#include "SharedClasses/Trigger/BrnGenericRegion.h"               // BrnTrigger::TriggerRegion / GenericRegion / BoxRegion
 
 namespace BrnWorld
 {
@@ -134,12 +131,31 @@ namespace TriggerEntityModuleIO
         const RemoveTriggerQueue& GetRemoveTriggerEventQueue() const { return mRemoveTriggerEventQueue; }
         RemoveTriggerQueue&       GetRemoveTriggerEventQueue()       { return mRemoveTriggerEventQueue; }
 
-        // X360 0x8238ECF8: build one InAddBoxTriggerEvent from a trigger region + a query-flags
-        // byte and post it onto the embedded add queue (event type 2). Body in
-        // BrnTriggerEntityModuleInputInterface.cpp. The X360 passes `this` straight to
-        // AddEvent<InAddBoxTriggerEvent> -- mAddTriggerEventQueue is at interface +0, so the call
-        // lands on the embedded queue.
-        void AddTriggerRegion(s32 liQueryFlags, const BrnTrigger::TriggerRegion* lpRegion);
+        // DWARF h:143, header-inline: DWARF's and the PS3's lines put the body in this header (lEvent :274, the statements
+        // :277..:287), and the PS3 expands it in TriggerQueryManager::UpdateTriggers. ARTIST keeps that unit's copy at
+        // 0x8238ECF8: the owner goes in by TriggerId::Set (0x8238ED4C `or r9, r8, r9`, owner first), the sizes lose their signs (vandc),
+        // and every region but one of type 2 gets the byte at +0x36, that one -1 (0x8238EDC8).
+        void AddTriggerRegion(s32 lOwner, const BrnTrigger::TriggerRegion* lpTriggerRegion)
+        {
+            InAddBoxTriggerEvent lEvent;
+
+            lEvent.mTriggerID.Set(static_cast<u8>(lOwner), lpTriggerRegion->GetRegionIndex());
+            lEvent.mDimensions         = rw::math::vpu::Abs(lpTriggerRegion->GetBoxRegion()->GetDimensions());
+            lEvent.mTransform          = lpTriggerRegion->GetBoxRegion()->ComputeTransform();
+            lEvent.miTriggerRegionType = static_cast<s8>(lpTriggerRegion->GetType());
+
+            if (lpTriggerRegion->GetType() != BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+            {
+                lEvent.miGenericRegionType =
+                    static_cast<s8>(static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion)->GetType());
+            }
+            else
+            {
+                lEvent.miGenericRegionType = -1;
+            }
+
+            mAddTriggerEventQueue.AddEvent<InAddBoxTriggerEvent>(lEvent, 2);
+        }
 
         // DWARF h:146, header-inline: TrafficEntityModule::ManageTriggers expands it (0x82747800..0x82747878). The
         // dimensions are stored without their signs (vandc with the sign mask), both region types are -1.

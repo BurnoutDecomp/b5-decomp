@@ -172,8 +172,8 @@ namespace BrnNetwork
         void SetLocalPlayerCrasherID(CgsNetwork::NetworkPlayerID lID) { mLocalPlayerRaceCarCrasherID = lID; }
 
         // The status writer reads +0x2234 inline: a player still waiting for its first
-        // update message is not yet in the local game world. FLAG: accessor name is ours.
-        bool IsFirstUpdateMessage() const     { return mbFirstUpdateMessage; }
+        // update message is not yet in the local game world. DWARF h:324, body :536.
+        bool IsWaitingForFirstUpdate() const  { return mbFirstUpdateMessage; }
 
         // ---- reliable-message arrived callbacks (registered by Prepare with this player
         //      as the user data) -------------------------------------------------------
