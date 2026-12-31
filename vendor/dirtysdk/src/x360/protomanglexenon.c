@@ -806,13 +806,15 @@ s32 ProtoMangleStatus(ProtoMangleRefT* pRef, s32 iSelect, void* pBuf, s32 iBufSi
         }
         return 0;
     }
+    // One answer for the block, behind the other selectors in ARTIST (0x82B17EC8..0x82B17F54). The local's name is ours.
     if ((iSelect == 'nonc') || (iSelect == 'sess'))
     {
+        s32 iResult;
         if ((pRef->eState >= 1 && pRef->eState <= 5) || pRef->eState == 11 || pRef->eState == 12 || pRef->eState == 13)
         {
-            return 0;
+            iResult = 0;
         }
-        if ((pRef->eState != 17) && (pRef->strSession[0] == '$'))
+        else if ((pRef->eState != 17) && (pRef->strSession[0] == '$'))
         {
             if (iSelect == 'sess')
             {
@@ -823,15 +825,21 @@ s32 ProtoMangleStatus(ProtoMangleRefT* pRef, s32 iSelect, void* pBuf, s32 iBufSi
                 NetPrintMemCode(&pRef->uNonce, sizeof(pRef->uNonce), "sessionNonce");
                 _ProtoMangleEncode7((u8*)pBuf, iBufSize, (const u8*)&pRef->uNonce, sizeof(pRef->uNonce), 1);
             }
-            return 1;
+            iResult = 1;
         }
-        return -1;
+        else
+        {
+            iResult = -1;
+        }
+        return iResult;
     }
     if (iSelect == 'sflg')
         return pRef->uSessionFlags;
-    if ((iSelect == 'srch') && (pRef->eState != 2))
+    if (iSelect == 'srch')
     {
-        s32 iCount = -2;
+        s32 iCount = -2;   // set in front of the state test, 0x82B17E3C
+        if (pRef->eState == 2)
+            return -1;
         if (pRef->pSearchResults != NULL)
         {
             iCount = pRef->pSearchResults->dwSearchResults;
