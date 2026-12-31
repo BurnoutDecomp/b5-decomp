@@ -2812,7 +2812,7 @@ struct OverheadSignHitAction : public GameAction<E_ACTION_OVERHEAD_SIGN_HIT>
 struct NearMissAction : public GameAction<E_ACTION_NEAR_MISS>
 {
     s32 miCount;         // +0x00 (:2338)
-    BrnWorld::ENearMissType meNearMissType;  // +0x04 (:2339, BrnWorld::ENearMissType; s32 storage -- the same
+    BrnWorld::ENearMissType meNearMissType;  // +0x04 (:2339; forward-declared, the same
                          //        decoupling BrnGameEvents.h's NearMissEvent uses, so this
                          //        header does not pull in the World near-miss header)
 };

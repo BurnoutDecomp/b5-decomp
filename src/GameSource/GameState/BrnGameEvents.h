@@ -586,7 +586,7 @@ CGS_STATIC_ASSERT((sizeof(PlayerExitedModeEvent) == 1), "posted with size 1");
 // (EModulePreparedForInvite: 0 game state, 1 network); the network state manager posts 1.
 struct PreparedForInviteEvent : public GameEvent<E_EVENT_PREPARED_FOR_INVITE>
 {
-    EModulePreparedForInvite meModulePreparedForInvite;   // +0x00 FLAG: typed s32 until EModulePreparedForInvite has a home
+    EModulePreparedForInvite meModulePreparedForInvite;   // +0x00
 };
 CGS_STATIC_ASSERT((sizeof(PreparedForInviteEvent) == 4), "posted with size 4");
 
@@ -1133,12 +1133,12 @@ struct OnlineRoadRulesConnectInfoEvent : public GameEvent<E_EVENT_ONLINE_ROAD_RU
 // Power-park scored (DWARF :2812). X360 case 54: meOutcome (lwz +0) == 1 (E_PPO_SUCCESS)
 // gates; miOtherPlayersInvolved (lwz +8) >= 2 selects PLAYER_POWER_PARKING(11) over
 // TRAFFIC_POWER_PARKING(12); miOverallRating (lwz +4, fcfid -> f32) is the score.
-// meOutcome is BrnWorld::EPowerParkOutcome stored as s32 (the enum's home is
-// BrnPowerParkingManager.h, reached through BrnGameActions.h; s32 storage keeps this header
-// decoupled -- StartNetworkGameEvent precedent).
+// meOutcome is BrnWorld::EPowerParkOutcome (the enum's home is
+// BrnPowerParkingManager.h, reached through BrnGameActions.h; a forward declaration keeps this
+// header decoupled).
 struct PowerParkResultEvent : public GameEvent<E_EVENT_POWER_PARK_RESULT>
 {
-    BrnWorld::EPowerParkOutcome meOutcome;               // 0x00 (:2814, BrnWorld::EPowerParkOutcome; s32 storage)
+    BrnWorld::EPowerParkOutcome meOutcome;               // 0x00 (:2814)
     s32 miOverallRating;         // 0x04 (:2815)
     s32 miOtherPlayersInvolved;  // 0x08 (:2816)
 };
@@ -1156,7 +1156,7 @@ struct BoostTimeCompleteEvent : public GameEvent<E_EVENT_BOOST_TIME_COMPLETE>
 struct NearMissEvent : public GameEvent<E_EVENT_NEAR_MISS>
 {
     s32 miCount;         // 0x00 (:1490)
-    BrnWorld::ENearMissType meNearMissType;  // 0x04 (:1491, BrnWorld::ENearMissType; s32 storage)
+    BrnWorld::ENearMissType meNearMissType;  // 0x04 (:1491)
 };
 
 // Near-miss chain completed (DWARF :1516). X360 case 66: miCount (lwz +0, fcfid) feeds
@@ -1201,8 +1201,8 @@ struct OncomingCompletedEvent : public GameEvent<E_EVENT_ONCOMING_COMPLETED>
 struct NearMissScoredEvent : public GameEvent<E_EVENT_NEAR_MISS_SCORED>
 {
     s32 miCount;         // 0x00 (:1490)
-    BrnWorld::ENearMissType meNearMissType;  // 0x04 (:1491, BrnWorld::ENearMissType; s32 storage -- same
-                         //       decoupling the sibling NearMissEvent above uses)
+    BrnWorld::ENearMissType meNearMissType;  // 0x04 (:1491; the enum is forward-declared, as
+                         //       for the sibling NearMissEvent above)
 };
 
 // Flat spin (X360 id 68). Producer BoostStrategy::Update @0x822F8130 posts the live
@@ -1227,7 +1227,7 @@ struct InAirEvent : public GameEvent<E_EVENT_IN_AIR>
 struct TailgatingEvent : public GameEvent<E_EVENT_TAILGATING>
 {
     f32 mfDistance;             // 0x00 (:1532)
-    ::EActiveRaceCarIndex meTailgatedCarIndex;    // 0x04 (:1533, EActiveRaceCarIndex; s32 storage keeps this
+    ::EActiveRaceCarIndex meTailgatedCarIndex;    // 0x04 (:1533; the forward declaration keeps this
                                 //       header free of BurnoutConstants.h)
 };
 
@@ -1241,10 +1241,10 @@ struct TailgatingEvent : public GameEvent<E_EVENT_TAILGATING>
 //                        against the player index too, for the victim-side rumble.
 struct VehicleImpactEvent : public GameEvent<E_EVENT_VEHICLE_IMPACT>
 {
-    BrnPhysics::Vehicle::EImpactType meImpactType;                  // 0x00 (:1327, BrnPhysics::Vehicle::EImpactType; s32
-                                       //       storage keeps this header free of the physics
-                                       //       constants header, same reason meTailgatedCarIndex
-                                       //       above stores EActiveRaceCarIndex as s32)
+    BrnPhysics::Vehicle::EImpactType meImpactType;                  // 0x00 (:1327; the forward
+                                       //       declaration keeps this header free of the physics
+                                       //       constants header, the same way meTailgatedCarIndex
+                                       //       above does)
     ::EActiveRaceCarIndex meAggressorActiveRaceCarIndex; // 0x04 (:1328, EActiveRaceCarIndex)
     ::EActiveRaceCarIndex meVictimActiveRaceCarIndex;    // 0x08 (:1329, EActiveRaceCarIndex)
 };
