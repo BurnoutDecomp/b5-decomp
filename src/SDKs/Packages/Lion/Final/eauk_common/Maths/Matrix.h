@@ -63,38 +63,26 @@ struct cMatrix
     const cVector& GetAxisZ() const { return za; }
     const cVector& GetAxisW() const { return wa; }
 
-    // DWARF Matrix.h / matrix_ps3.inl:61, :96, :132, :360: the four-float axis setters, each a SetX / SetY / SetZ / SetW of the
-    // row's cVector. BrnParticle::LionParticleRender::SetCameraData expands all four (ARTIST 0x82281068..0x82281110).
+    // DWARF Matrix.h / matrix_ps3.inl:61, :96, :132, :360: the four-float axis setters, each a Set of the row's cVector (which
+    // is SetX / SetY / SetZ / SetW, vector_ps3.inl:31..:104). BrnParticle::LionParticleRender::SetCameraData expands all four (ARTIST 0x82281068..0x82281110).
     void SetAxisX(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
     {
-        xa.SetX(afX);
-        xa.SetY(afY);
-        xa.SetZ(afZ);
-        xa.SetW(afW);
+        xa.Set(afX, afY, afZ, afW);
     }
 
     void SetAxisY(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
     {
-        ya.SetX(afX);
-        ya.SetY(afY);
-        ya.SetZ(afZ);
-        ya.SetW(afW);
+        ya.Set(afX, afY, afZ, afW);
     }
 
     void SetAxisZ(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
     {
-        za.SetX(afX);
-        za.SetY(afY);
-        za.SetZ(afZ);
-        za.SetW(afW);
+        za.Set(afX, afY, afZ, afW);
     }
 
     void SetAxisW(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
     {
-        wa.SetX(afX);
-        wa.SetY(afY);
-        wa.SetZ(afZ);
-        wa.SetW(afW);
+        wa.Set(afX, afY, afZ, afW);
     }
 
     // DWARF Matrix.h:62..:77 (matrix_ps3.inl:156 and on): one component of one axis. Xenon writes the whole row, the other three from
@@ -226,14 +214,30 @@ struct cMatrix
 
     // DWARF Matrix.h:176 (matrix_ps3.inl:842, local lMat): the upper-left 3x3 transposed, each row keeping its own w (PS3 vector_ps3.inl:92
     // reads xa.w for the first row). ARTIST expands its only call, in InitialiseParticle (0x82911990..0x829119CC), and keeps no copy; with
-    // plain `inline` this XDK calls it, hence the __forceinline.
+    // plain `inline` this XDK calls it, hence the __forceinline. The rows are written lane by lane: through the axis setters the order of
+    // InitialiseParticle's stores is lost, while SetCameraData (0x82281068, 0x822824F8) needs those setters to be one Set each.
     __forceinline cMatrix Transpose3x3() const
     {
         cMatrix lMat;
-        lMat.SetAxisX(xa.GetX(), ya.GetX(), za.GetX(), xa.GetW());
-        lMat.SetAxisY(xa.GetY(), ya.GetY(), za.GetY(), ya.GetW());
-        lMat.SetAxisZ(xa.GetZ(), ya.GetZ(), za.GetZ(), za.GetW());
-        lMat.SetAxisW(wa.GetX(), wa.GetY(), wa.GetZ(), wa.GetW());
+        lMat.xa.SetX(xa.GetX());
+        lMat.xa.SetY(ya.GetX());
+        lMat.xa.SetZ(za.GetX());
+        lMat.xa.SetW(xa.GetW());
+
+        lMat.ya.SetX(xa.GetY());
+        lMat.ya.SetY(ya.GetY());
+        lMat.ya.SetZ(za.GetY());
+        lMat.ya.SetW(ya.GetW());
+
+        lMat.za.SetX(xa.GetZ());
+        lMat.za.SetY(ya.GetZ());
+        lMat.za.SetZ(za.GetZ());
+        lMat.za.SetW(za.GetW());
+
+        lMat.wa.SetX(wa.GetX());
+        lMat.wa.SetY(wa.GetY());
+        lMat.wa.SetZ(wa.GetZ());
+        lMat.wa.SetW(wa.GetW());
         return lMat;
     }
 

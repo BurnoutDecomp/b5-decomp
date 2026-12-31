@@ -480,13 +480,15 @@ namespace CgsDev
         Vector2 lPosition1 = Vector2(lCentre.GetX() + lrRadius, lCentre.GetY());
         Vector2 lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
                                      lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
-        while (lrAngleInRadians <= rw::math::fpu::TWO_PI + lrAngleDeltaInRadians * 2.0f)
+        // The angle starts again from the step in the loop's head (PS3 :637 holds start, test and step).
+        for (lrAngleInRadians = lrAngleDeltaInRadians;
+             lrAngleInRadians <= rw::math::fpu::TWO_PI + lrAngleDeltaInRadians * 2.0f;
+             lrAngleInRadians += lrAngleDeltaInRadians)
         {
             DrawLine(lPosition1, lPosition2, lColourRGBA);
             lPosition1 = lPosition2;
-            lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
-                                 lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
-            lrAngleInRadians += lrAngleDeltaInRadians;
+            lPosition2.Set(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
+                           lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
         }
     }
 

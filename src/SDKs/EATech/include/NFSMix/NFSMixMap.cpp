@@ -2173,26 +2173,31 @@ int* NFSMixMap::GetObjectPtr(int liSfxID, bool lbUsedB, bool lbHackInit)
 {
     int* lpObject = &DUMMYINPUT;
 
+    // Each case takes the packed ID apart into channel, state and copy, in this order (registers r29 / r30 and 0x82B4A6A8).
     switch (static_cast<int>(liSfxID & 0xE0000000))
     {
     case 0x00000000:
     {
-        stMixCtlProc* lpProc = m_pStateProcs[(liSfxID >> 16) & 0xFF]->GetMixCtlProc(liSfxID & 0xFF, (liSfxID >> 11) & 0x1F);
-        if (lbUsedB)
-            lpObject = &lpProc->pudata->CmpdBOut;
-        else
+        const int liChannel = liSfxID & 0xFF;
+        const int liState = (liSfxID >> 16) & 0xFF;
+        const int liCopy = (liSfxID >> 11) & 0x1F;
+        stMixCtlProc* lpProc = m_pStateProcs[liState]->GetMixCtlProc(liChannel, liCopy);
+        if (!lbUsedB)
             lpObject = &lpProc->pudata->pstCurveData->Q15Output;
+        else
+            lpObject = &lpProc->pudata->CmpdBOut;
         break;
     }
 
     case 0x20000000:
     {
+        const int liChannel = liSfxID & 0xFF;
         const int liState = (liSfxID >> 16) & 0xFF;
         const int liCopy = (liSfxID >> 11) & 0x1F;
         if (!(liSfxID & 0x10000000))
-            lpObject = &m_pStateProcs[liState]->GetMasterMixChProc(liSfxID & 0xFF, liCopy)->pMixChData_U->Output;
+            lpObject = &m_pStateProcs[liState]->GetMasterMixChProc(liChannel, liCopy)->pMixChData_U->Output;
         else
-            lpObject = &m_pStateProcs[liState]->GetSubMixChProc(liSfxID & 0xFF, liCopy)->pMixChData_U->Output;
+            lpObject = &m_pStateProcs[liState]->GetSubMixChProc(liChannel, liCopy)->pMixChData_U->Output;
         break;
     }
 
@@ -2226,15 +2231,16 @@ int* NFSMixMap::GetObjectPtr(int liSfxID, bool lbUsedB, bool lbHackInit)
 
     case static_cast<int>(0x80000000):
     {
+        const int liChannel = liSfxID & 0xFF;
         const int liState = (liSfxID >> 16) & 0xFF;
         const int liCopy = (liSfxID >> 11) & 0x1F;
         if (lbHackInit)
         {
-            lpObject = reinterpret_cast<int*>(m_pStateProcs[liState]->Get3DMixCtlProc(liSfxID & 0xFF, liCopy));
+            lpObject = reinterpret_cast<int*>(m_pStateProcs[liState]->Get3DMixCtlProc(liChannel, liCopy));
         }
         else
         {
-            st3DMixCtlProc* lpProc = m_pStateProcs[liState]->Get3DMixCtlProc(liSfxID & 0xFF, liCopy);
+            st3DMixCtlProc* lpProc = m_pStateProcs[liState]->Get3DMixCtlProc(liChannel, liCopy);
             if (lbUsedB)
                 lpObject = &lpProc->p3DMixCtlData_U->dBRolloff;
             else
@@ -2245,7 +2251,10 @@ int* NFSMixMap::GetObjectPtr(int liSfxID, bool lbUsedB, bool lbHackInit)
 
     case static_cast<int>(0xA0000000):
     {
-        stEvtMixCtlProc* lpProc = m_pStateProcs[(liSfxID >> 16) & 0xFF]->GetEvtMixCtlProc(liSfxID & 0xFF, (liSfxID >> 11) & 0x1F);
+        const int liChannel = liSfxID & 0xFF;
+        const int liState = (liSfxID >> 16) & 0xFF;
+        const int liCopy = (liSfxID >> 11) & 0x1F;
+        stEvtMixCtlProc* lpProc = m_pStateProcs[liState]->GetEvtMixCtlProc(liChannel, liCopy);
         if (lbUsedB)
             lpObject = &lpProc->pData_U->output;
         else

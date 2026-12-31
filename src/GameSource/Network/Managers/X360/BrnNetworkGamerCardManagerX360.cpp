@@ -465,8 +465,8 @@ namespace BrnNetwork
                 u64 lHostAddr;   // written by DirtyAddrToHostAddr: ARTIST does not zero it first
                 DirtyAddrToHostAddr(&lHostAddr, 8, static_cast<const DirtyAddrT*>(lPlayerParams.GetDirtyAddrT()));
 
+                mRequestedGamerCardXUID    = lHostAddr;                    // std r11, 0x78, in front of the port's store
                 muRequestingControllerPort = luRequestingControllerPort;  // stw r21, 0x80
-                mRequestedGamerCardXUID    = lHostAddr;                    // std r11, 0x78
                 meProcess                  = 2;                           // li 2 ; stw 0x88
 
                 mpCompleteCallback = 0;         // *(a1 + 152) = 0
