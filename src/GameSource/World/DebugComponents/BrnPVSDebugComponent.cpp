@@ -8,7 +8,7 @@
 //   PVSDebugComponent::RenderPvsCentrePosition @ 0x827BFB08
 #include "GameSource/World/DebugComponents/BrnPVSDebugComponent.h"
 
-#include "GameSource/Game/BrnGameModule.hpp"                                                   // BrnGame::sbShowStreamStallMessage
+#include "GameSource/Game/BrnGameModule.hpp"                                                   // BrnGameModule::sbShowStreamStallMessage
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // Debug2DImmediateRender (DrawCircle / DrawText / CalcTextWidth)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                                      // CgsCore::SPrintf
 #include "GameSource/World/EntityModules/WorldEntityModule/BrnWorldEntityModule.h"
@@ -138,7 +138,7 @@ namespace BrnWorld
         SetStep(&mfDirectionalScoreMultiplier, 0.1f);
 
         RegisterVariable(&_mbAllowStreamStalling, "Allow Stream Stalling");
-        RegisterVariable(&BrnGame::sbShowStreamStallMessage, "Show stall message");
+        RegisterVariable(&BrnGame::BrnGameModule::sbShowStreamStallMessage, "Show stall message");
     }
 
     // @ 0x827CEAD8. The HUD pass: always draw the PVS overlay, then draw the collision-zone overlay

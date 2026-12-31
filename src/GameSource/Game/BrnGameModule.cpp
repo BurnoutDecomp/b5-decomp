@@ -76,12 +76,19 @@ namespace BrnGame
     //                    plain external-linkage s32: ARTIST reloads miNumSimFramesRequired AFTER the clearing
     //                    store (0x823CB5DC), which a file-local static the compiler can prove un-aliased does not.
     s32 sbSimUpdateComplete;
-    bool                sbShowStreamStallMessage = false; // byte_82FAE28A
+
+    // PROVISIONAL NAMES: ARTIST's .bss holds two more bytes here, between KF_PART_EXTRA_GRAVITY (a header static, 0x82FAE284) and
+    // sbShowStreamStallMessage. Nothing reads or writes them, no other unity that includes the headers above has them, and neither DWARF
+    // nor the PS3 build lists them. Construct addresses _gbForceQuitToStartMenu across them (0x823C9FF8, 0xC past gaChecks).
+    static bool sbUnread_82FAE288 = false;
+    static bool sbUnread_82FAE289 = false;
+
+    bool BrnGameModule::sbShowStreamStallMessage = false;   // DWARF BrnGameModule.cpp:92, 0x82FAE28A
 }
 
 // BrnGameModule.cpp:135..137 (DWARF), the three file-scope bools of the global namespace, in
 // DWARF order and with INTERNAL linkage: the dump prints them without `extern`, while the same
-// dump prints `extern` before BrnGame::sbShowStreamStallMessage (BrnGameModule.h:103). ARTIST
+// dump prints `extern` before BrnGameModule::sbShowStreamStallMessage (BrnGameModule.h:103). ARTIST
 // holds them in .bss at 0x82FAE28B / 0x82FAE28C / 0x82FAE28D, adjacent to sbShowStreamStallMessage
 // (0x82FAE28A). sbHasInitialInputMapping is the once-only latch of the default input-mapping
 // post (ARTIST 0x823BCF40); _gbForceQuitToStartMenu is the mutable UI latch BridgeGuiToGame reads
@@ -97,7 +104,7 @@ namespace BrnGame
     // ARTIST 0x823BCF40 passes the exact 28-row console table at 0x82CDBEB8 to
     // PostMappingRequest(port=-1). These bytes match the recovered rows in CgsInputPadsPC.cpp;
     // keep them typed as the ActionMapping records consumed by the real IO.
-    static CgsInput::InputIO::ActionMapping KA_CONSOLE_DEFAULT_GAME_INPUT_MAPPING[28] =
+    static CgsInput::InputIO::ActionMapping gaDefaultGameInputMapping[28] =
     {
         { { 37, 41, 58, 14 } }, { { 38, 42, 60, 15 } },
         { { 39, 43, 59, 16 } }, { { 40, 44, -1, 17 } },
@@ -3206,7 +3213,7 @@ namespace BrnGame
         CGS_ASSERT_AT(lpPostWorldInput != 0,
             "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 238 /* ARTIST 0x823BCF6C */);
         lpPostWorldInput->LockForWrite();
-        lpPostWorldInput->PostMappingRequest(KA_CONSOLE_DEFAULT_GAME_INPUT_MAPPING, -1);
+        lpPostWorldInput->PostMappingRequest(gaDefaultGameInputMapping, -1);
         CGS_ASSERT_AT(lpPostWorldInput != 0,
             "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 248 /* ARTIST 0x823BCFA8 */);
         lpPostWorldInput->UnlockForWrite();

@@ -115,6 +115,9 @@ namespace BrnAI
     const f32 KF_SLAM_FROM_BEHIND_RELATIVE_SPEED = 10.0f * CgsCore::KF_MPH_TO_MPS;
     const f32 KF_LOOK_AHEAD_RADIUS_SLOW = 10.0f;                                // :30
     const f32 KF_LOOK_AHEAD_RADIUS_FAST = 25.0f;                                // :31
+    // PROVISIONAL NAME: ARTIST's block holds a 4.5 between KF_LOOK_AHEAD_RADIUS_FAST and KF_RISK_LERP (0x820C4878). Nothing reads it and
+    // neither DWARF nor the PS3 build has it; an unread word stays in the block only when the constant is external.
+    extern const f32 KF_UNREAD_820C4874 = 4.5f;
 
     static f32 KF_CENTRE_TRACKING_MAX             =   20.0f;   // :33  0x82F30298
     static f32 KF_HARD_NO_GO_BAD_MAX              = -300.0f;   // :34  0x82F3029C

@@ -35,6 +35,11 @@
 #define CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_FILE "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"
 namespace BrnGameState
 {
+// PROVISIONAL NAME: ARTIST's block holds a 5.0 between KAC_COUNTY_NAMES (BrnGameStateDebugComponent.cpp) and KAI_MUGSHOT_PRIORITIES
+// (0x8202AC00). Nothing reads it and neither DWARF nor the PS3 build has it; an unread word stays in the block only when the constant is
+// external.
+extern const f32 KF_UNREAD_8202ABFC = 5.0f;
+
 namespace
 {
     // --- KAI_MUGSHOT_PRIORITIES (declared in the home header as `extern int32_t[]`) ---------

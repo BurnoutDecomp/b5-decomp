@@ -5,6 +5,13 @@
 #include "GameSource/Director/Camera/Camera.h"   // BrnDirector::Camera::Camera
 #include "rw/math/vpu/types.h"                    // rw::math::vpu::Matrix44Affine
 
+namespace ICE
+{
+    // PROVISIONAL NAME: ARTIST's block holds one more 1e-5 behind LENS_BASE (ICEMath.hpp), in this unit alone of the 27 that hold LENS_BASE.
+    // Nothing reads it and neither DWARF nor the PS3 build has it; an unread word stays in the block only when the constant is external.
+    extern const f32 KF_UNREAD_8207A94C = 1.0e-5f;
+}
+
 // ============================================================================
 // SDKs/Packages/ICE/ICECamera.cpp
 //

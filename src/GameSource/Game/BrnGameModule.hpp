@@ -173,11 +173,6 @@ namespace BrnEffects { namespace EffectsIO { class InputBuffer; class DispatchIn
 
 namespace BrnGame
 {
-    // BrnGameModule.cpp:92 (DecFIGS) / byte_82FAE28A (ARTIST). PVSDebugComponent registers
-    // this exact game-level flag as "Show stall message"; DoUpdate_GameStatePreWorld reads it
-    // while the streaming-pause latch is active.
-    extern bool sbShowStreamStallMessage;
-
     // BrnGame::BrnGameModule - the top-level game module. It owns every engine module and is
     // the engine's IThreadClass implementor (the update/dispatch/resource threads call back
     // into it). Reconstructed from the X360 ARTIST build.
@@ -191,6 +186,11 @@ namespace BrnGame
         // ARTIST827E5F60/74: first member after the actual640-byte template
         // base and IThreadClass, naturally aligned at648.
         AutoTestManager mAutoTestManager;
+        static s32 _miUpdateSimTrace;      // DWARF BrnGameModule.h:97, 0x82CDBEB4
+        static s32 _miUpdateRenderTrace;   // DWARF BrnGameModule.h:100, 0x82CDBF28
+        // DWARF BrnGameModule.h:103, 0x82FAE28A: the "Show stall message" switch of PVSDebugComponent, read by
+        // DoUpdate_GameStatePreWorld while the streaming-pause latch is active. The PS3 symbol names the class.
+        static bool sbShowStreamStallMessage;
 
         // The game module owns the GameDataModule; the loading flow (case 8) prepares it through here
         // (and via BrnGame::GetMainGameDataModule()) so there's ONE instance, not a parallel copy.
@@ -1156,8 +1156,6 @@ namespace BrnGame
 
         // Genuine contained types, in the native constructor's declaration order.
         // Their independent layout recovery remains necessary for the hard Main gate.
-        static s32 _miUpdateSimTrace;                                 // DWARF BrnGameModule.h:97, 0x82CDBEB4
-        static s32 _miUpdateRenderTrace;                              // DWARF BrnGameModule.h:100, 0x82CDBF28
         BrnRendererModule mRenderModule;                              //4400
         WorldModule mWorldModule;                                    //10E80
         BrnResource::GameDataModule mGameDataModule;                   //5F4B00
