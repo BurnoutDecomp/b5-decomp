@@ -496,6 +496,9 @@ u32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 // It shares its unit with TriangleNearestPointRegion: ARTIST keeps |det| in f3, a register a call may change, across that call (0x82BBB1D4).
 // result.normal holds the triangle's unit normal on entry. The console tests |det| against zero there, so the turn of the normal never happens.
 // No build at hand has the locals; their names are ours.
+// OPEN: ARTIST reloads lSegment, lPoint and the normal after that call, so the compiler did not know what TriangleNearestPointRegion writes, though
+// it knew its registers. A store through a pointer to a local in that function has this effect and leaves its bytes alone (27 -> 581 of 647 words
+// here); no build shows which of its statements it is.
 // ===========================================================================
 
 // 0x82180A24 (.rdata, 0x00200000, a quarter of FLT_MIN): no line parameter is taken from a smaller denominator. Our name: no build has one.
@@ -535,8 +538,9 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     }
 
     // Behind the far offset plane: no hit.
-    const f32 lfPlane = Dot(lpResult->normal, lStart);
-    if (lfPlane * lfSign < -afFatness)
+    lfTime = Dot(lpResult->normal, lStart);
+    lfTime *= lfSign;
+    if (lfTime < -afFatness)
     {
         return 0;
     }
@@ -750,12 +754,12 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
             {
                 lfTime = lDistance.num / lDistance.den;
                 lpResult->lineParam += lfTime;
-                const Vector3 lPosition = lPoint + lSegment * VecFloat(lfTime);
-                f32 lfAlong = MagnitudeSquared(lAxis);
-                lfAlong = Dot(lPosition - lNearest, lAxis) * Reciprocal(VecFloat(lfAlong));
-                lpResult->normal = lPosition - (lNearest + lAxis * VecFloat(lfAlong));
+                lPoint += lSegment * VecFloat(lfTime);
+                const f32 lfSquare = MagnitudeSquared(lAxis);
+                const f32 lfAlong = Dot(lPoint - lNearest, lAxis) * Reciprocal(VecFloat(lfSquare));
+                lpResult->normal = lPoint - (lNearest + lAxis * VecFloat(lfAlong));
                 lpResult->normal *= Reciprocal(VecFloat(afFatness));
-                lpResult->position = lPosition;
+                lpResult->position = lPoint;
                 if (liRegion == 3)
                 {
                     lpResult->volParam = Vector3(lfAlong, 0.0f, 0.0f);
