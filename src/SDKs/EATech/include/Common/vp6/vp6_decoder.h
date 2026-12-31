@@ -474,24 +474,6 @@ extern "C"
     unsigned char VP6_ReadTokensPredictA(PB_INSTANCE* pbi, short* Coeffs, unsigned int Plane,
                                          unsigned char* AboveToken, unsigned char* LeftToken);
 
-    // Vector reconstruction kernels.
-    void ScalarReconInter_Xenon(unsigned char* ReconPtr, const unsigned char* RefPtr,
-                                const short* ChangePtr, unsigned int LineStep);
-    void ScalarReconIntra_Xenon(unsigned char* ReconPtr, const short* ChangePtr, unsigned int LineStep);
-    void ReconBlock_Xenon(const short* SrcPtr, const short* ChangePtr, unsigned char* DestPtr,
-                          unsigned int LineStep);
-    void FilterBlock2dBil_FirstPass_Xenon(const unsigned char* SrcPtr, float* OutputPtr,
-                                          unsigned int SrcPixelsPerLine, unsigned int PixelStep,
-                                          unsigned int OutputHeight, unsigned int OutputWidth,
-                                          const float* VpFilter);
-    void FilterBlock1dBilV_Xenon(const unsigned char* SrcPtr, short* OutputPtr,
-                                 unsigned int SrcPixelsPerLine, unsigned int PixelStep,
-                                 unsigned int OutputHeight, unsigned int OutputWidth,
-                                 const float* VpFilter);
-    void FilterBlock_Xenon(const unsigned char* ReconPtr1, const unsigned char* ReconPtr2,
-                           short* ReconRefPtr, unsigned int PixelsPerLine, int ModX, int ModY,
-                           int UseBicubic, float* TmpBuffer);
-
     // Constant tables (vp6_tables.cpp).
     extern const int  VP6_NearMacroBlockPositions[12][2];
     extern const int  VP6_QThreshTable[64];
@@ -521,6 +503,23 @@ extern "C"
     extern const int  VP6_BilinearFilters[8][2];
     extern const float VP6_BilinearFiltersXenon[8][4];
 }
+
+// Vector reconstruction kernels: C++ linkage in the X360 audio debug data (?ScalarReconIntra_Xenon@@YAX..). ScalarReconInter_Xenon
+// (?ScalarReconInter_Xenon@@YAXPIAE0PIAFI@Z) is declared where it is called, see VP6_ReconstructBlock.
+void ScalarReconIntra_Xenon(unsigned char* ReconPtr, const short* ChangePtr, unsigned int LineStep);
+void ReconBlock_Xenon(const short* SrcPtr, const short* ChangePtr, unsigned char* DestPtr,
+                      unsigned int LineStep);
+void FilterBlock2dBil_FirstPass_Xenon(const unsigned char* SrcPtr, float* OutputPtr,
+                                      unsigned int SrcPixelsPerLine, unsigned int PixelStep,
+                                      unsigned int OutputHeight, unsigned int OutputWidth,
+                                      const float* VpFilter);
+void FilterBlock1dBilV_Xenon(const unsigned char* SrcPtr, short* OutputPtr,
+                             unsigned int SrcPixelsPerLine, unsigned int PixelStep,
+                             unsigned int OutputHeight, unsigned int OutputWidth,
+                             const float* VpFilter);
+void FilterBlock_Xenon(const unsigned char* ReconPtr1, const unsigned char* ReconPtr2,
+                       short* ReconRefPtr, unsigned int PixelsPerLine, int ModX, int ModY,
+                       int UseBicubic, float* TmpBuffer);
 
 // C++ linkage: ?VP6_DecodeBlock@@YAX.. in the X360 audio debug data.
 void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBcol, BLOCK_POSITION bp);

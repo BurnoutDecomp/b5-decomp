@@ -78,9 +78,13 @@ static const unsigned int loMaskTbl_VP60[33] =
     0xFFFFFFFFu,
 };
 
-// The vector filters and the reconstruction stand in this object too: ARTIST addresses their constants (0x82149E00-0x82149E70)
-// and those of the transforms from one anchor, and the X360 audio debug data lists all of them in one module.
-#include "SDKs/EATech/include/Common/vp6/vp6_recon_xenon.inl"
+// An integer vector constant by its words: name and type of the X360 audio debug data.
+union Vector4Int
+{
+    int mInt[4];
+    __vector4 mVec;
+};
+
 
 namespace
 {
@@ -404,131 +408,12 @@ namespace
         *static_cast<__int64*>(dest) = 0;
     }
 
-    // ---- reconstruction --------------------------------------------------------------------
 
-    // Touch the eight lines of a reference block.
-    __forceinline void PrefetchReference(const unsigned char* lpReference, unsigned int luStride)
-    {
-        __dcbt(0, lpReference);
-        __dcbt(luStride, lpReference);
-        __dcbt(luStride * 2, lpReference);
-        __dcbt(luStride * 3, lpReference);
-        __dcbt(luStride * 4, lpReference);
-        __dcbt(luStride * 5, lpReference);
-        __dcbt(luStride * 6, lpReference);
-        __dcbt(luStride * 7, lpReference);
-    }
-
-    // Motion-compensated prediction. The PS3 build keeps VP6_PredictFilteredBlock out of line (0xE5B5D4).
-    __forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, BLOCK_POSITION bp)
-    {
-        const int MvShift = pbi->mbi.MvShift;
-        const int MvModMask = pbi->mbi.MvModMask;
-        unsigned char* ReferenceFrame = pbi->LastFrameRecon;
-        if (VP6_Mode2Frame[pbi->mbi.Mode] == KI_GOLDEN_FRAME)
-            ReferenceFrame = pbi->GoldenFrame;
-
-        const int Stride = pbi->mbi.FrameReconStride;
-        int MotionOffset = 0;
-
-        // Whole-pixel part of the vector (rounded toward zero) and its sub-pixel fraction. ARTIST rounds the vector in
-        // place and masks a copy (0x82B5F2D8-0x82B5F2FC).
-        int MvX = pbi->mbi.Mv[bp].x;
-        int MvY = pbi->mbi.Mv[bp].y;
-        int ModX = MvX & MvModMask;
-        int ModY = MvY & MvModMask;
-        MvX += (MvX >> 31) & MvModMask;
-        MvY += (MvY >> 31) & MvModMask;
-        unsigned char* ReferencePtr = ReferenceFrame + (MvY >> MvShift) * Stride + (MvX >> MvShift) + pbi->mbi.Recon;
-
-        // Offset of the second reference sample towards the fraction.
-        if (ModX)
-            MotionOffset = (pbi->mbi.Mv[bp].x > 0 ? 1 : 0) * 2 - 1;
-        if (ModY)
-            MotionOffset += ((pbi->mbi.Mv[bp].y > 0 ? 1 : 0) * 2 - 1) * Stride;
-
-        if (MotionOffset)
-        {
-            // Luma vectors are quarter-pel: double them to the eighth-pel tap index.
-            if (bp < 4)
-            {
-                ModX <<= 1;
-                ModY <<= 1;
-            }
-
-            const unsigned char* FirstPtr;
-            // The second pointer is the reference pointer itself, moved (0x82B5F384-0x82B5F390).
-            if (MotionOffset > 0)
-            {
-                FirstPtr = ReferencePtr;
-                ReferencePtr += MotionOffset;
-            }
-            else
-            {
-                FirstPtr = ReferencePtr + MotionOffset;
-            }
-
-            __dcbt(0, FirstPtr);
-            __dcbt(Stride, FirstPtr);
-            __dcbt(Stride * 2, FirstPtr);
-            __dcbt(Stride * 3, FirstPtr);
-            __dcbt(16, FirstPtr);
-            __dcbt(Stride + 16, FirstPtr);
-            __dcbt(Stride * 2 + 16, FirstPtr);
-            __dcbt(Stride * 3 + 16, FirstPtr);
-            FilterBlock_Xenon(FirstPtr, ReferencePtr, OutputPtr, Stride, ModX, ModY, 0, reinterpret_cast<float*>(pbi->tempAlignedBuffer));
-        }
-        else
-        {
-            UnpackBlock_C(ReferencePtr, OutputPtr, Stride);
-        }
-    }
-
-    // The PS3 build keeps VP6_ReconstructBlock out of line (0xE5B8E8).
-    __forceinline void VP6_ReconstructBlock(PB_INSTANCE* pbi, BLOCK_POSITION bp)
-    {
-        if (pbi->mbi.Mode == KI_CODE_INTER_NO_MV)
-        {
-            __dcbt(0, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 2, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 3, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 4, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 5, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 6, pbi->LastFrameRecon + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 7, pbi->LastFrameRecon + pbi->mbi.Recon);
-            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->LastFrameRecon + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
-        }
-        else if (VP6_ModeUsesMC[pbi->mbi.Mode])
-        {
-            VP6_PredictFilteredBlock(pbi, pbi->PredictionBuffer, bp);
-            ReconBlock_Xenon(pbi->PredictionBuffer, pbi->ReconDataBuffer, pbi->ThisFrameRecon + pbi->mbi.Recon,
-                             pbi->mbi.CurrentReconStride);
-        }
-        else if (pbi->mbi.Mode == KI_CODE_USING_GOLDEN)
-        {
-            // ARTIST keeps this arm beside the first one (0x82B5F21C, 0x82B5F41C); written alike, our compiler joins the two.
-            // The local is ours.
-            const unsigned char* lpGoldenFrame = pbi->GoldenFrame;
-            __dcbt(0, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 2, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 3, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 4, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 5, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 6, lpGoldenFrame + pbi->mbi.Recon);
-            __dcbt(pbi->mbi.CurrentReconStride * 7, lpGoldenFrame + pbi->mbi.Recon);
-            ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, lpGoldenFrame + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
-        }
-        else
-        {
-            ScalarReconIntra_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
-        }
-    }
 }
 
-// The transforms and their constants stand behind the block decoder, as in the original: the X360 audio debug data lists the
+// The reconstruction, the transforms and their constants stand behind the block decoder, as in the original: the X360 audio debug data lists the
 // constants of the token readers first, then those of the reconstruction, then these, and the transforms at global scope.
+__forceinline void VP6_ReconstructBlock(PB_INSTANCE* pbi, BLOCK_POSITION bp);
 __forceinline void IDct1_Xenon(short* __restrict InputData, short* __restrict QuantCoeff, short* __restrict OutputData);
 __forceinline void IDct10_Xenon(short* __restrict InputData, float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer);
 __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer);
@@ -907,9 +792,10 @@ void VP6_FindNearestandNextNearest(PB_INSTANCE* pbi, unsigned int MBrow, unsigne
 }
 
 // ARTIST 0x82B5CCC0, 10,204 bytes: the Huffman token reader, the three transforms and the reconstruction are
-// expanded here. Not exact: the token reader and IDct1_Xenon have ARTIST's instructions; in IDct10_Xenon and
-// IDctSlow_Xenon ARTIST keeps a copy of each loaded row for each half (vmr, 0x82B5DD70, 0x82B5E43C), which no form gives, and
-// the schedule differs after it. The helper names HuffRead*, Idct* and PrefetchReference are ours, and so are the locals.
+// expanded here. Not exact: every instruction is ARTIST's but for registers. The operands of the
+// Huffman reader's additions (0x82B5CDB8 ..) and of those with bp * 128 (0x82B5CD10 ..) stand the other way round, because our
+// function holds less than the original's: with 100 to 152 statements more that leave no code, both agree everywhere. The helper
+// names HuffRead* and Idct* are ours, and so are the locals.
 void VP6_DecodeBlock(PB_INSTANCE* pbi, unsigned int /*MBrow*/, unsigned int /*MBcol*/, BLOCK_POSITION bp)
 {
     int Eob;
@@ -1178,6 +1064,120 @@ void VP6_DecodeMacroBlock(PB_INSTANCE* pbi, unsigned int MBrow, unsigned int MBc
 
 }
 
+// Motion-compensated prediction. The PS3 build keeps VP6_PredictFilteredBlock out of line (0xE5B5D4).
+__forceinline void VP6_PredictFilteredBlock(PB_INSTANCE* pbi, short* OutputPtr, BLOCK_POSITION bp)
+{
+    const int MvShift = pbi->mbi.MvShift;
+    const int MvModMask = pbi->mbi.MvModMask;
+    unsigned char* ReferenceFrame = pbi->LastFrameRecon;
+    if (VP6_Mode2Frame[pbi->mbi.Mode] == KI_GOLDEN_FRAME)
+        ReferenceFrame = pbi->GoldenFrame;
+    const int Stride = pbi->mbi.FrameReconStride;
+    // Whole-pixel part of the vector (rounded toward zero) and its sub-pixel fraction. ARTIST rounds the vector in
+    // place and masks a copy (0x82B5F2D8-0x82B5F2FC).
+    int MvX = pbi->mbi.Mv[bp].x;
+    int MvY = pbi->mbi.Mv[bp].y;
+    int ModX = MvX & MvModMask;
+    int ModY = MvY & MvModMask;
+    MvX += (MvX >> 31) & MvModMask;
+    MvY += (MvY >> 31) & MvModMask;
+    // Two locals for the whole-pixel steps (names ours): ARTIST finishes x before y (0x82B5F2D8 to 0x82B5F304).
+    int liX = MvX >> MvShift;
+    int liY = MvY >> MvShift;
+    unsigned char* ReferencePtr = ReferenceFrame + liY * Stride + liX + pbi->mbi.Recon;
+    int MotionOffset = 0;   // set behind the pointer: the compiler numbers the locals so, and adds the offset first (0x82B5F388)
+
+    // Offset of the second reference sample towards the fraction.
+    if (ModX)
+        MotionOffset = (pbi->mbi.Mv[bp].x > 0 ? 1 : 0) * 2 - 1;
+    if (ModY)
+        MotionOffset += ((pbi->mbi.Mv[bp].y > 0 ? 1 : 0) * 2 - 1) * Stride;
+
+    if (MotionOffset)
+    {
+        // Luma vectors are quarter-pel: double them to the eighth-pel tap index.
+        if (bp < 4)
+        {
+            ModX <<= 1;
+            ModY <<= 1;
+        }
+
+        const unsigned char* FirstPtr;
+        // The second pointer is the reference pointer itself, moved (0x82B5F384-0x82B5F390).
+        if (MotionOffset > 0)
+        {
+            FirstPtr = ReferencePtr;
+            ReferencePtr += MotionOffset;
+        }
+        else
+        {
+            FirstPtr = ReferencePtr + MotionOffset;
+        }
+
+        __dcbt(0, FirstPtr);
+        __dcbt(Stride, FirstPtr);
+        __dcbt(Stride * 2, FirstPtr);
+        __dcbt(Stride * 3, FirstPtr);
+        __dcbt(16, FirstPtr);
+        __dcbt(Stride + 16, FirstPtr);
+        __dcbt(Stride * 2 + 16, FirstPtr);
+        __dcbt(Stride * 3 + 16, FirstPtr);
+        FilterBlock_Xenon(FirstPtr, ReferencePtr, OutputPtr, Stride, ModX, ModY, 0, reinterpret_cast<float*>(pbi->tempAlignedBuffer));
+    }
+    else
+    {
+        UnpackBlock_C(ReferencePtr, OutputPtr, Stride);
+    }
+}
+
+// The PS3 build keeps VP6_ReconstructBlock out of line (0xE5B8E8). It stands behind the block decoder and in front of the kernels,
+// as in the original: ARTIST has the decoders (0x82B5AF98 to 0x82B5C208) in front of the kernels (0x82B5C330 to 0x82B5CAB0), and the
+// X360 audio debug data has the same order. ARTIST keeps the two copying arms apart although they are alike (0x82B5F218,
+// 0x82B5F418); our compiler does so only when each arm declares ScalarReconInter_Xenon itself. That place is inferred.
+__forceinline void VP6_ReconstructBlock(PB_INSTANCE* pbi, BLOCK_POSITION bp)
+{
+    if (pbi->mbi.Mode == KI_CODE_INTER_NO_MV)
+    {
+        void ScalarReconInter_Xenon(unsigned char* __restrict ReconPtr, unsigned char* __restrict RefPtr, short* __restrict ChangePtr, unsigned int LineStep);
+        __dcbt(0, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 2, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 3, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 4, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 5, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 6, pbi->LastFrameRecon + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 7, pbi->LastFrameRecon + pbi->mbi.Recon);
+        ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->LastFrameRecon + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
+    }
+    else if (VP6_ModeUsesMC[pbi->mbi.Mode])
+    {
+        VP6_PredictFilteredBlock(pbi, pbi->PredictionBuffer, bp);
+        ReconBlock_Xenon(pbi->PredictionBuffer, pbi->ReconDataBuffer, pbi->ThisFrameRecon + pbi->mbi.Recon,
+                         pbi->mbi.CurrentReconStride);
+    }
+    else if (pbi->mbi.Mode == KI_CODE_USING_GOLDEN)
+    {
+        void ScalarReconInter_Xenon(unsigned char* __restrict ReconPtr, unsigned char* __restrict RefPtr, short* __restrict ChangePtr, unsigned int LineStep);
+        __dcbt(0, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 2, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 3, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 4, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 5, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 6, pbi->GoldenFrame + pbi->mbi.Recon);
+        __dcbt(pbi->mbi.CurrentReconStride * 7, pbi->GoldenFrame + pbi->mbi.Recon);
+        ScalarReconInter_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->GoldenFrame + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
+    }
+    else
+    {
+        ScalarReconIntra_Xenon(pbi->ThisFrameRecon + pbi->mbi.Recon, pbi->ReconDataBuffer, pbi->mbi.CurrentReconStride);
+    }
+}
+
+// The vector filters and the reconstruction stand in this object too: ARTIST addresses their constants (0x82149E00-0x82149E70)
+// and those of the transforms from one anchor, and the X360 audio debug data lists all of them in one module.
+#include "SDKs/EATech/include/Common/vp6/vp6_recon_xenon.inl"
+
 // Vector constants of the inverse transforms. ZERO has its own address load and is read twice (0x82B5DE48, 0x82B5DE6C,
 // 0x82B5DE80): it is not static.
 // The cosine factors are cos(n * pi / 16) * 65536; the ROW masks take
@@ -1293,6 +1293,7 @@ __forceinline void IDct1_Xenon(short* __restrict InputData, short* __restrict Qu
 
 // The four rows that the ten-coefficient transform fills, turned into eight: two blocks of four words. Name and order of the
 // statements from the X360 audio debug data (Matrix_Transpose_IDCT10, two blocks of eight statements); the locals' names are ours.
+// The second block sets its pointers from the parameters again, as Matrix_Transpose does (0x82B5DFB8, 0x82B5DFEC).
 __forceinline void Matrix_Transpose_IDCT10(int* __restrict lpSource, int* __restrict lpDest)
 {
     const __vector4* lpIn = reinterpret_cast<const __vector4*>(lpSource);
@@ -1307,8 +1308,8 @@ __forceinline void Matrix_Transpose_IDCT10(int* __restrict lpSource, int* __rest
     lSecond = __vmrglw(lpIn[4], lpIn[6]);
     lpOut[4] = __vperm(lFirst, lSecond, vPermIndex1.mVec);
     lpOut[6] = __vperm(lFirst, lSecond, vPermIndex2.mVec);
-    lpIn += 8;
-    lpOut += 1;
+    lpIn = reinterpret_cast<const __vector4*>(lpSource) + 8;
+    lpOut = reinterpret_cast<__vector4*>(lpDest) + 1;
     lFirst = __vmrghw(lpIn[0], lpIn[2]);
     lSecond = __vmrghw(lpIn[4], lpIn[6]);
     lpOut[0] = __vperm(lFirst, lSecond, vPermIndex1.mVec);
@@ -1322,8 +1323,6 @@ __forceinline void Matrix_Transpose_IDCT10(int* __restrict lpSource, int* __rest
 // A block whose coefficients end within the first ten scan positions.
 __forceinline void IDct10_Xenon(short* __restrict InputData, float* __restrict QuantMatrix, short* __restrict OutputData, int* __restrict TempBuffer)
 {
-    // Open: ARTIST makes the address of vZero_IDCT anew for the loads below (0x82B5DE48), ours keeps the one of the prefetch
-    // in VP6_DecodeBlock (0x82B5DD04). That shifts everything behind it by two words.
     int liCoeff = 0;
     int liDequant = 0;
     __vector4* lpTmp = reinterpret_cast<__vector4*>(TempBuffer);
@@ -1392,7 +1391,9 @@ __forceinline void IDct10_Xenon(short* __restrict InputData, float* __restrict Q
     Matrix_Transpose_IDCT10(TempBuffer, TempBuffer + 64);
     __vector4* lpOut = reinterpret_cast<__vector4*>(TempBuffer) + 16;
 
-    // The second pass rounds and scales down by sixteen, in place.
+    // The second pass rounds and scales down by sixteen, in place. The four roundings stand behind the last sum: the X360 audio
+    // debug data has the outputs of these two passes five lines later than those of the first pass (:779 for the output 15), and
+    // only that place gives ARTIST's order from 0x82B5E178 on.
     A = a_times_b_shifted(vC1S7.mVec, lpOut[2]);
     B = a_times_b_shifted(vC7S1.mVec, lpOut[2]);
     C = a_times_b_shifted(vC3S5.mVec, lpOut[6]);
@@ -1407,12 +1408,18 @@ __forceinline void IDct10_Xenon(short* __restrict InputData, float* __restrict Q
     G = a_times_b_shifted(vC2S6.mVec, lpOut[4]);
     H = a_times_b_shifted(vC6S2.mVec, lpOut[4]);
 
-    Ed = __vaddsws(__vsubsws(E, G), vIDCTAdjust.mVec);
-    Gd = __vaddsws(__vaddsws(E, G), vIDCTAdjust.mVec);
-    Add = __vaddsws(__vaddsws(E, Ad), vIDCTAdjust.mVec);
+    Ed = __vsubsws(E, G);
+    Gd = __vaddsws(E, G);
+    Add = __vaddsws(E, Ad);
     Bdd = __vsubsws(Bd, H);
-    Fd = __vaddsws(__vsubsws(E, Ad), vIDCTAdjust.mVec);
+    Fd = __vsubsws(E, Ad);
     Hd = __vaddsws(Bd, H);
+
+    // The rounding of the four sums, in statements of their own.
+    Gd = __vaddsws(Gd, vIDCTAdjust.mVec);
+    Add = __vaddsws(Add, vIDCTAdjust.mVec);
+    Ed = __vaddsws(Ed, vIDCTAdjust.mVec);
+    Fd = __vaddsws(Fd, vIDCTAdjust.mVec);
 
     lpOut[0] = __vsraw(__vaddsws(Gd, Cd), vConst4.mVec);
     lpOut[14] = __vsraw(__vsubsws(Gd, Cd), vConst4.mVec);
@@ -1437,12 +1444,18 @@ __forceinline void IDct10_Xenon(short* __restrict InputData, float* __restrict Q
     G = a_times_b_shifted(vC2S6.mVec, lpOut[5]);
     H = a_times_b_shifted(vC6S2.mVec, lpOut[5]);
 
-    Ed = __vaddsws(__vsubsws(E, G), vIDCTAdjust.mVec);
-    Gd = __vaddsws(__vaddsws(E, G), vIDCTAdjust.mVec);
-    Add = __vaddsws(__vaddsws(E, Ad), vIDCTAdjust.mVec);
+    Ed = __vsubsws(E, G);
+    Gd = __vaddsws(E, G);
+    Add = __vaddsws(E, Ad);
     Bdd = __vsubsws(Bd, H);
-    Fd = __vaddsws(__vsubsws(E, Ad), vIDCTAdjust.mVec);
+    Fd = __vsubsws(E, Ad);
     Hd = __vaddsws(Bd, H);
+
+    // The rounding of the four sums, in statements of their own.
+    Gd = __vaddsws(Gd, vIDCTAdjust.mVec);
+    Add = __vaddsws(Add, vIDCTAdjust.mVec);
+    Ed = __vaddsws(Ed, vIDCTAdjust.mVec);
+    Fd = __vaddsws(Fd, vIDCTAdjust.mVec);
 
     lpOut[1] = __vsraw(__vaddsws(Gd, Cd), vConst4.mVec);
     lpOut[15] = __vsraw(__vsubsws(Gd, Cd), vConst4.mVec);
@@ -1513,23 +1526,25 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     __dcbz128(128, lpTmp);
 
     // Row by row: the line tags of dequant_slow_Xenon in the X360 audio debug data stand six lines apart (:158 :164 :170 :176 :188),
-    // then in pairs from :214 to :242, which fits eight rows and the sixteen outputs behind them. One row variable and one pair for
-    // each of the first two steps, set again for every row: ARTIST copies a row for each half it unpacks (0x82B5E43C, 0x82B5E458,
-    // 0x82B5E4D0, 0x82B5E508, 0x82B5E5CC). It begins outputs 1, 8 and 0 between rows 5 and 6 (0x82B5E5AC to 0x82B5E60C), which our
-    // code does only with a variable for every product and one pair for the inner permutes. The names are ours.
+    // then in pairs from :214 to :242, which fits eight rows and the sixteen outputs behind them. One row variable and one pair each
+    // for the unpacked halves, the converted ones and the factors, set again for every row: ARTIST copies a row for each half it
+    // unpacks (0x82B5E43C, 0x82B5E458, 0x82B5E4D0, 0x82B5E508, 0x82B5E5CC). It begins outputs 1, 8 and 0 between rows 5 and 6
+    // (0x82B5E5AC to 0x82B5E60C), which only this set of variables gives, with one for every product. The names are ours.
     __vector4 lRow;
     __vector4 lUnpackedHigh, lUnpackedLow;
     __vector4 lFloatHigh, lFloatLow;
+    __vector4 lQuantHigh, lQuantLow;
     __vector4 lScaled0, lScaled1, lScaled2, lScaled3, lScaled4, lScaled5, lScaled6, lScaled7, lScaled8, lScaled9, lScaled10, lScaled11, lScaled12, lScaled13, lScaled14, lScaled15;
     __vector4 lCoeff0, lCoeff1, lCoeff2, lCoeff3, lCoeff4, lCoeff5, lCoeff6, lCoeff7, lCoeff8, lCoeff9, lCoeff10, lCoeff11, lCoeff12, lCoeff13, lCoeff14, lCoeff15;
-    __vector4 lFirst, lSecond;
     lRow = __lvx(InputData, liCoeff);
     lUnpackedHigh = __vupkhsh(lRow);
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled0 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled1 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled0 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled1 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff0 = __vctsxs(lScaled0, 0);
     lCoeff1 = __vctsxs(lScaled1, 0);
     liCoeff += 16;
@@ -1540,8 +1555,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled2 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled3 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled2 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled3 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff2 = __vctsxs(lScaled2, 0);
     lCoeff3 = __vctsxs(lScaled3, 0);
     liCoeff += 16;
@@ -1552,8 +1569,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled4 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled5 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled4 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled5 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff4 = __vctsxs(lScaled4, 0);
     lCoeff5 = __vctsxs(lScaled5, 0);
     liCoeff += 16;
@@ -1564,8 +1583,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled6 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled7 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled6 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled7 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff6 = __vctsxs(lScaled6, 0);
     lCoeff7 = __vctsxs(lScaled7, 0);
     liCoeff += 16;
@@ -1576,8 +1597,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled8 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled9 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled8 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled9 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff8 = __vctsxs(lScaled8, 0);
     lCoeff9 = __vctsxs(lScaled9, 0);
     liCoeff += 16;
@@ -1588,8 +1611,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled10 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled11 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled10 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled11 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff10 = __vctsxs(lScaled10, 0);
     lCoeff11 = __vctsxs(lScaled11, 0);
     liCoeff += 16;
@@ -1600,8 +1625,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled12 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled13 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled12 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled13 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff12 = __vctsxs(lScaled12, 0);
     lCoeff13 = __vctsxs(lScaled13, 0);
     liCoeff += 16;
@@ -1612,8 +1639,10 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     lUnpackedLow = __vupklsh(lRow);
     lFloatHigh = __vcfsx(lUnpackedHigh, 0);
     lFloatLow = __vcfsx(lUnpackedLow, 0);
-    lScaled14 = __vmulfp(lFloatHigh, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0));
-    lScaled15 = __vmulfp(lFloatLow, __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16));
+    lQuantHigh = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 0);
+    lQuantLow = __lvx(reinterpret_cast<const char*>(QuantMatrix) + liDequant, 16);
+    lScaled14 = __vmulfp(lFloatHigh, lQuantHigh);
+    lScaled15 = __vmulfp(lFloatLow, lQuantLow);
     lCoeff14 = __vctsxs(lScaled14, 0);
     lCoeff15 = __vctsxs(lScaled15, 0);
     liCoeff += 16;
@@ -1621,27 +1650,14 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
 
     // Each output is stored; the dequantisation of the debug data takes the scratch buffer itself (dequant_slow_Xenon).
     lpTmp[0] = __vperm(lCoeff0, lCoeff2, vPermCoeff_row0_block0_1.mVec);
-    lFirst = __vperm(lCoeff2, lCoeff5, vPermCoeff_row0_block1_1.mVec);
-    lpTmp[1] = __vperm(lFirst, lCoeff8, vPermCoeff_row0_block1_2.mVec);
-    lFirst = __vperm(lCoeff0, lCoeff2, vPermCoeff_row1_block0_1.mVec);
-    lpTmp[2] = __vperm(lFirst, lCoeff1, vPermCoeff_row1_block0_2.mVec);
-    lFirst = __vperm(lCoeff4, lCoeff5, vPermCoeff_row1_block1_1.mVec);
-    lSecond = __vperm(lCoeff8, lCoeff9, vPermCoeff_row1_block1_2.mVec);
-    lpTmp[3] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
-    lFirst = __vperm(lCoeff1, lCoeff3, vPermCoeff_row2_block0_1.mVec);
-    lpTmp[4] = __vperm(lFirst, lCoeff4, vPermCoeff_row2_block0_2.mVec);
-    lFirst = __vperm(lCoeff5, lCoeff8, vPermCoeff_row2_block1_1.mVec);
-    lSecond = __vperm(lCoeff9, lCoeff12, vPermCoeff_row2_block1_2.mVec);
-    lpTmp[5] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
-    lFirst = __vperm(lCoeff1, lCoeff3, vPermCoeff_row3_block0_1.mVec);
-    lSecond = __vperm(lCoeff4, lCoeff6, vPermCoeff_row3_block0_2.mVec);
-    lpTmp[6] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
-    lFirst = __vperm(lCoeff8, lCoeff9, vPermCoeff_row3_block1_1.mVec);
-    lSecond = __vperm(lCoeff11, lCoeff12, vPermCoeff_row3_block1_2.mVec);
-    lpTmp[7] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
-    lFirst = __vperm(lCoeff3, lCoeff4, vPermCoeff_row4_block0_1.mVec);
-    lSecond = __vperm(lCoeff6, lCoeff7, vPermCoeff_row4_block0_2.mVec);
-    lpTmp[8] = __vperm(lFirst, lSecond, vPermCoeff_01_67.mVec);
+    lpTmp[1] = __vperm(__vperm(lCoeff2, lCoeff5, vPermCoeff_row0_block1_1.mVec), lCoeff8, vPermCoeff_row0_block1_2.mVec);
+    lpTmp[2] = __vperm(__vperm(lCoeff0, lCoeff2, vPermCoeff_row1_block0_1.mVec), lCoeff1, vPermCoeff_row1_block0_2.mVec);
+    lpTmp[3] = __vperm(__vperm(lCoeff4, lCoeff5, vPermCoeff_row1_block1_1.mVec), __vperm(lCoeff8, lCoeff9, vPermCoeff_row1_block1_2.mVec), vPermCoeff_01_67.mVec);
+    lpTmp[4] = __vperm(__vperm(lCoeff1, lCoeff3, vPermCoeff_row2_block0_1.mVec), lCoeff4, vPermCoeff_row2_block0_2.mVec);
+    lpTmp[5] = __vperm(__vperm(lCoeff5, lCoeff8, vPermCoeff_row2_block1_1.mVec), __vperm(lCoeff9, lCoeff12, vPermCoeff_row2_block1_2.mVec), vPermCoeff_01_67.mVec);
+    lpTmp[6] = __vperm(__vperm(lCoeff1, lCoeff3, vPermCoeff_row3_block0_1.mVec), __vperm(lCoeff4, lCoeff6, vPermCoeff_row3_block0_2.mVec), vPermCoeff_01_67.mVec);
+    lpTmp[7] = __vperm(__vperm(lCoeff8, lCoeff9, vPermCoeff_row3_block1_1.mVec), __vperm(lCoeff11, lCoeff12, vPermCoeff_row3_block1_2.mVec), vPermCoeff_01_67.mVec);
+    lpTmp[8] = __vperm(__vperm(lCoeff3, lCoeff4, vPermCoeff_row4_block0_1.mVec), __vperm(lCoeff6, lCoeff7, vPermCoeff_row4_block0_2.mVec), vPermCoeff_01_67.mVec);
     lpTmp[9] = __vperm(__vperm(lCoeff9, lCoeff11, vPermCoeff_row4_block1_1.mVec), __vperm(lCoeff12, lCoeff14, vPermCoeff_row4_block1_2.mVec), vPermCoeff_01_67.mVec);
     lpTmp[10] = __vperm(__vperm(lCoeff3, lCoeff6, vPermCoeff_row5_block0_1.mVec), __vperm(lCoeff7, lCoeff10, vPermCoeff_row5_block0_2.mVec), vPermCoeff_01_67.mVec);
     lpTmp[11] = __vperm(__vperm(lCoeff11, lCoeff14, vPermCoeff_row5_block1_1.mVec), lCoeff12, vPermCoeff_row5_block1_2.mVec);
@@ -1729,12 +1745,18 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     G = a_times_b_plus_c_times_d_shifted(vC2S6.mVec, lpOut[4], vC6S2.mVec, lpOut[12]);
     H = a_times_b_minus_c_times_d_shifted(vC6S2.mVec, lpOut[4], vC2S6.mVec, lpOut[12]);
 
-    Ed = __vaddsws(__vsubsws(E, G), vIDCTAdjust.mVec);
-    Gd = __vaddsws(__vaddsws(E, G), vIDCTAdjust.mVec);
-    Add = __vaddsws(__vaddsws(F, Ad), vIDCTAdjust.mVec);
+    Ed = __vsubsws(E, G);
+    Gd = __vaddsws(E, G);
+    Add = __vaddsws(F, Ad);
     Bdd = __vsubsws(Bd, H);
-    Fd = __vaddsws(__vsubsws(F, Ad), vIDCTAdjust.mVec);
+    Fd = __vsubsws(F, Ad);
     Hd = __vaddsws(Bd, H);
+
+    // The rounding of the four sums, in statements of their own.
+    Gd = __vaddsws(Gd, vIDCTAdjust.mVec);
+    Add = __vaddsws(Add, vIDCTAdjust.mVec);
+    Ed = __vaddsws(Ed, vIDCTAdjust.mVec);
+    Fd = __vaddsws(Fd, vIDCTAdjust.mVec);
 
     lpOut[0] = __vsraw(__vaddsws(Gd, Cd), vConst4.mVec);
     lpOut[14] = __vsraw(__vsubsws(Gd, Cd), vConst4.mVec);
@@ -1759,12 +1781,18 @@ __forceinline void IDctSlow_Xenon(short* __restrict InputData, float* __restrict
     G = a_times_b_plus_c_times_d_shifted(vC2S6.mVec, lpOut[5], vC6S2.mVec, lpOut[13]);
     H = a_times_b_minus_c_times_d_shifted(vC6S2.mVec, lpOut[5], vC2S6.mVec, lpOut[13]);
 
-    Ed = __vaddsws(__vsubsws(E, G), vIDCTAdjust.mVec);
-    Gd = __vaddsws(__vaddsws(E, G), vIDCTAdjust.mVec);
-    Add = __vaddsws(__vaddsws(F, Ad), vIDCTAdjust.mVec);
+    Ed = __vsubsws(E, G);
+    Gd = __vaddsws(E, G);
+    Add = __vaddsws(F, Ad);
     Bdd = __vsubsws(Bd, H);
-    Fd = __vaddsws(__vsubsws(F, Ad), vIDCTAdjust.mVec);
+    Fd = __vsubsws(F, Ad);
     Hd = __vaddsws(Bd, H);
+
+    // The rounding of the four sums, in statements of their own.
+    Gd = __vaddsws(Gd, vIDCTAdjust.mVec);
+    Add = __vaddsws(Add, vIDCTAdjust.mVec);
+    Ed = __vaddsws(Ed, vIDCTAdjust.mVec);
+    Fd = __vaddsws(Fd, vIDCTAdjust.mVec);
 
     lpOut[1] = __vsraw(__vaddsws(Gd, Cd), vConst4.mVec);
     lpOut[15] = __vsraw(__vsubsws(Gd, Cd), vConst4.mVec);

@@ -12,12 +12,6 @@
 // Vector constants, with the names and types the X360 audio debug data gives this file's data (a union for the integer ones).
 // The debug data also marks every pointer parameter of these functions __restrict, so the constants are read once in front of the
 // loops (0x82B5C964, 0x82B5CA20) although the loops store.
-union Vector4Int
-{
-    int mInt[4];
-    __vector4 mVec;
-};
-
 extern const __declspec(align(128)) __vector4 vHalf = { 0.5f, 0.5f, 0.5f, 0.5f };   // 0x82149E00: the 124 bytes in front of it are empty
 extern const Vector4Int vZero = { { 0, 0, 0, 0 } };   // 0x82149E10
 static const Vector4Int vPerm0 = { { 0x00000010, 0x00000011, 0x00000012, 0x00000013 } };   // 0x82149E20: bytes 0..3 of the second operand as words
@@ -26,11 +20,8 @@ static const Vector4Int vPerm2 = { { 0x00000018, 0, 0, 0 } };   // 0x82149E40: b
 extern const Vector4Int vPerm_UI8UI16 = { { 0x00100011, 0x00120013, 0x00140015, 0x00160017 } };   // 0x82149E50: bytes 0..7 of the second operand as halfwords
 extern const Vector4Int v128 = { { 0x00800080, 0x00800080, 0x00800080, 0x00800080 } };   // 0x82149E60: 128 in every halfword
 extern const __vector4 v15by32 = { 0.46875f, 0.46875f, 0.46875f, 0.46875f };   // 0x82149E70
-extern "C"
-{
-
 // Destination = reference + residual, saturated (no motion vector).
-void ScalarReconInter_Xenon(unsigned char* __restrict ReconPtr, const unsigned char* __restrict RefPtr, const short* __restrict ChangePtr,
+void ScalarReconInter_Xenon(unsigned char* __restrict ReconPtr, unsigned char* __restrict RefPtr, short* __restrict ChangePtr,
                             unsigned int LineStep)
 {
     char* pDest = reinterpret_cast<char*>(ReconPtr);   // local of the debug data
@@ -545,6 +536,4 @@ void FilterBlock_Xenon(const unsigned char* __restrict ReconPtr1, const unsigned
                                    VP6_BilinearFiltersXenon[ModY], TmpBuffer);
         }
     }
-}
-
 }
