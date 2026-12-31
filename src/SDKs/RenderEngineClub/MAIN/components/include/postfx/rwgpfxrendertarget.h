@@ -92,6 +92,7 @@ namespace postfx
             void SetTextureType(renderengine::Texture::Type lType)                    { mTextureType = lType; }
             void SetMultisampleFormat(u32 lu32Format)              { mu32MultiSampleFormat = lu32Format; }
             void SetFilterMode(u32 lMode)                          { mFilterMode = lMode; }
+    u32 GetBaseEDRAM() const { return mu32BaseEDRAM; }
             void SetBaseEDRAM(u32 lu32Base)                        { mu32BaseEDRAM = lu32Base; }
             void SetUseSystemMemory(bool lbUse)                    { mbSystemMemory = lbUse; }
             void SetTileIndex(s8 ln8Index)                         { mn8TileIndex = ln8Index; }

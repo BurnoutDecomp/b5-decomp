@@ -105,7 +105,7 @@ void Target::CreateColor(const Parameters& params)
     rw::ResourceDescriptor bufferResDesc = renderengine::PixelBuffer::GetResourceDescriptor(pixelBufferParams);
     rw::Resource bufferResource = params.GetAllocator()->Allocate(bufferResDesc, 0);
     mpPixelBuffer[0] = renderengine::PixelBuffer::Initialize(bufferResource, pixelBufferParams);
-    mpPixelBuffer[0]->Xbox2SetBaseEDRAM(params.mu32BaseEDRAM);
+    mpPixelBuffer[0]->Xbox2SetBaseEDRAM(params.GetBaseEDRAM());
 }
 
 // ARTIST 82403688.
@@ -142,7 +142,7 @@ void Target::CreateDepth(const Parameters& params)
     rw::Resource bufferResource = params.GetAllocator()->Allocate(bufferResDesc, 0);
     mpPixelBuffer[0] = renderengine::PixelBuffer::Initialize(bufferResource, pixelBufferParams);
     mpPixelBuffer[0]->Xbox2SetBaseHierarchicalZ(params.mn32HierarchicalZAddress);
-    mpPixelBuffer[0]->Xbox2SetBaseEDRAM(params.mu32BaseEDRAM);
+    mpPixelBuffer[0]->Xbox2SetBaseEDRAM(params.GetBaseEDRAM());
 }
 
 // ARTIST 823F9118.

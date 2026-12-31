@@ -989,7 +989,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
 
         CGS_ASSERT_AT(DrawRenderableMesh::spOcclusionCullManager, "DrawRenderableMesh::spOcclusionCullManager",
             CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2388);
-        const bool lbOcclusionModeRender = DrawRenderableMesh::spOcclusionCullManager->meOcclusionMode == OcclusionCullManager::OCCLUSIONMODE_RENDER;
+        const bool lbOcclusionModeRender = DrawRenderableMesh::spOcclusionCullManager->GetOcclusionMode() == OcclusionCullManager::OCCLUSIONMODE_RENDER;
         if (lbOcclusionModeRender)
         {
             DrawRenderableMesh::spOcclusionCullManager->BeginMeshConditionalRender();

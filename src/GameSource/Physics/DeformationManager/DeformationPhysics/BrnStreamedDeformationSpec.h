@@ -391,6 +391,7 @@ namespace Deformation
         SensorSpec           maDeformationSensorSpecs[20];
         Matrix44Affine       mCarModelSpaceToHandlingBodySpaceTransform;
         u8                   mu8SpecID;
+        u8 GetNumVehicleBodies() const { return mu8NumVehicleBodies; }
         u8                   mu8NumVehicleBodies;
         u8                   mu8NumDeformationSensors;
         u8                   mu8NumGraphicsParts;

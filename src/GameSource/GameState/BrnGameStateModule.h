@@ -487,6 +487,7 @@ public:
     // (ModeManager::StartModeIntro 0x82343220..0x82343248, GetNumberOfCarsInFlyby 0x82311E48).
     FlybyManager*             GetFlybyManager();
     OnlineFlybyManager*        GetOnlineFlybyManager()     { return (&mOnlineFlybyManager); }
+        CgsSystem::EFrameRateManagerType GetOfflineFrameRateType() { return CgsSystem::E_FRAMERATEMANAGER_MULTIPLE_CAPPED; }   // DWARF :1250
     RichPresenceManagerX360*   GetRichPresenceManager()    { return (&mRichPresenceManager); }
 private:
 

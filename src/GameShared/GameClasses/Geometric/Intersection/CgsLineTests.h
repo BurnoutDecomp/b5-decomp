@@ -67,8 +67,8 @@ namespace CgsGeometric
     {
         using namespace rw::math::vpl;
 
-        VectorIntrinsic lLE = VecCompLessEqual(lBox0.GetMin().mV, lBox1.GetMax().mV);
-        VectorIntrinsic lGE = VecCompGreaterEqual(lBox0.GetMax().mV, lBox1.GetMin().mV);
+        VectorIntrinsic lLE = VecCompLessEqual(lBox0.GetMin(), lBox1.GetMax());
+        VectorIntrinsic lGE = VecCompGreaterEqual(lBox0.GetMax(), lBox1.GetMin());
 
         VectorIntrinsic lBothX = VecAnd(lLE, lGE);
         VectorIntrinsic lBothY = __vpermwi(lBothX, 0x4B);

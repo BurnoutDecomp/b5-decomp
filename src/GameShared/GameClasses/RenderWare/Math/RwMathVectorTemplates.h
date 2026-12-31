@@ -27,11 +27,20 @@ public:
     // AStarNodePool::NewNode).
     Vector2Template() {}
     // vector2.h:38/:44 -- the same-type copy constructor; vector2.h:59 -- the two-lane constructor (the two stfs).
-    Vector2Template(const Vector2Template& lrOther) : x(lrOther.x), y(lrOther.y) {}
+    // Their bodies assign lane by lane (PS3 vector2.h:40 / :41 and :61 / :62).
+    Vector2Template(const Vector2Template& lrOther)
+    {
+        x = lrOther.x;
+        y = lrOther.y;
+    }
     // PS3 keeps it out of line (the Vector2Template<float> constructor from vpu::Vector2, called at
     // BrnGameStateStreetManager.cpp:743); ARTIST reads both lanes back from the vector's slot (0x8234EBEC).
     explicit Vector2Template(const rw::math::vpu::Vector2& lrVector) : x(lrVector.GetX().GetFloat()), y(lrVector.GetY().GetFloat()) {}
-    Vector2Template(Type lX, Type lY) : x(lX), y(lY) {}
+    Vector2Template(Type lX, Type lY)
+    {
+        x = lX;
+        y = lY;
+    }
 
     // vector2.h:75 declares the copy assignment: a lane-by-lane copy, which ARTIST does through the FPU
     // (ActiveRaceCar::RenderParams::SetCrackedGlassScaleFactorsN 0x822B83EC..0x822B8400, lfs/stfs per lane; the
@@ -77,12 +86,21 @@ class Vector3Template
 {
 public:
     // DecFIGS vector3.h:38/45; preserve the genuine scalar copy operation.
-    Vector3Template(const Vector3Template& lrOther)
-        : x(lrOther.x), y(lrOther.y), z(lrOther.z) {}
+    Vector3Template(const Vector3Template& lrOther)   // PS3 vector3.h:40 to :42
+    {
+        x = lrOther.x;
+        y = lrOther.y;
+        z = lrOther.z;
+    }
     // DecFIGS vector3.h:52, the SIMD vector's lanes widened (ARTIST Camera::LookAt 0x827F9544..0x827F957C: three lfs per vector).
     explicit Vector3Template(const rw::math::vpu::Vector3& lrVector)
         : x(lrVector.GetX().GetFloat()), y(lrVector.GetY().GetFloat()), z(lrVector.GetZ().GetFloat()) {}
-    Vector3Template(Type lX, Type lY, Type lZ) : x(lX), y(lY), z(lZ) {}
+    Vector3Template(Type lX, Type lY, Type lZ)   // PS3 vector3.h:64 to :66
+    {
+        x = lX;
+        y = lY;
+        z = lZ;
+    }
 
     // DecFIGS fpu/vector3.h:69 declares the copy assignment (the dump prints the <double> instance of the same
     // template): a lane-by-lane copy through the FPU, like Vector2Template's above and this type's scalar copy
@@ -152,7 +170,13 @@ public:
     // member has no other TU to live in).
     // One lane per line (PS3 vector4.h:76..:79), no call: ARTIST emits BoostBarRenderer::CalculateShardVertices 0x8244B248 in the
     // second pass over its unit.
-    Vector4Template(Type lX, Type lY, Type lZ, Type lW) : x(lX), y(lY), z(lZ), w(lW) {}
+    Vector4Template(Type lX, Type lY, Type lZ, Type lW)   // PS3 vector4.h:76 to :79
+    {
+        x = lX;
+        y = lY;
+        z = lZ;
+        w = lW;
+    }
 
     // Additive grow (post-fx reprojection wave). The DecFIGS DWARF for this type
     // (dwarfdump/SDKs/EATech/include/rw/math/fpu/vector4.h) declares a default constructor
@@ -164,7 +188,13 @@ public:
     Vector4Template() {}
     // DWARF vector4.h:47 -- the same-type copy constructor, lane by lane (ARTIST's RoadSign copy constructor
     // 0x8244BAD8 copies the two Vector4 rows with lfs / stfs per lane, the implicit copy would move words).
-    Vector4Template(const Vector4Template& lrOther) : x(lrOther.x), y(lrOther.y), z(lrOther.z), w(lrOther.w) {}
+    Vector4Template(const Vector4Template& lrOther)   // PS3 vector4.h:41 to :44
+    {
+        x = lrOther.x;
+        y = lrOther.y;
+        z = lrOther.z;
+        w = lrOther.w;
+    }
     // DWARF vector4.h:57 -- a three-lane vector and its w lane.
     Vector4Template(const Vector3Template<Type>& lrOther, Type lW) : x(lrOther.X()), y(lrOther.Y()), z(lrOther.Z()), w(lW) {}
     // PS3 symbol Vector4Template<double>::Vector4Template(rw::math::vpu::Vector4 const&), which the matrix constructor calls per row.

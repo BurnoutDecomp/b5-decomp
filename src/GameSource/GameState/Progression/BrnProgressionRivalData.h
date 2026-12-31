@@ -39,6 +39,10 @@ namespace BrnProgression
 
         CgsID  mRivalId;                      // +0x00
         CgsID  mCarId;                        // +0x08
+        // DWARF BrnProfile.h:241 lists IsDefeated, and GetEventCount beside it.
+        s32  GetEventCount() const { return miEventCount; }
+        bool IsDefeated() const { return meState == E_STATE_BEATEN; }
+
         EState meState;                       // +0x10
         s32    miEventCount;                  // +0x14
         s32    miTakedownFromCount;           // +0x18

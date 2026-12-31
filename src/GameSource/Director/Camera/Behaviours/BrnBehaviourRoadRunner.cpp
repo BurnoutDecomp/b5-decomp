@@ -934,7 +934,7 @@ bool BehaviourRoadRunner::Update(Camera& lCamera, const BehaviourSharedInfo& lrS
         }
     }
 
-    lCamera.GetEffects().mMotionBlurData.Set(true, false, 0.0f, 1.0f);
+    lCamera.GetEffects().GetMotionBlurData().Set(true, false, 0.0f, 1.0f);
     lCamera.GetState().SetFlag(CameraState::E_FLAG_ROAD_FOLLOWING_CAM, true);
 
     // Now and then, look for a point of interest ahead of the truck.

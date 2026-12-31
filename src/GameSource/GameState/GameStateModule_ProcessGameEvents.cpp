@@ -1436,7 +1436,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CGS_ASSERT_AT(lpOutput->GetFrameRateTypeRequestInterface(), "lpOutput->GetFrameRateTypeRequestInterface()", CGS_ARTIST_FILE, 3497);
             {
                 lpOutput->GetFrameRateTypeRequestInterface()->RequestFrameRateTypeChange(
-                    CgsSystem::E_FRAMERATEMANAGER_MULTIPLE_CAPPED);
+                    GetOfflineFrameRateType());
             }
             break;
         }
@@ -1712,9 +1712,9 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             }
             else
             {
-                lRivalInfo.miRaceWins = lpCurrentRivalData->miEventCount;
+                lRivalInfo.miRaceWins = lpCurrentRivalData->GetEventCount();
                 const f32 lfPercentageProgression =
-                    (lpCurrentRivalData->meState == BrnProgression::RivalData::E_STATE_BEATEN) ? 100.0f : 0.0f;
+                    lpCurrentRivalData->IsDefeated() ? 100.0f : 0.0f;
                 lRivalInfo.miProgressStatus = static_cast<s8>(static_cast<s32>(lfPercentageProgression));
             }
 

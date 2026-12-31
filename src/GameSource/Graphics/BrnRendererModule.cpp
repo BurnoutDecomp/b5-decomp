@@ -1524,7 +1524,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
             }
             DispatchList* lpCarOpaqueList = lSingleBufferedDispatchFrame.GetList(19);
             s32 liCurrentIndex = 0;
-            if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullCarOpaque)
+            if (mOcclusionCullManager.IsOcclusionEnabled() && mbOcclusionCullCarOpaque)
             {
                 while (liCurrentIndex != -1)
                 {
@@ -1558,7 +1558,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
         if (mbRenderWorldOpaque)
         {
             DispatchList* lpWorldOpaqueList = lSingleBufferedDispatchFrame.GetList(11);
-            if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullWorldOpaque)
+            if (mOcclusionCullManager.IsOcclusionEnabled() && mbOcclusionCullWorldOpaque)
             {
                 // DWARF :2748 also lists a static sbBulkOcclusion that picks between two loops (:2752, :2773); ARTIST
                 // 0x8240D054..0x8240D0C8 holds the second one only.
@@ -1602,7 +1602,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
         PerfMonCpu::StopMonitor(mCpuMonitors.miWaitOnWorldTransparentSortJob);
         if (mbRenderWorldTransparent)
         {
-            if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullWorldTransparent)
+            if (mOcclusionCullManager.IsOcclusionEnabled() && mbOcclusionCullWorldTransparent)
             {
                 mOcclusionCullManager.BeginQueries();
                 lSingleBufferedDispatchFrame.GetList(15)->DispatchAllMeshOcclusionQueries(lpDispatchInterpreter, 0, -1);
@@ -1637,7 +1637,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
             {
                 shadow::Device::BeginForceStencilWrite(luStencilValueVehicles);
             }
-            if (mOcclusionCullManager.mbOcclusionEnabled && mbOcclusionCullCarTransparent)
+            if (mOcclusionCullManager.IsOcclusionEnabled() && mbOcclusionCullCarTransparent)
             {
                 mOcclusionCullManager.BeginQueries();
                 lSingleBufferedDispatchFrame.GetList(20)->DispatchAllMeshOcclusionQueries(lpDispatchInterpreter, 0, -1);

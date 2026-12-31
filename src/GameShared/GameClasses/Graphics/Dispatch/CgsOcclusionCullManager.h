@@ -132,6 +132,8 @@ namespace CgsGraphics
         Im3dUntex*            mpOccludeeIm3d;             // +0x288
         // Im3dZOnly's proven Im3dBase<PositionOnlyVertex> base supplies the query draw's SetTransform.
         ImRenderer<PositionOnlyVertex>* mpOccludeeIm3dZOnly; // +0x28C
+        s32  GetOcclusionMode() const { return meOcclusionMode; }
+        bool IsOcclusionEnabled() const { return mbOcclusionEnabled; }
         s32                   meOcclusionMode;           // +0x290
         renderengine::VertexBuffer* mpVertexBuffer;       // +0x294
         renderengine::VertexDescriptor* mpVertexDescriptor; // +0x298

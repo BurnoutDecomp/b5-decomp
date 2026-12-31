@@ -938,9 +938,9 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
 
     if (lpMessage != 0)
     {
-        if (true == lpMessage->mbIsPriorityMessage)
+        if (true == lpMessage->GetIsPriorityMessage())
         {
-            mTextObject.SetText(lpMessage->macMessageText);
+            mTextObject.SetText(lpMessage->GetText());
             mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
             mTextObject.mTextColour = lTextColour;
             mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
@@ -963,7 +963,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
         {
             while (lpMessage != 0 && lfThisTextStartPosX < K_MESSAGE_START_POS_X)
             {
-                mTextObject.SetText(lpMessage->macMessageText);
+                mTextObject.SetText(lpMessage->GetText());
                 mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
                 mTextObject.mTextColour = lTextColour;
                 mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
@@ -977,7 +977,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
                 mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);
                 lfThisTextEndPosX = lfStringWidth + lfThisTextStartPosX;
                 // 0x82F25BB0 is mfMessageGap
-                if (mpCurrentMessage->mbRepeats)
+                if (mpCurrentMessage->GetRepeats())
                 {
                     lfThisTextStartPosX = lfThisTextEndPosX + KF_DEFAULT_MESSAGE_GAP;
                 }
@@ -988,7 +988,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
 
                 if (lpMessage == mpCurrentMessage && lfThisTextEndPosX <= 0.0f)
                 {
-                    if (mpCurrentMessage->mbRepeats)
+                    if (mpCurrentMessage->GetRepeats())
                     {
                         InGameMessage* lpThisMessage = mpCurrentMessage;
                         InGameMessage* lpLastMessage = mpCurrentMessage;
@@ -1014,7 +1014,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
                                 return;
                             }
                         }
-                        while (lpMessage != 0 && !lpMessage->mbRepeats && lbLoopedMessages)
+                        while (lpMessage != 0 && !lpMessage->GetRepeats() && lbLoopedMessages)
                         {
                             lpMessage = lpMessage->GetNext();
                         }
@@ -1039,7 +1039,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
                             return;
                         }
                     }
-                    while (lpMessage != 0 && !lpMessage->mbRepeats && lbLoopedMessages)
+                    while (lpMessage != 0 && !lpMessage->GetRepeats() && lbLoopedMessages)
                     {
                         lpMessage = lpMessage->GetNext();
                     }

@@ -67,13 +67,13 @@ namespace CgsResource
             static_cast<CgsGraphics::ShaderTechnique*>(const_cast<void*>(lpResource));
 
         luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalVertexShaderConstants, luSize);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalVertexShaderConstants);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectVertexShaderConstants);
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->GetExternalGlobalVertexShaderConstants());
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->GetExternalObjectVertexShaderConstants());
 
         luSize += GetShaderConstantInternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mInternalPixelShaderConstants, luSize);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalGlobalPixelShaderConstants);
-        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->mExternalObjectPixelShaderConstants);
-        luSize += GetConstantHashTableSerialisedResourceDescriptorSize(&lpShaderTechnique->mShaderConstantHashTable);
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->GetExternalGlobalPixelShaderConstants());
+        luSize += GetShaderConstantExternalSerialisedResourceDescriptorSize(&lpShaderTechnique->GetExternalObjectPixelShaderConstants());
+        luSize += GetConstantHashTableSerialisedResourceDescriptorSize(lpShaderTechnique->GetConstantHashTable());
         luSize += GetShaderSamplersSerialisedResourceDescriptorSize(lpShaderTechnique);
         luSize += static_cast<uint32_t>(std::strlen(lpShaderTechnique->mpacName)) + 1u;
 

@@ -218,6 +218,7 @@ namespace BrnReplays
 
         // DWARF h:191 / :197 / :200, in the class like their siblings: GuiModuleSerialiser::Read
         // 0x82650794..0x826507DC inlines them as the {3,6}, {1,4} and == 7 tests.
+        bool IsActive() const { return meMode != E_MODE_IDLE; }
         bool IsRestoring() const { return meMode == E_MODE_RESTORING; }
 
         bool IsStalled() const

@@ -299,6 +299,7 @@ namespace BrnAI
                 maeActiveRaceCarIndices[leIndex] = leActiveRaceCarIndex;
             }
 
+            bool IsPlayerCarActive() const { return mbPlayerDataSet; }   // DWARF :169, the reader AIModule::Update 0x8279B478 uses
             Vector3               GetPlayerCarPosition() const;                                    // :170
             Vector3               GetPlayerCarDirection() const;                                   // :171
             EActiveRaceCarIndex   GetPlayerActiveRaceCarIndex() const;                             // :172

@@ -99,7 +99,7 @@ void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
     lpInputBuffer->LockForRead();
     lpOutputBuffer->LockForWrite();
 
-    bool lbIsPlayerActive = lpInputBuffer->GetRaceCarAIInterface()->mbPlayerDataSet;                      // :622
+    bool lbIsPlayerActive = lpInputBuffer->GetRaceCarAIInterface()->IsPlayerCarActive();                      // :622
     if (lbIsPlayerActive == true)
     {
         lfSimTimeStep = lpInputBuffer->GetTimerInterface()->GetSimTimerStatus()->GetCurrentTimeStep();

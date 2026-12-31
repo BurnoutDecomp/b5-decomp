@@ -1288,14 +1288,13 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
 
             // Sphere centre = the renderable centre through the instance transform; the radius takes the largest of the
             // three basis row lengths (ARTIST 0x822D7AB4..0x822D7B9C: vmsum3fp + vrsqrtefp per row, two vmaxfp).
+            lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus();
             lSpherePosition = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.GetVector3(), lpInstance->GetTransform() );
 
             f32 lfSphereScale = rw::math::vpu::Max<rw::math::vpu::VecFloat>(                         // :1719
-                rw::math::vpu::Max<rw::math::vpu::VecFloat>(
-                    rw::math::vpu::Magnitude( lpInstance->GetTransform().xAxis ),
-                    rw::math::vpu::Magnitude( lpInstance->GetTransform().yAxis ) ),
+                rw::math::vpu::Magnitude( lpInstance->GetTransform().xAxis ),
+                rw::math::vpu::Magnitude( lpInstance->GetTransform().yAxis ),
                 rw::math::vpu::Magnitude( lpInstance->GetTransform().zAxis ) );
-            lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus();
             lrSphereRadius *= lfSphereScale;
 
             lWorldInstanceId.Set( KU_ENTITY_OWNER_WORLD, liInstanceListCount, liInstanceCount, 0 );

@@ -89,6 +89,17 @@ inline VecFloat Max<VecFloat>(const VecFloat& a, const VecFloat& b)
     result = __vmaxfp(a.mV, b.mV);
     return VecFloat(result);
 }
+// DecFIGS scalar_operation_inline.h:155, the three-operand form with the locals r0 and r1 (:157). DWARF writes its body for
+// WorldEntityModule::OnWorldGraphicsLoadComplete (ARTIST 0x822D7828: two vmaxfp over the three row lengths).
+template <typename T> inline T Max(const T& a, const T& b, const T& c);
+template <>
+inline VecFloat Max<VecFloat>(const VecFloat& a, const VecFloat& b, const VecFloat& c)
+{
+    VectorIntrinsic r0, r1;
+    r0 = __vmaxfp(a.mV, b.mV);
+    r1 = __vmaxfp(r0, c.mV);
+    return VecFloat(r1);
+}
 // DecFIGS scalar_operation_inline.h:64 `VecFloat Ceil(VecFloat)`: the lane-0 float through the CRT ceil (the call
 // reaches 0x82C0B878 with the value in f1, then a frsp and a fresh splat; ARTIST GripCurveDebugWindow::
 // GetCoefficientRange 0x825B4D28..0x825B4D4C).

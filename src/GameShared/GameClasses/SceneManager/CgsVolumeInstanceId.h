@@ -94,6 +94,13 @@ namespace CgsSceneManager
             muId = lu64EntityID | lu64VolumeInstanceIndex;
         }
 
+        // DWARF CgsVolumeInstanceId.h:71 (parameter luRawData). DWARF writes the body straight behind
+        // PropVolumeInstanceID::Construct's, its first caller in the entity unit.
+        void Set(u64 luRawData)
+        {
+            muId = luRawData;
+        }
+
         // DWARF `void Set(uint8_t, uint16_t, uint16_t, uint8_t)`, body on the PS3 line :185: EntityId::Set (called out of line,
         // 0x82277330) on a local id, then the form above (WorldEntityModule::AddBackdropEntity 0x822D85D8..0x822D8624).
         void Set(u8 luOwner, u16 luEntityIndex, u16 luPartIndex, u8 lu8VolumeIndex)

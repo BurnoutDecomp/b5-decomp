@@ -368,6 +368,9 @@ struct CameraEffects
         }
     }
 
+    // :280
+    MotionBlurData& GetMotionBlurData() { return mMotionBlurData; }
+
 private:
     // DWARF BrnCameraEffects.h:293 (`extern float32_t`, a private static member), defined in
     // BrnCameraEffects.cpp.

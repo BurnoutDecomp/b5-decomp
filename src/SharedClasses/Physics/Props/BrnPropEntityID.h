@@ -245,8 +245,8 @@ namespace BrnWorld
         // function starts to fill the id (LoadProp 0x822F2F80, after the type lookup), later than the declaration.
         void Construct()
         {
-            mVolumeInstanceId.muId = static_cast<u64>( E_ENTITYTYPE_PROP )
-                                     << ( KU_ENTITY_ID_BASE + PropEntityID::KU_OWNER_BASE );
+            mVolumeInstanceId.Set( 0 );
+            mVolumeInstanceId.SetEntityIDOwner( E_ENTITYTYPE_PROP );
         }
 
         // 0x822B7CE0 — Set(propEntityId, volumeNumber).

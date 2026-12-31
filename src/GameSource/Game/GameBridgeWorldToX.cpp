@@ -144,7 +144,7 @@ namespace BrnGame
         {
             lpDirectorInputBuffer->SetPlayerCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
         }
-        else if (mDirectorBridgeSerialiser.GetMode() == BrnReplays::BaseSerialiser::E_MODE_IDLE
+        else if (!mDirectorBridgeSerialiser.IsActive()
                  || mDirectorBridgeSerialiser.IsRecording())
         {
             const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
@@ -322,7 +322,7 @@ namespace BrnGame
             mDirectorBridgeSerialiser.WriteCrashInfo(&lPlayerCrashInfo);
         }
         else if (mDirectorBridgeSerialiser.IsPreparing()
-                 || mDirectorBridgeSerialiser.GetMode() == BrnReplays::BaseSerialiser::E_MODE_RESTORING)
+                 || mDirectorBridgeSerialiser.IsRestoring())
         {
             mDirectorBridgeSerialiser.SetDataReady(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());
             mDirectorBridgeSerialiser.SetDataRestored(lpWorldOutput->GetWorldEntityStatusInterface()->GetAllStreamed());

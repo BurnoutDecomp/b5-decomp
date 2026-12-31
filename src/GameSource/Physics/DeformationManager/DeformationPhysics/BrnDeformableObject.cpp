@@ -3566,7 +3566,7 @@ namespace Deformation
                     s32 liNextSensorIndex = maDeformationSensors[i].GetNextSensor(static_cast<ENextSensorDirection>(liConnectedSensorIndex));
                     if (liNextSensorIndex > 0)
                     {
-                        const DeformationSensor* lpNextSensor = &maDeformationSensors[liNextSensorIndex - mpDeformationSpec->mu8NumVehicleBodies];
+                        const DeformationSensor* lpNextSensor = &maDeformationSensors[liNextSensorIndex - mpDeformationSpec->GetNumVehicleBodies()];
                         lpDisplay->DrawLine(lSensorTransform.Pos(), lpNextSensor->GetWorldPosition(), rw::RGBA(255, 255, 255, 255));
                     }
                 }
