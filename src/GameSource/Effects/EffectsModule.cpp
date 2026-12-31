@@ -2627,8 +2627,8 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
             }
             if (mEffectsSerialiser.IsRecording())
             {
-                mEffectsSerialiser.SetGlassEventData(
-                    static_cast<u32>(lGlassEvent.mVehicleEntityId), lGlassEvent.mTransform,
+                mEffectsSerialiser.GetStaticLayout()->SetGlassEventData(
+                    lGlassEvent.mVehicleEntityId, lGlassEvent.mTransform,
                     lGlassEvent.maCorners[0], lGlassEvent.maCorners[1], lGlassEvent.maCorners[2], lGlassEvent.maCorners[3],
                     lGlassEvent.mNormal, lGlassEvent.mLinearVelocity);
             }
@@ -2636,7 +2636,7 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         else
         {
             // The id out-parameter is the layout's raw word: EntityId's single member is uint32_t mId (DWARF CgsEntityId.h:103).
-            mEffectsSerialiser.GetGlassEventData(
+            mEffectsSerialiser.GetStaticLayout()->GetGlassEventData(
                 static_cast<u8>(lnEventLoop), reinterpret_cast<u32*>(&lGlassEvent.mVehicleEntityId), &lGlassEvent.mTransform,
                 &lGlassEvent.maCorners[0], &lGlassEvent.maCorners[1], &lGlassEvent.maCorners[2], &lGlassEvent.maCorners[3],
                 &lGlassEvent.mNormal, &lGlassEvent.mLinearVelocity);

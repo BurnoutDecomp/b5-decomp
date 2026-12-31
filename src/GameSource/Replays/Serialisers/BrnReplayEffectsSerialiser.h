@@ -158,7 +158,9 @@ namespace BrnReplays
                                rw::math::vpu::Vector3* lpNormal, rw::math::vpu::Vector3* lpLinearVelocity);
 
         // X360 0x8227ED88. Append a glass-smash event; the six vectors arrive in v1..v6. No-op once eight are held.
-        void SetGlassEventData(u32 luVehicleEntityId, const Matrix44Affine& lTransform,
+        // The car is an EntityId by value: ARTIST gives the six vectors homes on the stack at the only call (0x822976B0..
+        // 0x82297774), which the compiler does only when another argument of the call is a class by value.
+        void SetGlassEventData(CgsSceneManager::EntityId lVehicleEntityId, const Matrix44Affine& lTransform,
                                rw::math::vpu::Vector3::InParam lCorner0, rw::math::vpu::Vector3::InParam lCorner1,
                                rw::math::vpu::Vector3::InParam lCorner2, rw::math::vpu::Vector3::InParam lCorner3,
                                rw::math::vpu::Vector3::InParam lNormal, rw::math::vpu::Vector3::InParam lLinearVelocity);
@@ -185,17 +187,8 @@ namespace BrnReplays
         EffectsSerialiserStaticLayout* GetStaticLayout();
 
         // PROVISIONAL NAMES (the PS3 build has no effects replay, so no DWARF): the layout's own calls, forwarded in the header.
-        // ARTIST's HandleGlassSmashEventsForAllCars copies all eight arguments to temporaries before it calls GetStaticLayout
-        // (0x822976B0..0x82297708, 0x8229777C..0x822977A4), as it does for an inline member that takes them and then gets the layout. Forced: ARTIST expands both and holds no copy.
-        __forceinline void GetGlassEventData(u8 luEventIndex, u32* lpuVehicleEntityId, Matrix44Affine* lpTransform,
-                               rw::math::vpu::Vector3* lpCorner0, rw::math::vpu::Vector3* lpCorner1,
-                               rw::math::vpu::Vector3* lpCorner2, rw::math::vpu::Vector3* lpCorner3,
-                               rw::math::vpu::Vector3* lpNormal, rw::math::vpu::Vector3* lpLinearVelocity)
-        {
-            GetStaticLayout()->GetGlassEventData(luEventIndex, lpuVehicleEntityId, lpTransform, lpCorner0, lpCorner1, lpCorner2,
-                                                 lpCorner3, lpNormal, lpLinearVelocity);
-        }
-        // ProcessRaceCarContacts likewise (0x82297E0C..0x82297E28).
+        // ARTIST's ProcessRaceCarContacts copies all arguments to temporaries before it calls GetStaticLayout (0x82297E0C..0x82297E28),
+        // as it does for an inline member that takes them and then gets the layout. Forced: ARTIST expands them and holds no copy.
         __forceinline void GetCarContact(s32 liContactIndex, bool* lpbActive, u32* lpuField1, u32* lpuField2, u16* lpaField3,
                                          Vector4* lpVecA, Vector4* lpVecB)
         {
@@ -218,14 +211,6 @@ namespace BrnReplays
         __forceinline void SetBoostLocators(s32 liRaceCarIndex, u8 luActiveMask, const Matrix44Affine* lpLocators)
         {
             GetStaticLayout()->SetBoostLocators(liRaceCarIndex, luActiveMask, lpLocators);
-        }
-        __forceinline void SetGlassEventData(u32 luVehicleEntityId, const Matrix44Affine& lTransform,
-                               rw::math::vpu::Vector3::InParam lCorner0, rw::math::vpu::Vector3::InParam lCorner1,
-                               rw::math::vpu::Vector3::InParam lCorner2, rw::math::vpu::Vector3::InParam lCorner3,
-                               rw::math::vpu::Vector3::InParam lNormal, rw::math::vpu::Vector3::InParam lLinearVelocity)
-        {
-            GetStaticLayout()->SetGlassEventData(luVehicleEntityId, lTransform, lCorner0, lCorner1, lCorner2, lCorner3, lNormal,
-                                                 lLinearVelocity);
         }
 
         // X360 0x82650508 / 0x82650600 -- the per-update transfer of the static layout

@@ -56,7 +56,7 @@ namespace BrnReplays
 
     // @ 0x8227ED88 -- append one recorded glass-smash event; the buffer holds eight and drops the rest. The pane's normal
     // travels in the fourth lanes of the first three corners (0x8227EE70 / 0x8227EE94 / 0x8227EEB8).
-    void EffectsSerialiserStaticLayout::SetGlassEventData(u32 luVehicleEntityId, const Matrix44Affine& lTransform,
+    void EffectsSerialiserStaticLayout::SetGlassEventData(CgsSceneManager::EntityId lVehicleEntityId, const Matrix44Affine& lTransform,
                                                           rw::math::vpu::Vector3::InParam lCorner0,
                                                           rw::math::vpu::Vector3::InParam lCorner1,
                                                           rw::math::vpu::Vector3::InParam lCorner2,
@@ -69,7 +69,7 @@ namespace BrnReplays
             return;
         }
 
-        maGlassEventIds[mNumGlassEvents] = luVehicleEntityId;
+        maGlassEventIds[mNumGlassEvents] = lVehicleEntityId;
         maGlassEventTransforms[mNumGlassEvents] = lTransform;
         maGlassEventData[mNumGlassEvents][0].SetVector3(lCorner0);
         maGlassEventData[mNumGlassEvents][1].SetVector3(lCorner1);
