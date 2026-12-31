@@ -288,6 +288,10 @@ namespace Deformation
             return &maWheelSpecs[liWheel];
         }
 
+        // DWARF BrnStreamedDeformationSpec.h:261. The traffic unit's dump prints it among the helpers VehicleTypeRuntime::Prepare
+        // expands; ARTIST holds the 4 (0x82761D34).
+        s32 GetNumWheels() const { return 4; }
+
         // BrnStreamedDeformationSpec.h:222 -- checked IK/driven-part accessor.
         // X360 @ 0x825B3258: asserts liIndex < miNumberOfIKParts and liIndex >= 0 (non-gating
         // tripwires), then returns &maIKPartData[liIndex] (asm: 480 * liIndex + maIKPartData).

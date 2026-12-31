@@ -534,7 +534,7 @@ Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
 
     // Owning class (must already be registered -- ClassExportPolicy runs first).
     mpClass  = Database::Get().GetClass(loadData.mClass);
-    mpData   = reinterpret_cast<void*>(static_cast<uintptr_t>(loadData.mLayout));
+    mpData   = loadData.mLayout;
     mpSource = v;
 
     AddRef();

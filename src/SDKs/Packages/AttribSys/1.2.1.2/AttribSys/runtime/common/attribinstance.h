@@ -47,7 +47,7 @@ namespace Attrib
         u32 mNumEntries;     // +0x20
         u16 mNumTypes;       // +0x24  highest valid type index (the load assert's bound)
         u16 mTypesLen;       // +0x26  length of the trailing type-key table
-        u32 mLayout;         // +0x28  layout/payload slot (fixed up)
+        void* mLayout;       // +0x28  layout/payload slot (fixed up)
         u32 mPad;            // +0x2C
 
         // One serialised attribute entry.
@@ -70,10 +70,6 @@ namespace Attrib
             // attribcollection.cpp:81 `entries`; ARTIST 0x82809A00 takes the types at +0x30 and the entries at
             // 8 * (mTypesLen + 6) from the head).
             return reinterpret_cast<const AttribEntry*>(GetTypes() + mTypesLen);
-        }
-        void* GetLayout() const
-        {
-            return reinterpret_cast<void*>(static_cast<uintptr_t>(mLayout));
         }
     };
 

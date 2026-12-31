@@ -14883,7 +14883,11 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
     if (!mbReplayPlayback)
     {
         const Vehicle* lpVehicle = GetVehicle(luEntityIdx);
-        if (!lpVehicle->IsAlive() || !lpVehicle->HasEntity())
+        if (!lpVehicle->IsAlive())
+        {
+            return;
+        }
+        if (!lpVehicle->HasEntity())
         {
             return;
         }
@@ -14929,7 +14933,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
     const BrnVehicle::GraphicsSpec* lpGraphicsSpec = mStreamer.GetGraphicsSpec(luAssetId);
     const BrnWheel::GraphicsSpec* lpWheelGraphicsSpec = mStreamer.GetWheelGraphicsSpec(luAssetId);
     lpPhysicsSpec = maTrafficVehiclePhysicsSpecs[luVehicleType];
-    const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->GetWheelModel();
+    const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->mpWheelModel;
     CGS_ASSERT_AT(lpWheelModel, "lpWheelModel", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15163);
 
     const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(luVehicleType);
@@ -14991,12 +14995,26 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
         SetGlassFractureConstants(0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero());
         CgsGraphics::mShaderConstantTable.SetShaderConstantArrayData(22, lpPhysicsInfo->maSkinningOffsets_Scratch);
         CgsGraphics::mShaderConstantTable.SetShaderConstantData(23, Vector4(0.0f, 0.0f, 0.0f, 0.0f));
-        liTechnique = lbUseZOnlyPath ? 3 : 0;
+        if (lbUseZOnlyPath)
+        {
+            liTechnique = 3;
+        }
+        else
+        {
+            liTechnique = 0;
+        }
     }
     else
     {
         SetGlassFractureConstants(0.0f, 1.0f, rw::math::fpu::GetVector2_Zero(), rw::math::vpu::GetVector4_Zero());
-        liTechnique = lbUseZOnlyPath ? 2 : 1;
+        if (lbUseZOnlyPath)
+        {
+            liTechnique = 2;
+        }
+        else
+        {
+            liTechnique = 1;
+        }
     }
 
     CgsGraphics::mShaderConstantTable.SetShaderConstantData(20, lColour);
@@ -15012,7 +15030,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                 const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
                 if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
                 {
-                    Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                    Matrix44Affine lPartMatrix = rw::math::vpu::Mult(lpGraphicsSpec->mpPartLocators[luPartIdx], lBodyRollTransform);
                     lpModel->RenderZOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTechnique, false, 0);
                 }
             }
@@ -15024,7 +15042,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                 const CgsGraphics::Model* lpModel = lpGraphicsSpec->mppPartModels[luPartIdx];
                 if (lpModel != NULL && lpModel->DoesStateExist(lLOD))
                 {
-                    Matrix44Affine lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                    Matrix44Affine lPartMatrix = rw::math::vpu::Mult(lpGraphicsSpec->mpPartLocators[luPartIdx], lBodyRollTransform);
                     lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList, true,
                                              liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, 0);
                 }
@@ -15059,7 +15077,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                     }
                     else
                     {
-                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                        lPartMatrix = rw::math::vpu::Mult(lpGraphicsSpec->mpPartLocators[luPartIdx], lBodyRollTransform);
                     }
                     // Both mesh lists take the opaque list (0x8272A1B8).
                     lpModel->RenderZOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTechnique, false, lu8RenderDamageFlags);
@@ -15080,7 +15098,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                     }
                     else
                     {
-                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                        lPartMatrix = rw::math::vpu::Mult(lpGraphicsSpec->mpPartLocators[luPartIdx], lBodyRollTransform);
                     }
                     lpModel->RenderModelOnly(lLOD, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList, liOpaqueList, liTransparentList, true,
                                              liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, lu8RenderDamageFlags);
@@ -15107,7 +15125,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                     }
                     else
                     {
-                        lPartMatrix = lpGraphicsSpec->mpPartLocators[luPartIdx] * lBodyRollTransform;
+                        lPartMatrix = rw::math::vpu::Mult(lpGraphicsSpec->mpPartLocators[luPartIdx], lBodyRollTransform);
                     }
                     lpPart->mpModel->RenderModelOnly(CgsGraphics::Model::E_STATE_LOD_0, lpDispatchFrame, lPartMatrix, liModelOnlyDisplayList,
                                                      liOpaqueList, liTransparentList, true, liTechnique, false, false, 0xFF, 0, 0, NULL, NULL, 0);
@@ -15143,14 +15161,19 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
         {
 
             Matrix44Affine lRotationMatrix;
-            Vector3 lHandlingSpaceToModelSpaceOffset = -lpPhysicsSpec->GetCarModelSpaceToHandlingBodySpaceTransform().wAxis;
+            Matrix44Affine lSteeringMatrix;
+            Vector3 lHandlingSpaceToModelSpaceOffset;
+            VecFloat lvfBiasedSpeed;
+            VecFloat lvfWheelRotation;
+            VecFloat lvfFrontWheelRotation;
+            lHandlingSpaceToModelSpaceOffset = -lpPhysicsSpec->GetCarModelSpaceToHandlingBodySpaceTransform().wAxis;
 
-            VecFloat lvfBiasedSpeed = (lvfSpeed - KVF_VEHICLE_MIN_ROAD_NOISE_SPEED) * KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP;
+            lvfBiasedSpeed = (lvfSpeed - KVF_VEHICLE_MIN_ROAD_NOISE_SPEED) * KVF_VEHICLE_ROAD_NOISE_RANGE_RECIP;
             lvfMaxRoadNoiseAmplitude = rw::math::vpu::Clamp(lvfBiasedSpeed, rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
             lvfMaxRoadNoiseAmplitude *= KVF_VEHICLE_ROAD_NOISE_AMPLITUDE_SCALE;
 
-            VecFloat lvfFrontWheelRotation = lvPitch_Roll_Steering_WheelRot[3] + KAF_FRONT_WHEEL_ROTATION_OFFSET;
-            Matrix44Affine lSteeringMatrix = rw::math::vpu::Matrix44AffineFromYRotationAngle(lvPitch_Roll_Steering_WheelRot[2] * rw::math::vpu::GetVecFloat_NegativeOne());
+            lvfFrontWheelRotation = lvPitch_Roll_Steering_WheelRot[3] + KAF_FRONT_WHEEL_ROTATION_OFFSET;
+            lSteeringMatrix = rw::math::vpu::Matrix44AffineFromYRotationAngle(lvPitch_Roll_Steering_WheelRot[2] * rw::math::vpu::GetVecFloat_NegativeOne());
 
             lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfFrontWheelRotation);
             lRotationMatrix *= lSteeringMatrix;
@@ -15160,7 +15183,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
             lRotationMatrix.xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
             lRotationMatrix.zAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
             laWheelTransforms[0] = lRotationMatrix;
-            VecFloat lvfWheelRotation = lvPitch_Roll_Steering_WheelRot[3];
+            lvfWheelRotation = lvPitch_Roll_Steering_WheelRot[3];
             lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfWheelRotation);
             lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
             lRotationMatrix *= lBodyTransform;
@@ -15193,8 +15216,8 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                 {
                     lWheelScaleMatrix = rw::math::vpu::Matrix44AffineFromScale(lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mScale);
                     laWheelTransforms[liWheelInstancingCount] = lWheelScaleMatrix * lpPhysicsInfo->maWheelTransforms[lu8Wheel];
-                    laWheelInstancingMatrixPointers[liWheelInstancingCount] = &laWheelTransforms[liWheelInstancingCount];
                     laWheelInstancingStreamDataArray[liWheelInstancingCount] = lvWheelBlur;
+                    laWheelInstancingMatrixPointers[liWheelInstancingCount] = &laWheelTransforms[liWheelInstancingCount];
                     ++liWheelInstancingCount;
                 }
             }

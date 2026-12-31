@@ -162,10 +162,10 @@ namespace CgsGraphics
     // minus their height) * KF_ITALIC_EXTENT, which leaves the bottom row where it is and shears the top row.
     void TextRenderer::ItaliciseVertices(Im2dVertex* lpVertices, f32 lfBottomEdge)
     {
-        lpVertices[1].mv2Pos.x += (lfBottomEdge - lpVertices[1].mv2Pos.y) * KF_ITALIC_EXTENT;
-        lpVertices[2].mv2Pos.x += (lfBottomEdge - lpVertices[2].mv2Pos.y) * KF_ITALIC_EXTENT;
-        lpVertices[3].mv2Pos.x += (lfBottomEdge - lpVertices[3].mv2Pos.y) * KF_ITALIC_EXTENT;
-        lpVertices[4].mv2Pos.x += (lfBottomEdge - lpVertices[4].mv2Pos.y) * KF_ITALIC_EXTENT;
+        lpVertices[1].mv2Pos.SetX(lpVertices[1].mv2Pos.x + (lfBottomEdge - lpVertices[1].mv2Pos.y) * KF_ITALIC_EXTENT);
+        lpVertices[2].mv2Pos.SetX(lpVertices[2].mv2Pos.x + (lfBottomEdge - lpVertices[2].mv2Pos.y) * KF_ITALIC_EXTENT);
+        lpVertices[3].mv2Pos.SetX(lpVertices[3].mv2Pos.x + (lfBottomEdge - lpVertices[3].mv2Pos.y) * KF_ITALIC_EXTENT);
+        lpVertices[4].mv2Pos.SetX(lpVertices[4].mv2Pos.x + (lfBottomEdge - lpVertices[4].mv2Pos.y) * KF_ITALIC_EXTENT);
     }
 
     // X360 0x827EEE70 (DWARF cpp:106; call list SafeResourceHandle<Font>::operator=, two Vector2Template<float>::
@@ -384,7 +384,7 @@ namespace CgsGraphics
                     {
                         if (*lpUtf8String == '\n')
                         {
-                            lCursor.y += lfCurrentFontHeight;
+                            lCursor.SetY(lCursor.y + lfCurrentFontHeight);
                             lbNewLineFound = true;
                         }
                         lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
@@ -396,7 +396,7 @@ namespace CgsGraphics
                 }
                 if (lTextObject.mbWordWrap != 0 && !lbNewLineFound)
                 {
-                    lCursor.y += lfCurrentFontHeight;
+                    lCursor.SetY(lCursor.y + lfCurrentFontHeight);
                 }
                 lbNewLineFound = false;
                 if (lCursor.y >= lTextObject.mv2BottomRight.y)
@@ -412,10 +412,10 @@ namespace CgsGraphics
                 CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
                                      "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 628);
                 f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
+                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
                 if (*lpUtf8String != 0)
                 {
-                    lCursor.x -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
+                    lCursor.SetX(lCursor.x - lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight);
                 }
 
                 luLineLength = 0;
@@ -447,7 +447,7 @@ namespace CgsGraphics
                     }
                 }
                 f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
+                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
                 lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
             }
             if (luLineLength == 0)
@@ -525,7 +525,7 @@ namespace CgsGraphics
                                      CGS_ARTIST_CGSFONTRENDERER_FILE, 791);
 
                 lpFontChar = lpFont->GetFontChar(lpUtf8String);
-                if (lpFontChar->mbIsRenderable && lpVerts != NULL)
+                if (lpFontChar->IsRenderable() && lpVerts != NULL)
                 {
                     f32 lfLeftU = lpFontChar->mTopLeftUV.x;
                     f32 lfTopV = lpFontChar->mTopLeftUV.y;
@@ -703,7 +703,7 @@ namespace CgsGraphics
                     {
                         if (*lpUtf8String == '\n')
                         {
-                            lCursor.y += lfCurrentFontHeight;
+                            lCursor.SetY(lCursor.y + lfCurrentFontHeight);
                             lbNewLineFound = true;
                         }
                         lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
@@ -715,7 +715,7 @@ namespace CgsGraphics
                 }
                 if (lTextObject.mbWordWrap != 0 && !lbNewLineFound)
                 {
-                    lCursor.y += lfCurrentFontHeight;
+                    lCursor.SetY(lCursor.y + lfCurrentFontHeight);
                 }
                 lbNewLineFound = false;
                 if (lCursor.y >= lTextObject.mv2BottomRight.y)
@@ -731,10 +731,10 @@ namespace CgsGraphics
                 CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
                                      "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 1101);
                 f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
+                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
                 if (*lpUtf8String != 0)
                 {
-                    lCursor.x -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
+                    lCursor.SetX(lCursor.x - lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight);
                 }
 
                 luLineLength = 0;
@@ -758,7 +758,7 @@ namespace CgsGraphics
                     lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
                 }
                 f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.x = lTextObject.mv2TopLeft.x + lfOffsetX;
+                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
                 lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
             }
             if (luLineLength == 0)
@@ -844,7 +844,7 @@ namespace CgsGraphics
                                      CGS_ARTIST_CGSFONTRENDERER_FILE, 1261);
 
                 lpFontChar = lpFont->GetFontChar(lpUtf8String);
-                if (lpFontChar->mbIsRenderable && lpVerts != NULL)
+                if (lpFontChar->IsRenderable() && lpVerts != NULL)
                 {
                     Basic2dColouredVertex::Vector2 lStartTimesScale = lUVScale * lpFontChar->mStart;
                     Basic2dColouredVertex::Vector2 lScaleTimesSize = lUVScale * lpFontChar->mDimensionsUV;

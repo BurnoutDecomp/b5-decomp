@@ -28,14 +28,7 @@
 // direct byte-level confirmation of the two model slots below -- the import
 // table names the offsets the loader rebases.
 //
-// ---- ⚠️ THE POINTER SLOTS ARE 4 BYTES WIDE, ON x64 TOO --------------------
-// Same rule as BrnVehicle::GraphicsSpec (see that header's banner for the
-// runtime probe that settled it): slots inside a SERIALISED record stay 32-bit
-// on the x64 gate. `Pool::ResolveImportForEntry` writes the resolved address
-// into a 4-byte slot and the resource heap lives below 4 GB, so the value is
-// representable. A 12-byte descriptor with three members leaves no room for
-// 8-byte pointers anyway -- widening either slot would make the record 20 bytes
-// and every read past +0x04 garbage.
+// Both slots are plain CgsGraphics::Model pointers, as DWARF has them (BrnWheelGraphicsSpec.h:62, :63).
 // ============================================================================
 
 namespace CgsGraphics { struct Model; }
@@ -50,27 +43,8 @@ struct GraphicsSpec
 {
     // ---- the serialised record (12 bytes; see the banner) -----------------
     u32 muVersion;         // +0   == KU_WHEEL_GRAPHICS_SPEC_VERSION
-    u32 mpWheelModel;      // +4   load-relative CgsGraphics::Model*  (import slot 0)
-    u32 mpCaliperModel;    // +8   load-relative CgsGraphics::Model*  (import slot 1)
-
-    // ---- typed accessors: widen the load-relative u32 slots on read --------
-    // The console's plain member read; the cast exists only because the slot is
-    // four bytes wide on a 64-bit host.
-
-    static const void* Widen( u32 luSlot )
-    {
-        return reinterpret_cast< const void* >( static_cast< uintptr_t >( luSlot ) );
-    }
-
-    const CgsGraphics::Model* GetWheelModel() const
-    {
-        return static_cast< const CgsGraphics::Model* >( Widen( mpWheelModel ) );
-    }
-
-    const CgsGraphics::Model* GetCaliperModel() const
-    {
-        return static_cast< const CgsGraphics::Model* >( Widen( mpCaliperModel ) );
-    }
+    CgsGraphics::Model* mpWheelModel;      // +4   (import slot 0)
+    CgsGraphics::Model* mpCaliperModel;    // +8   (import slot 1)
 };
 
 } // namespace BrnWheel

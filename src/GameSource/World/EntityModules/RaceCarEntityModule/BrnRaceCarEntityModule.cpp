@@ -1545,7 +1545,7 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
     // The wheels, all in one instanced draw.
     if ( mbRenderWheels && lbRenderAttachedParts )
     {
-        const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->GetWheelModel();                      // :3726
+        const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->mpWheelModel;                      // :3726
         CgsGraphics::Model::State lWheelLOD = static_cast< CgsGraphics::Model::State >(
             rw::math::fpu::Max< s32 >( lpRenderParams->GetLOD(), CgsGraphics::Model::E_STATE_LOD_1 ) );     // :3727
         u8 lu8Wheel;                                                                                        // :3728

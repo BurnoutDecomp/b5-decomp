@@ -12,13 +12,12 @@ namespace BrnTraffic
     // called; external linkage so it is not elided before it has done its job.
     // The only place the record is built as an object: the two reads below are the
     // shapes TrafficCarStreamer::GetGraphicsSpec @0x8271D440 and
-    // ::GetWheelGraphicsSpec @0x8271D678 use, so a slot retyped to a host pointer
-    // fails here as well as at every real call site.
+    // ::GetWheelGraphicsSpec @0x8271D678 use.
     void GraphicsStub_LayoutCheck()
     {
         GraphicsStub lStub;
-        lStub.mpVehicleGraphics.muSlot = 0u;
-        lStub.mpWheelGraphics.muSlot   = 0u;
+        lStub.mpVehicleGraphics = 0;
+        lStub.mpWheelGraphics   = 0;
 
         const BrnVehicle::GraphicsSpec* lpVehicleGraphics = lStub.mpVehicleGraphics;
         const BrnWheel::GraphicsSpec*   lpWheelGraphics   = lStub.mpWheelGraphics;

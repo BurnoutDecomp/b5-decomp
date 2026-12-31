@@ -43,7 +43,7 @@ void VehicleTypeRuntime::Prepare(const BrnPhysics::Deformation::StreamedDeformat
     lVehicleAttribs.SetupAttribs(lHandling);
 
     u8 luWheelIdx;
-    u8 luWheelCount = 4;   // ARTIST 0x82761D34
+    u8 luWheelCount = static_cast<u8>(lpModel->GetNumWheels());
     Vector3 laWheelPositions[6];
     VecFloat lafWheelRadii[6];
 
