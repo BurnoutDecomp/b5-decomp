@@ -1433,29 +1433,29 @@ void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDispla
 
             lMatrix = mpModule->GetVehicleTransform(luVehicle);
 
-            const Vector3 lVehiclePos = lMatrix.GetW();
+            Vector3 lVehiclePos = lMatrix.GetW();
 
-            const Vector3 lBoxHalfSize = lpVehicleTypeRuntime->GetBBoxHalfSize();
+            Vector3 lBoxHalfSize = lpVehicleTypeRuntime->GetBBoxHalfSize();
             Vector3 lContactInf;
             Vector3 lContactSup;
-            const Vector3 lOrigPos = lVehiclePos + Vector3(0.0f, 1.0f, 0.0f);
+            Vector3 lOrigPos = lVehiclePos + Vector3(0.0f, 1.0f, 0.0f);
 
-            lContactInf.Set(-lBoxHalfSize.GetX(), -lfBoxSize, -lfBoxSize);
-            lContactSup.Set(lBoxHalfSize.GetX(), lfBoxSize, lfBoxSize);
+            lContactInf.Set(-lBoxHalfSize.X(), -lfBoxSize, -lfBoxSize);
+            lContactSup.Set(lBoxHalfSize.X(), lfBoxSize, lfBoxSize);
 
             if ((lpPhysicsInfo->muContactSideFlags & TrafficPhysicsInfo::E_CONTACT_SIDE_FRONT) != 0)
             {
-                lMatrix.SetW(lOrigPos + lMatrix.GetZ() * lBoxHalfSize.GetZ());
+                lMatrix.SetW(lOrigPos + lMatrix.GetZ() * lBoxHalfSize.Z());
                 lpDisplay->DrawSolidBox(lContactInf, lContactSup, lMatrix, rw::RGBA(255, 0, 0, 255));
             }
 
             if ((lpPhysicsInfo->muContactSideFlags & TrafficPhysicsInfo::E_CONTACT_SIDE_BACK) != 0)
             {
-                lMatrix.SetW(lOrigPos - lMatrix.GetZ() * lBoxHalfSize.GetZ());
+                lMatrix.SetW(lOrigPos - lMatrix.GetZ() * lBoxHalfSize.Z());
                 lpDisplay->DrawSolidBox(lContactInf, lContactSup, lMatrix, rw::RGBA(255, 0, 0, 255));
             }
 
-            const Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f);
+            Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f);
             static const Vector2 K_FRONT_OFFSET_POS(-0.8f, 0.4f);
             static const Vector2 K_BACK_OFFSET_POS(0.8f, 0.4f);
             static const f32 KF_BAR_WIDTH = 0.3f;     // both read again for each call: 0x8275B274, 0x8275B2A0

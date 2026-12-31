@@ -38,7 +38,7 @@ namespace Vehicle
         CgsDev::DebugUI::Window::Render(lpDisplay);
         // ARTIST 0x8262FF20..0x8262FFE4: the long graph sits inside the window, the lateral graph 225 + 60 (0x82092BC4) below.
         rw::math::vpu::Vector2 lTopGraphLocation(GetX() + KF_GRIP_CURVE_GRAPH_BORDER_X, GetY() + 40.0f);   // 0x8208FBD0
-        rw::math::vpu::Vector2 lBottomGraphLocation(lTopGraphLocation.GetX(), lTopGraphLocation.GetY() + KF_GRIP_CURVE_GRAPH_SIZE_Y + 60.0f);
+        rw::math::vpu::Vector2 lBottomGraphLocation(lTopGraphLocation.X(), lTopGraphLocation.Y() + KF_GRIP_CURVE_GRAPH_SIZE_Y + 60.0f);
         mLongGripCurveGraph.SetLocation(lTopGraphLocation);
         mLatGripCurveGraph.SetLocation(lBottomGraphLocation);
         mLongGripCurveGraph.Render(lpDisplay);
@@ -53,10 +53,10 @@ namespace Vehicle
         mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpLeftWheel->GetLatSlipRatio(), kLeftWheelGripColour);
         mLatGripCurveGraph.PlotCurrentValue(lpDisplay, mpRightWheel->GetLatSlipRatio(), kRightWheelGripColour);
 
-        lpDisplay->DrawText("Long grip curve", mLongGripCurveGraph.GetTitleLocation().GetX(),
-                            mLongGripCurveGraph.GetTitleLocation().GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));
-        lpDisplay->DrawText("Lateral grip curve", mLatGripCurveGraph.GetTitleLocation().GetX(),
-                            mLatGripCurveGraph.GetTitleLocation().GetY(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawText("Long grip curve", mLongGripCurveGraph.GetTitleLocation().X(),
+                            mLongGripCurveGraph.GetTitleLocation().Y(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));
+        lpDisplay->DrawText("Lateral grip curve", mLatGripCurveGraph.GetTitleLocation().X(),
+                            mLatGripCurveGraph.GetTitleLocation().Y(), KF_GRIP_CURVE_GRAPH_TEXT_SIZE, rw::RGBA(0, 0, 0, 255));
     }
 
     // Construct: seat both graphs, clear the wheel pair and start hidden. The console inlines the

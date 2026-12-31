@@ -724,7 +724,16 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
         (mbInCarModScreen && mfStateTimer >= KF_LIVERYSELECT_DELAY_BEFORE_CHANGE_CAR))
     {
         if (!mbInCarModScreen)
-            meLastSpawnLocationType = (meLastSpawnLocationType == 1) ? 2 : 1;   // X360 (==1)+1
+        {   // PS3 :631 to :637
+            if (meLastSpawnLocationType == 1)
+            {
+                meLastSpawnLocationType = 2;
+            }
+            else
+            {
+                meLastSpawnLocationType = 1;
+            }
+        }
 
         const BrnTrigger::SpawnLocation* lpSpawnLocation = maSpawnLocations[meLastSpawnLocationType];
         if (lpSpawnLocation == 0)
@@ -735,15 +744,13 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
         }
 
         // ARTIST 0x82387C44-0x82387C94: full spawn pose and flags at +0x30/+0x31.
-        {
-            GameStateModuleIO::CarSelectionChangedAction lCarSelectionChangedAction;
-            lCarSelectionChangedAction.mJunkyardId = mJunkyardId;
-            lCarSelectionChangedAction.mPosition = lpSpawnLocation->mPosition;
-            lCarSelectionChangedAction.mDirection = lpSpawnLocation->mDirection;
-            lCarSelectionChangedAction.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
-            lCarSelectionChangedAction.mbPlayCraneDropAudio = true;
-            lpActionQueue->AddGameAction(lCarSelectionChangedAction);
-        }
+        GameStateModuleIO::CarSelectionChangedAction lCarSelectionChangedAction;
+        lCarSelectionChangedAction.mJunkyardId = mJunkyardId;
+        lCarSelectionChangedAction.mPosition = lpSpawnLocation->mPosition;
+        lCarSelectionChangedAction.mDirection = lpSpawnLocation->mDirection;
+        lCarSelectionChangedAction.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
+        lCarSelectionChangedAction.mbPlayCraneDropAudio = true;
+        lpActionQueue->AddGameAction(lCarSelectionChangedAction);
 
         if (!mbInCarModScreen)
             mpGameStateModule->RequestStreamingForVehicleSelection(lpActionQueue, mDesiredCarId);

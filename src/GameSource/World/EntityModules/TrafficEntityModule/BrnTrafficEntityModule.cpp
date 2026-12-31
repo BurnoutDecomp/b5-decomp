@@ -8018,8 +8018,9 @@ void TrafficEntityModule::RecalculateActiveHulls(
     }
     else
     {
+        s32 liWorstCaseHullIndex;
         const s32 liNumWorstCaseHulls = sizeof(KAU16_WORST_CASE_HULLS) / sizeof(KAU16_WORST_CASE_HULLS[0]);
-        for (s32 liWorstCaseHullIndex = 0; liWorstCaseHullIndex < liNumWorstCaseHulls; ++liWorstCaseHullIndex)
+        for (liWorstCaseHullIndex = 0; liWorstCaseHullIndex < liNumWorstCaseHulls; ++liWorstCaseHullIndex)
         {
             mActiveHulls.Insert(KAU16_WORST_CASE_HULLS[liWorstCaseHullIndex]);
         }
@@ -8103,11 +8104,12 @@ void TrafficEntityModule::RecalculateActiveHulls(
                 for (u32 luStopline = 0; luStopline < lpLight->muNumStopLines; ++luStopline)
                 {
                     const u32 luStoplineHull = lpLight->mauStopLineHulls[luStopline];
-                    if (IsHullActive(luStoplineHull))
+                    if (!IsHullActive(luStoplineHull))
                     {
-                        HullRuntime* lpStoplineHullRuntime = GetHullRuntime(luStoplineHull);
-                        lpStoplineHullRuntime->SetStoplineRed(lpLight->mauStopLineIds[luStopline], false);
+                        continue;
                     }
+                    HullRuntime* lpStoplineHullRuntime = GetHullRuntime(luStoplineHull);
+                    lpStoplineHullRuntime->SetStoplineRed(lpLight->mauStopLineIds[luStopline], false);
                 }
             }
         }

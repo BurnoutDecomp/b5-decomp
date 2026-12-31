@@ -225,8 +225,8 @@ void GameStateModule::Construct()
     CGS_ASSERT_AT(miModeManagerPostPM >= 0, "miModeManagerPostPM >= 0", CGS_ARTIST_FILE, 304);
     CGS_ASSERT_AT(miCopyingAndResettingPM >= 0, "miCopyingAndResettingPM >= 0", CGS_ARTIST_FILE, 305);
     CGS_ASSERT_AT(miStreetManagerPM >= 0, "miStreetManagerPM >= 0", CGS_ARTIST_FILE, 306);
-    mCurrentCarId = 0;
-    mCurrentWheelId = 0;
+    SetCurrentCarId(0);
+    SetCurrentWheelId(0);
 }
 
 // ARTIST 8238EF50. Original whole owner body; the PC bring-up pump still has

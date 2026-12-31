@@ -89,49 +89,51 @@ void CameraShakeICEController::Update(const BrnDirector::DirectorResourceManager
     lTargetCameraAnglesRandom.Z() = GetVecFloat_Zero();
     lTargetCameraAnglesRandom.X() = lfShakeAmplitude * ((1.0f / kfShakeFocalDistance) * (0.01f * mfBumpValue));   // :247, 0x82002138
 
-    if (lfShakeAmplitude != 0.0f && lu8ShakeType != 0
-        && lu8ShakeType <= lpDirectorResourceManager->GetShakeAnimGroup().Num_ShotList())   // :251
+    if (lfShakeAmplitude == 0.0f || lu8ShakeType == 0
+        || lu8ShakeType > lpDirectorResourceManager->GetShakeAnimGroup().Num_ShotList())
     {
-        Attrib::RefSpec lShakeParams = lpDirectorResourceManager->GetShakeAnimGroup().ShotList(lu8ShakeType - 1);   // :259
-        CGS_ASSERT_AT(lShakeParams.GetClassKey() == Attrib::Gen::iceanim::ClassKey(),
-                      "lShakeParams.GetClassKey() == Attrib::Gen::iceanim::ClassKey()",
-                      "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraShake.cpp", 261);
-
-        if (mu8ActiveShake != lu8ShakeType)      // :263
-        {
-            Attrib::Gen::iceanim lShakeAnim(lShakeParams, 0);
-            const ICE::ICETakeData* lpShakeTake = lpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.Guid());
-            mShakeTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpShakeTake), false);
-        }
-
-        f32 lfFrame = lfShakeFrequency * mfShotRunningTime * 30.0f;                     // :275, 0x82004F5C
-        s32 liFrame = (s32)lfFrame;
-        s32 liShakeKey = ICE::ICEMath::SignedMod(liFrame, mShakeTake.GetNumKeys(11));
-        s32 liInterpKey = ICE::ICEMath::SignedMod(liFrame + 1, mShakeTake.GetNumKeys(11));
-        VecFloat lvfInterp(lfFrame - (f32)liFrame);                                     // :281
-
-        Vector3 lvRotation(mShakeTake.GetValueFloat(22, liShakeKey), mShakeTake.GetValueFloat(23, liShakeKey),
-                           mShakeTake.GetValueFloat(24, liShakeKey));                   // :284
-        Vector3 lvRotation2(mShakeTake.GetValueFloat(22, liInterpKey), mShakeTake.GetValueFloat(23, liInterpKey),
-                            mShakeTake.GetValueFloat(24, liInterpKey));                 // :288
-        lvRotation *= (1.0f / kfShakeFocalDistance) * lfShakeAmplitude;                 // :292
-        lvRotation2 *= (1.0f / kfShakeFocalDistance) * lfShakeAmplitude;
-
-        Quaternion lRotationQuat(lvRotation.X(), lvRotation.Y(), lvRotation.Z(), Sqrt(1.0f - Magnitude(lvRotation)));       // :295
-        Quaternion lRotationQuat2(lvRotation2.X(), lvRotation2.Y(), lvRotation2.Z(), Sqrt(1.0f - Magnitude(lvRotation2)));
-        Quaternion lRotationQuatInterped = SLerp(lRotationQuat, lRotationQuat2, lvfInterp);
-
-        mMatrix = Matrix44AffineFromQuaternion(lRotationQuatInterped);
-        Vector3 lTargetCameraAngles = EulerAnglesZXYFromMatrix44Affine(mMatrix, 0, 0.01f) + lTargetCameraAnglesRandom;      // :301
-
-        mMatrix.SetIdentity();
-        RotateMatrix44AffineByEulerAnglesZXY(mMatrix, lTargetCameraAngles);             // :307
-        Vector3 lvPosition(mShakeTake.GetValueFloat(25, liShakeKey), mShakeTake.GetValueFloat(26, liShakeKey),
-                           mShakeTake.GetValueFloat(27, liShakeKey));                   // :310
-        mMatrix.wAxis.Y() -= Tan(lTargetCameraAngles.X()) * kfShakeFocalDistance;
-
-        mu8ActiveShake = lu8ShakeType;           // :318
+        return;
     }
+
+    Attrib::RefSpec lShakeParams = lpDirectorResourceManager->GetShakeAnimGroup().ShotList(lu8ShakeType - 1);   // :259
+    CGS_ASSERT_AT(lShakeParams.GetClassKey() == Attrib::Gen::iceanim::ClassKey(),
+                  "lShakeParams.GetClassKey() == Attrib::Gen::iceanim::ClassKey()",
+                  "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraShake.cpp", 261);
+
+    if (mu8ActiveShake != lu8ShakeType)      // :263
+    {
+        Attrib::Gen::iceanim lShakeAnim(lShakeParams, 0);
+        const ICE::ICETakeData* lpShakeTake = lpDirectorResourceManager->GetKeyAnimFromGuid(lShakeAnim.Guid());
+        mShakeTake.SetDataPointers(const_cast<ICE::ICETakeData*>(lpShakeTake), false);
+    }
+
+    f32 lfFrame = lfShakeFrequency * mfShotRunningTime * 30.0f;                     // :275, 0x82004F5C
+    s32 liFrame = (s32)lfFrame;
+    s32 liShakeKey = ICE::ICEMath::SignedMod(liFrame, mShakeTake.GetNumKeys(11));
+    s32 liInterpKey = ICE::ICEMath::SignedMod(liFrame + 1, mShakeTake.GetNumKeys(11));
+    VecFloat lvfInterp(lfFrame - (f32)liFrame);                                     // :281
+
+    Vector3 lvRotation(mShakeTake.GetValueFloat(22, liShakeKey), mShakeTake.GetValueFloat(23, liShakeKey),
+                       mShakeTake.GetValueFloat(24, liShakeKey));                   // :284
+    Vector3 lvRotation2(mShakeTake.GetValueFloat(22, liInterpKey), mShakeTake.GetValueFloat(23, liInterpKey),
+                        mShakeTake.GetValueFloat(24, liInterpKey));                 // :288
+    lvRotation *= (1.0f / kfShakeFocalDistance) * lfShakeAmplitude;                 // :292
+    lvRotation2 *= (1.0f / kfShakeFocalDistance) * lfShakeAmplitude;
+
+    Quaternion lRotationQuat(lvRotation.X(), lvRotation.Y(), lvRotation.Z(), Sqrt(1.0f - Magnitude(lvRotation)));       // :295
+    Quaternion lRotationQuat2(lvRotation2.X(), lvRotation2.Y(), lvRotation2.Z(), Sqrt(1.0f - Magnitude(lvRotation2)));
+    Quaternion lRotationQuatInterped = SLerp(lRotationQuat, lRotationQuat2, lvfInterp);
+
+    mMatrix = Matrix44AffineFromQuaternion(lRotationQuatInterped);
+    Vector3 lTargetCameraAngles = EulerAnglesZXYFromMatrix44Affine(mMatrix, 0, 0.01f) + lTargetCameraAnglesRandom;      // :301
+
+    mMatrix.SetIdentity();
+    RotateMatrix44AffineByEulerAnglesZXY(mMatrix, lTargetCameraAngles);             // :307
+    Vector3 lvPosition(mShakeTake.GetValueFloat(25, liShakeKey), mShakeTake.GetValueFloat(26, liShakeKey),
+                       mShakeTake.GetValueFloat(27, liShakeKey));                   // :310
+    mMatrix.wAxis.Y() -= Tan(lTargetCameraAngles.X()) * kfShakeFocalDistance;
+
+    mu8ActiveShake = lu8ShakeType;           // :318
 }
 }
 }
