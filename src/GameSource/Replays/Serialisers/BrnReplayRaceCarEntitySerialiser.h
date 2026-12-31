@@ -2,6 +2,8 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"
+#include "GameSource/BurnoutConstants.h"
+#include "BrnCommonTypes.h"
 
 namespace BrnReplays
 {
@@ -19,6 +21,10 @@ namespace BrnReplays
         void Construct();
         // @0x822A3400 -- returns the static-layout buffer, asserting it is big enough.
         RaceCarEntitySerialiserStaticLayout* GetStaticLayout();
+        // The live frame's ids. THE TWO NAMES ARE OURS: no build has them. UpdateReplayStreaming 0x82301BB0 keeps the player index in r31
+        // across both GetStaticLayout calls and compares behind them (0x82301EB8), as an expanded accessor leaves it.
+        CgsID GetRaceCarModelId(EActiveRaceCarIndex leActiveRaceCarIndex);
+        CgsID GetWheelModelId(EActiveRaceCarIndex leActiveRaceCarIndex);
         // @0x82657A48 -- clear both frames once. Its only original caller
         // 0x8230DA90 does not consume the incidental value left in r3.
         void CheckStaticLayoutCleared();

@@ -67,7 +67,9 @@
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"               // 0x820BA3D0
 #include "rw/audio/core/plugins/LowPassFir64.h"                      // 0x820BA3D4
 #include "rw/audio/core/util.h"                                      // 0x820BA3DC
+#ifndef BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER   // BrnTrafficUnity2
 #include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"         // 0x820BA3E8
+#endif
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"    // reads 0x820BA2A4
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"        // the vehicle physics constants, 0x820BA3F0
 #include "GameSource/PhysicsConstants.h"             // KF_GRAVITY, 0x820BA4A0

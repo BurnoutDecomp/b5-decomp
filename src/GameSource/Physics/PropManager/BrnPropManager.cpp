@@ -2019,6 +2019,10 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
             lMaxAngleCos = rw::math::fpu::Cos( mfMaxLeanAngleOverride * rw::math::fpu::DEGREES_TO_RADIANS );
         }
         lPos = lTransform.Pos();
+        // THE VALUES ARE OURS: DWARF lists lInverseTransform, lRaceCarToPropVector and lTargetResolvePoint, nobody reads them, and no build
+        // shows what they were set to. ARTIST's operand order needs the three expressions to be there; they leave no code.
+        lInverseTransform = vpu::InverseOfMatrixWithOrthonormal3x3( lTransform );
+        lRaceCarToPropVector = lPos - lCarTransform.Pos();
         vpu::MaskScalar lbRotatedTooFar = vpu::CompLessThan( vpu::Dot( lTransform.Up(), vpu::GetVector3_YAxis() ), lMaxAngleCos );
 
         Vector3 lPointVelocity = lpRaceCar->GetLocalVelocity( lPointOnCar, rw::physics::WORLD_SPACE );
@@ -2028,6 +2032,7 @@ const Vector3  K_LAMPOST_INERTIA_BOX = Vector3( 2.0f, 1.0f, 2.0f );   // :2675 0
 
         lResolveDistance = vpu::Max( vpu::Dot( lNormal, lPointOnCar - lPointOnProp ) * KVF_PENETRATION_RESOLUTION_FACTOR, vpu::GetVecFloat_Zero() );
         lResolveVector = lNormal * lResolveDistance;
+        lTargetResolvePoint = lPointOnCar + lResolveVector;   // our value, see above
         lpRaceCar->Translate( lResolveVector );
         lVelocityAlongNormal = vpu::Max( lVelocityAlongNormal, vpu::GetVecFloat_Zero() );   // 0x8260FD40; the PS3 clamps it beside the translation too
 

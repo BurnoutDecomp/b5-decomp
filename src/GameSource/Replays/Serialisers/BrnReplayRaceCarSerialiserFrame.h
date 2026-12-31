@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameSource/Replays/Serialisers/BrnReplayRaceCarEntitySerialiser.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include <cstddef>
@@ -37,4 +38,14 @@ namespace BrnReplays
     CGS_STATIC_ASSERT((sizeof(RaceCarSerialiserFrame) == 0xD7E0), "ARTIST replay frame size");
     CGS_STATIC_ASSERT((offsetof(RaceCarEntitySerialiserStaticLayout, mLiveFrame) == 0xD7E0), "ARTIST live replay frame");
     CGS_STATIC_ASSERT((sizeof(RaceCarEntitySerialiserStaticLayout) == 0x1AFC0), "two native replay frames");
+
+    inline CgsID RaceCarEntitySerialiser::GetRaceCarModelId(EActiveRaceCarIndex leActiveRaceCarIndex)
+    {
+        return GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex];
+    }
+
+    inline CgsID RaceCarEntitySerialiser::GetWheelModelId(EActiveRaceCarIndex leActiveRaceCarIndex)
+    {
+        return GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex];
+    }
 }

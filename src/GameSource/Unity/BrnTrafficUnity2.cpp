@@ -11,7 +11,13 @@
 // ResourcePtr<TrafficData>::operator->) loads the GameShared-relative spelling (string 0x82007258); the unit
 // reads the header with the relative selector, as BrnTrafficUnity's members do.
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
+// ARTIST's constants of this unit do not hold the replay stream's "REPLAY " (KAC_STREAM_MAGIC_NUMBER; 0x820C0D24, 0x820C0D28), so the unit
+// did not read that header. The switch is ours.
+#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.cpp"
+// PLACEHOLDER, not original code. ARTIST keeps KF_VEHICLE_BRAKING_FACTOR (or one of the two 2.0 behind it) in this unit at 0x820C0E00, so a
+// function parsed here named it; no build shows which. This one only keeps the word in place and is never called.
+namespace BrnTraffic { inline f32 PlaceholderReader_KF_VEHICLE_BRAKING_FACTOR() { return KF_VEHICLE_BRAKING_FACTOR; } }
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficDebugComponent.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO_InputBuffer_Getters.cpp"  // holds functions of BrnTrafficEntityModuleIO.cpp (x360 tree split)

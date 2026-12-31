@@ -1455,6 +1455,11 @@ void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDispla
                 lpDisplay->DrawSolidBox(lContactInf, lContactSup, lMatrix, rw::RGBA(255, 0, 0, 255));
             }
 
+            // THE TEXT IS OURS, that something stood here is not: DWARF has this function as the unit's first user of the unary minus on a z lane, of
+            // which nothing is left, and the PS3's lines :2176 to :2185 have no code. The boxes of the two sides, which nobody draws, fit both.
+            lContactInf.Set(-lfBoxSize, -lfBoxSize, -lBoxHalfSize.Z());
+            lContactSup.Set(lfBoxSize, lfBoxSize, lBoxHalfSize.Z());
+
             Vector3 lBase = lVehiclePos + Vector3(0.0f, 2.5f, 0.0f);
             static const Vector2 K_FRONT_OFFSET_POS(-0.8f, 0.4f);
             static const Vector2 K_BACK_OFFSET_POS(0.8f, 0.4f);
@@ -2454,7 +2459,7 @@ void DebugComponent::RenderVerticalMeter(CgsDev::Debug3DImmediateRender* lpDispl
     CGS_ASSERT_AT(lpDisplay, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3926);
 
     Vector3 lScreenBase = rw::math::vpu::TransformPoint(lBasePosition, lpDisplay->GetViewProjectionMatrix());
-    if (lScreenBase.GetZ() < 0.001f /* 0x820C0BC4 */)
+    if (lScreenBase.GetZ() < rw::math::fpu::TOLERANCE)   // 0x820C0BC4, behind EPSILON
     {
         return;
     }

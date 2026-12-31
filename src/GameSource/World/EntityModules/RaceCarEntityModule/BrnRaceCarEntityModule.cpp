@@ -10125,15 +10125,15 @@ void RaceCarEntityModule::UpdateReplayStreaming(const RaceCarEntityModuleIO::Inp
 
             if (lpStaticData->mActiveRaceCars.IsRaceCarActive(leActiveRaceCarIndex))
             {
-                CGS_ASSERT_STREAM_AT(mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex] != 0,
+                CGS_ASSERT_STREAM_AT(mReplaySerialiser.GetRaceCarModelId(leActiveRaceCarIndex) != 0,
                                      "Invalid model id\n", CGS_ARTIST_FILE, 9480);
-                CGS_ASSERT_STREAM_AT(mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex] != 0,
+                CGS_ASSERT_STREAM_AT(mReplaySerialiser.GetWheelModelId(leActiveRaceCarIndex) != 0,
                                      "Invalid model id\n", CGS_ARTIST_FILE, 9481);
 
                 mRaceCarStreamer.SetRequiredVehicleData(
                     leActiveRaceCarIndex,
-                    mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex],
-                    mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex],
+                    mReplaySerialiser.GetRaceCarModelId(leActiveRaceCarIndex),
+                    mReplaySerialiser.GetWheelModelId(leActiveRaceCarIndex),
                     lpStaticData->mActiveRaceCars.GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex);
             }
         }
