@@ -548,8 +548,10 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
     }
 
     // 0x82AE4028: an abort fired during the call -> collapse the stack back to the pre-call base.
-    if (doUnwindStack() && mOperandStack.mnTop > lnBase)
-        stackPop(mOperandStack.mnTop - lnBase);
+    // The count is read in front of the test of the abort value (0x82AE402C against the branch 0x82AE4034).
+    const int lnTop = mOperandStack.mnTop;
+    if (doUnwindStack() && lnTop > lnBase)
+        stackPop(lnTop - lnBase);
 }
 
 

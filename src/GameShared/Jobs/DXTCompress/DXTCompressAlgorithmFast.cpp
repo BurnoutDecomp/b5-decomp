@@ -567,12 +567,14 @@ namespace
         u32 lauCache[1 + 256];
 
         u32* lpPackedRow = lauPixels;
-        for (s32 liRow = 0; 4 > liRow; ++liRow)
+        for (u32 luRows = 4; luRows != 0; --luRows)
         {
             PixelBytes* lpPacked = reinterpret_cast<PixelBytes*>(lpPackedRow);
             const u8* lpPixel = lpBlock;
+            // Counted down from four, unsigned (0x82AD13A8, 0x82AD1488), and set in front of the row's step.
+            u32 luPixels = 4;
             lpPackedRow += 4;
-            for (s32 liPixel = 0; 4 > liPixel; ++liPixel)
+            for (; luPixels != 0; --luPixels)
             {
                 const u32 luPixel = *reinterpret_cast<const u32*>(lpPixel);
                 const PixelBytes& lrPixel = reinterpret_cast<const PixelBytes&>(luPixel);
@@ -611,12 +613,9 @@ namespace
         if (liQuality >= 70)
             luGoodEnough = 0;
 
-        const u32 luMaxColour = ToColour565(reinterpret_cast<const u32&>(lMax));
-        const u32 luMinColour = ToColour565(reinterpret_cast<const u32&>(lMin));
-
         u32 luBest    = KU_WORST_ERROR;
-        u32 luColour0 = luMaxColour;
-        u32 luColour1 = luMinColour;
+        u32 luColour0 = ToColour565(reinterpret_cast<const u32&>(lMax));
+        u32 luColour1 = ToColour565(reinterpret_cast<const u32&>(lMin));
 
         // Stage 1: the bounding box, its reverse (quality 5), or every ordered pair of the block's own colours.
         if (liQuality >= 5)
@@ -626,6 +625,9 @@ namespace
             {
                 if (liQuality == 5)
                 {
+                    // ARTIST calls with registers of their own here (r30 / r31 against the best pair in r15 / r16).
+                    const u32 luMinColour = ToColour565(reinterpret_cast<const u32&>(lMin));
+                    const u32 luMaxColour = ToColour565(reinterpret_cast<const u32&>(lMax));
                     const u32 luError = EvaluateEndpoints(lauCache, lauPixels, luMinColour, luMaxColour, luBest);
                     if (luError < luBest)
                     {

@@ -299,18 +299,22 @@ void AptCIH::ClearCIH(const bool bDestroyGC)
         }
         setGCRoot(0);
 
-        AptCharacterInst* pTemp = mpCharacterInst;
+        // Each arm holds, destroys and deletes the old instance itself: PS3 0x816668 keeps both copies (0x816A74, 0x816CA0).
         if (bDestroyGC)
         {
+            AptCharacterInst* pTemp = mpCharacterInst;
             mpCharacterInst = AptCharacterInst::CreateCharacterInst(NULL);
             mpCharacterInst->MoveRenderDataFrom(pTemp);
+            pTemp->DestroyGCPointers();
+            delete pTemp;
         }
         else
         {
+            AptCharacterInst* pTemp = mpCharacterInst;
             mpCharacterInst = NULL;
+            pTemp->DestroyGCPointers();
+            delete pTemp;
         }
-        pTemp->DestroyGCPointers();
-        delete pTemp;
     }
 
     SetASChanged(0);

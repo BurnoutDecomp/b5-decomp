@@ -299,7 +299,6 @@ void AptActionInterpreter::_FunctionAptActionEquals2(AptActionInterpreter* pInte
     }
     else if (pTop->isInteger() && pUnder->isInteger())
     {
-        // Not exact yet: ARTIST keeps the booleans' copy of this comparison (0x82AFA654 branches to 0x82AFA938), ours this one.
         nResult = pTop->toInteger() == pUnder->toInteger();
     }
     else if (pTop->isFloat() && pUnder->isFloat())
@@ -311,27 +310,10 @@ void AptActionInterpreter::_FunctionAptActionEquals2(AptActionInterpreter* pInte
         if (*pUnder->c_string()->GetInternalString() == *pTop->c_string()->GetInternalString())
             nResult = 1;
     }
-    else if ((!(pTop->isInteger() || pTop->isFloat()) || _isNaN(pUnder))
-             && (!(pUnder->isInteger() || pUnder->isFloat()) || _isNaN(pTop)))
-    {
-        if (pTop->isString() && !pUnder->isBoolean())
-        {
-            EAStringC topText;
-            const EAStringC* pTopText = AptValue::Get_ToString(pTop, &topText);
-            EAStringC underText;
-            const EAStringC* pUnderText = AptValue::Get_ToString(pUnder, &underText);
-            nResult = *pTopText == *pUnderText ? 1 : 0;
-        }
-        else if ((pTop->isBoolean() && !pUnder->isString()) || (pUnder->isBoolean() && !pTop->isString()))
-        {
-            nResult = pTop->toInteger() == pUnder->toInteger();
-        }
-        else
-        {
-            nResult = pTop == pUnder;
-        }
-    }
-    else
+    // The comparison of numbers stands in front of those of text and booleans (PS3 0x802238 has this order too), so the
+    // equal integer arms share the later copy, 0x82AFA938.
+    else if (((pTop->isInteger() || pTop->isFloat()) && !_isNaN(pUnder))
+             || ((pUnder->isInteger() || pUnder->isFloat()) && !_isNaN(pTop)))
     {
         // A float, or a string with a point in it, makes the comparison one of floats.
         bool bTopFloat   = false;
@@ -367,6 +349,22 @@ void AptActionInterpreter::_FunctionAptActionEquals2(AptActionInterpreter* pInte
         {
             nResult = fabsf(pTop->toFloat() - pUnder->toFloat()) < 0.001f;   // 0x82013F90
         }
+    }
+    else if (pTop->isString() && !pUnder->isBoolean())
+    {
+        EAStringC topText;
+        const EAStringC* pTopText = AptValue::Get_ToString(pTop, &topText);
+        EAStringC underText;
+        const EAStringC* pUnderText = AptValue::Get_ToString(pUnder, &underText);
+        nResult = *pTopText == *pUnderText ? 1 : 0;
+    }
+    else if ((pTop->isBoolean() && !pUnder->isString()) || (pUnder->isBoolean() && !pTop->isString()))
+    {
+        nResult = pTop->toInteger() == pUnder->toInteger();
+    }
+    else
+    {
+        nResult = pTop == pUnder;
     }
 
     pInterp->stackPop(2);

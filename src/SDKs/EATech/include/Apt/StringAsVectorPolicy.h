@@ -100,10 +100,27 @@ public:
         DbgIterator& operator--() { --mpPos; return *this; }
         // Two iterators only compare inside one string. The check has no effect left in ARTIST, but it is there: the loops
         // over two DbgIterators keep their test at the top (0x82AFD87C..0x82AFD8AC, 0x82AEE94C..0x82AEE96C), as with an
-        // `if` whose body is compiled out; the bare comparison gives a bottom-tested loop.
-        bool operator==(const DbgIterator& other) const { if (mpEnd != other.mpEnd) {} return mpPos == other.mpPos; }
-        bool operator!=(const DbgIterator& other) const { if (mpEnd != other.mpEnd) {} return mpPos != other.mpPos; }
-        int32_t operator-(const DbgIterator& other) const { if (mpEnd != other.mpEnd) {} return static_cast<int32_t>(mpPos - other.mpPos); }
+        // `if` whose body is compiled out; the bare comparison gives a bottom-tested loop. The operators work on a copy of
+        // the other iterator: ARTIST keeps the begin pointer apart from the stepped one (`mr`, 0x82AEE944, 0x82AFD338,
+        // 0x82AFD3F0) and loads it second in a difference (0x82AF85C4..0x82AF85D0). The copy's name is ours.
+        bool operator==(const DbgIterator& other) const
+        {
+            const DbgIterator last = other;
+            if (mpEnd != last.mpEnd) {}
+            return mpPos == last.mpPos;
+        }
+        bool operator!=(const DbgIterator& other) const
+        {
+            const DbgIterator last = other;
+            if (mpEnd != last.mpEnd) {}
+            return mpPos != last.mpPos;
+        }
+        int32_t operator-(const DbgIterator& other) const
+        {
+            const DbgIterator last = other;
+            if (mpEnd != last.mpEnd) {}
+            return static_cast<int32_t>(mpPos - last.mpPos);
+        }
 
         CharType* mpPos;
         CharType* mpBegin;
@@ -120,7 +137,12 @@ public:
     }
 
     DbgIterator Begin() const { return DbgIterator(mpData, mpData, mpData + mnSize); }
-    DbgIterator End() const { return DbgIterator(mpData + mnSize, mpData, mpData + mnSize); }
+    // The end pointer is computed once (0x82AF515C, shifted for both iterators at 0x82AF5160 and 0x82AF5168). The name is ours.
+    DbgIterator End() const
+    {
+        CharType* const pEnd = mpData + mnSize;
+        return DbgIterator(pEnd, mpData, pEnd);
+    }
     int32_t Size() const { return mnSize; }
 
     // ARTIST 0x82AFF1A0.
@@ -233,7 +255,7 @@ private:
     template <typename Source>
     static CharType* Move(Source first, Source last, CharType* pDestination)
     {
-        int32_t nCount = static_cast<int32_t>(last - first);
+        int32_t nCount = static_cast<int32_t>(&*last - &*first);
         CharType* pSource = &*last - 1;
         CharType* pTarget = pDestination + nCount - 1;
         while (nCount != 0)
