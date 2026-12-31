@@ -233,10 +233,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_OVERHEAD_SIGN_HIT:
             // Only showtime scores overhead signs.
+        {
+            const HitOverheadSignEvent* lpHitSignEvent =
+                reinterpret_cast<const HitOverheadSignEvent*>(lpEvent);
             if (mModeManager.IsShowtimeGameMode())
             {
-                const HitOverheadSignEvent* lpHitSignEvent =
-                    reinterpret_cast<const HitOverheadSignEvent*>(lpEvent);
                 mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithHitOverheadSign();
 
                 OverheadSignHitAction lHitSignAction;
@@ -245,6 +246,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 lpOutputActionQueue->AddGameAction(lHitSignAction);
             }
             break;
+        }
 
         case E_EVENT_REQUEST_PROP_PROGRESSION:
             // The dispatcher's tail posts the profile's hit props once the walk is done.
@@ -514,9 +516,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             if (IsOnlineFreeBurnLobby(lpStartNetworkGameEvent->meGameMode))
             {
                 const BrnNetwork::NetworkPlayerID lLocalPlayerID = lpStartNetworkGameEvent->GetLocalNetworkPlayerID();
+                s32 liGridPosition;
                 CGS_ASSERT_AT(lpStartNetworkGameEvent->miNumRaceCars > 0, "lpStartNetworkGameEvent->miNumRaceCars > 0", CGS_ARTIST_FILE, 2356);
 
-                for (s32 liGridPosition = 0; liGridPosition < lpStartNetworkGameEvent->miNumRaceCars; ++liGridPosition)
+                for (liGridPosition = 0; liGridPosition < lpStartNetworkGameEvent->miNumRaceCars; ++liGridPosition)
                 {
                     if (lLocalPlayerID == lpStartNetworkGameEvent->GetNetworkPlayerID(liGridPosition))
                     {
@@ -726,12 +729,13 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             // mechanism; the event supplies only the checkpoints.
             if (!mModeManager.IsInGameMode())
             {
+                s32 liLandmarkIndex;
                 StartGameModeParams lStartGameModeParams;
                 lStartGameModeParams.Construct(E_MODE_OFFLINE_RACE,
                                                mLastActiveRaceCarInterface.GetPlayerPosition(),
                                                E_GAMEMODESTARTMECHANISM_DEFAULT);
 
-                for (s32 liLandmarkIndex = 0; liLandmarkIndex < lpAcceptedModeEvent->muNumLandmarks; ++liLandmarkIndex)
+                for (liLandmarkIndex = 0; liLandmarkIndex < lpAcceptedModeEvent->muNumLandmarks; ++liLandmarkIndex)
                 {
                     lStartGameModeParams.AddCheckpoint(lpAcceptedModeEvent->maLandmarkIndices[liLandmarkIndex],
                                                        lpAcceptedModeEvent->mauLandmarkSectionIds[liLandmarkIndex]);
@@ -850,11 +854,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_PERFORM_INVITE:
         {
+            PerformInviteAction lPerformInviteAction;
             const PerformInviteEvent* lpPerformInviteEvent =
                 reinterpret_cast<const PerformInviteEvent*>(lpEvent);
             CGS_ASSERT_AT(lpPerformInviteEvent, "lpPerformInviteEvent", CGS_ARTIST_FILE, 2775);
 
-            PerformInviteAction lPerformInviteAction;
             lPerformInviteAction.mInviteParams = lpPerformInviteEvent->mInviteParams;
             lpOutputActionQueue->AddGameAction(lPerformInviteAction);
             mModeManager.GetScoringSystem()->ClearDisconnectedPlayers();
@@ -863,11 +867,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_INVITE_COMPLETE:
         {
+            InviteCompleteAction lInviteCompleteAction;
             const InviteCompleteEvent* lpInviteCompleteEvent =
                 reinterpret_cast<const InviteCompleteEvent*>(lpEvent);
             CGS_ASSERT_AT(lpInviteCompleteEvent, "lpInviteCompleteEvent", CGS_ARTIST_FILE, 2791);
 
-            InviteCompleteAction lInviteCompleteAction;
             lInviteCompleteAction.mbSuccess = lpInviteCompleteEvent->mbSuccess;
             lpOutputActionQueue->AddGameAction(lInviteCompleteAction);
             break;
@@ -1185,13 +1189,13 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_CHANGE_WORLD_REGION:
         {
+            WorldRegionChangeAction lWorldRegionChangeAction;
             const WorldRegionChangeEvent* lpWorldRegionChangeEvent =
                 reinterpret_cast<const WorldRegionChangeEvent*>(lpEvent);
 
             GetImageManager()->HandleWorldRegionChangeEvent(lpWorldRegionChangeEvent);
 
             // The event's region goes out verbatim as action 112.
-            WorldRegionChangeAction lWorldRegionChangeAction;
             lWorldRegionChangeAction.mNewWorldRegion = lpWorldRegionChangeEvent->mNewWorldRegion;
             lpOutputActionQueue->AddGameAction(lWorldRegionChangeAction);
 
@@ -1695,11 +1699,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CGS_ASSERT_AT(mProgressionManager.GetProgressionData(), "mProgressionManager.GetProgressionData()", CGS_ARTIST_FILE, 3811);
             CGS_ASSERT_AT(mProgressionManager.GetProfile(), "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 3812);
 
+            RivalryOneInDepthAction lRivalInfo;
             const BrnProgression::Rival* lpCurrentRival =
                 mProgressionManager.GetProgressionData()->FindRival(lpRivalRequest->mRivalID);
             CGS_ASSERT_STREAM_AT(lpCurrentRival != 0, "GS: Rival with ID " << lpRivalRequest->mRivalID << " does not exist! \n", CGS_ARTIST_FILE, 3815);
 
-            RivalryOneInDepthAction lRivalInfo;
             lRivalInfo.mId           = lpCurrentRival->GetId();
             lRivalInfo.mCarId        = lpCurrentRival->GetCarId();
             lRivalInfo.meCountyIndex = BrnWorld::WorldRegion::DistrictToCounty(lpCurrentRival->GetDistrict());
@@ -1831,6 +1835,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             const ShowtimeUpdateEvent* lpShowtimeUpdateEvent =
                 reinterpret_cast<const ShowtimeUpdateEvent*>(lpEvent);
+            ShowtimeUpdateAction lShowtimeUpdateAction;
             CGS_ASSERT_AT(lpShowtimeUpdateEvent, "lpShowtimeUpdateEvent", CGS_ARTIST_FILE, 3995);
 
             // A player with no active race car is skipped.
@@ -1841,7 +1846,6 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT,
                        "GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 3999);
 
-            ShowtimeUpdateAction lShowtimeUpdateAction;
             lShowtimeUpdateAction.mNetworkPlayerID      = lpShowtimeUpdateEvent->mPlayerID;
             lShowtimeUpdateAction.meActiveRaceCarIndex  = GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID);
             lShowtimeUpdateAction.miShowtimeScore       = lpShowtimeUpdateEvent->miShowtimeScore;
@@ -1855,27 +1859,26 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 reinterpret_cast<const ShowtimeModeSwitchEvent*>(lpEvent);
             CGS_ASSERT_AT(lpShowtimeModeSwitchEvent, "lpShowtimeModeSwitchEvent", CGS_ARTIST_FILE, 4017);
 
-            if (GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) == ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            if (GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
-                break;
+                CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4021);
+
+                ShowtimeModeSwitchAction lShowtimeModeSwitchAction;   // +0x0D..+0x0F are never written
+                lShowtimeModeSwitchAction.mNetworkPlayerID      = lpShowtimeModeSwitchEvent->mPlayerID;
+                lShowtimeModeSwitchAction.meActiveRaceCarIndex  = GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID);
+                lShowtimeModeSwitchAction.miFinalShowtimeScore  = lpShowtimeModeSwitchEvent->miFinalScore;
+                lShowtimeModeSwitchAction.mbEnteringShowtime    = lpShowtimeModeSwitchEvent->mbEnteringShowtime;
+                lpOutput->GetGameActionQueue()->AddGameAction(lShowtimeModeSwitchAction);
+
+                // The GUI twin carries the same four fields, copied from the action.
+                BrnGui::GuiShowtimeModeSwitch lShowtimeModeSwitch;
+                lShowtimeModeSwitch.mNetworkPlayerID      = lShowtimeModeSwitchAction.mNetworkPlayerID;
+                lShowtimeModeSwitch.meActiveRaceCarIndex  = lShowtimeModeSwitchAction.meActiveRaceCarIndex;
+                lShowtimeModeSwitch.miFinalShowtimeScore  = lShowtimeModeSwitchAction.miFinalShowtimeScore;
+                lShowtimeModeSwitch.mbEnteringShowtime    = lShowtimeModeSwitchAction.mbEnteringShowtime;
+                lpOutput->GetGuiEventQueue()->AddGuiEvent(lShowtimeModeSwitch);
             }
-            CGS_ASSERT_AT(GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID) != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 4021);
-
-            ShowtimeModeSwitchAction lShowtimeModeSwitchAction;   // +0x0D..+0x0F are never written
-            lShowtimeModeSwitchAction.mNetworkPlayerID      = lpShowtimeModeSwitchEvent->mPlayerID;
-            lShowtimeModeSwitchAction.meActiveRaceCarIndex  = GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID);
-            lShowtimeModeSwitchAction.miFinalShowtimeScore  = lpShowtimeModeSwitchEvent->miFinalScore;
-            lShowtimeModeSwitchAction.mbEnteringShowtime    = lpShowtimeModeSwitchEvent->mbEnteringShowtime;
-            lpOutput->GetGameActionQueue()->AddGameAction(lShowtimeModeSwitchAction);
-
-            // The GUI twin carries the same four fields, copied from the action.
-            BrnGui::GuiShowtimeModeSwitch lShowtimeModeSwitch;
-            lShowtimeModeSwitch.mNetworkPlayerID      = lShowtimeModeSwitchAction.mNetworkPlayerID;
-            lShowtimeModeSwitch.meActiveRaceCarIndex  = lShowtimeModeSwitchAction.meActiveRaceCarIndex;
-            lShowtimeModeSwitch.miFinalShowtimeScore  = lShowtimeModeSwitchAction.miFinalShowtimeScore;
-            lShowtimeModeSwitch.mbEnteringShowtime    = lShowtimeModeSwitchAction.mbEnteringShowtime;
-            lpOutput->GetGuiEventQueue()->AddGuiEvent(lShowtimeModeSwitch);
             break;
         }
 
@@ -1914,10 +1917,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             const TrafficCheckingChainEvent* lpTrafficCheckingEvent =
                 reinterpret_cast<const TrafficCheckingChainEvent*>(lpEvent);
+            TrafficCheckingChainAction lTrafficCheckAction;
             CGS_ASSERT_AT(lpTrafficCheckingEvent, "lpTrafficCheckingEvent", CGS_ARTIST_FILE, 4083);
 
             // This one goes to the output buffer's own action queue.
-            TrafficCheckingChainAction lTrafficCheckAction;
             lTrafficCheckAction.miChainSize = lpTrafficCheckingEvent->miChainSize;
             lpOutput->GetGameActionQueue()->AddGameAction(lTrafficCheckAction);
             break;

@@ -2522,79 +2522,82 @@ namespace BrnGui
     {
         typedef CreateMatchOptions O;
 
+        // One record for all rows: every Append takes the same slot (r1+0x50, 0x8248CAC0 ..), the name written before the option.
+        CreateMatchOptions lOption;
+
         // The console clears the table and appends the two game-mode rows twice.
         maOptions.Clear();
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE", O::E_OPTION_GAME_MODE }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_RACE", O::E_OPTION_GAME_MODE_RACE }; maOptions.Append(lOption); }
+        lOption.mpcName = "$ONLINE_GAME_OPTION_MODE"; lOption.meOption = O::E_OPTION_GAME_MODE; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_MODE_RACE"; lOption.meOption = O::E_OPTION_GAME_MODE_RACE; maOptions.Append(lOption);
         maOptions.Clear();
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE", O::E_OPTION_GAME_MODE }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_RACE", O::E_OPTION_GAME_MODE_RACE }; maOptions.Append(lOption); }
+        lOption.mpcName = "$ONLINE_GAME_OPTION_MODE"; lOption.meOption = O::E_OPTION_GAME_MODE; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_MODE_RACE"; lOption.meOption = O::E_OPTION_GAME_MODE_RACE; maOptions.Append(lOption);
 
         if (BrnResource::g_DLCFeatureAvailability.IsFeatureEnabled(KI_DLC_FEATURE_ONLINE_STUNT_MODES))
         {
-            { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_STUNT", O::E_OPTION_GAME_MODE_STUNT }; maOptions.Append(lOption); }
-            { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_STUNT_FREE_FOR_ALL", O::E_OPTION_GAME_MODE_STUNT_FREE_FOR_ALL }; maOptions.Append(lOption); }
-            { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_MODE_STUNT_COOP", O::E_OPTION_GAME_MODE_STUNT_COOP }; maOptions.Append(lOption); }
+            lOption.mpcName = "$ONLINE_GAME_OPTION_MODE_STUNT"; lOption.meOption = O::E_OPTION_GAME_MODE_STUNT; maOptions.Append(lOption);
+            lOption.mpcName = "$ONLINE_GAME_OPTION_MODE_STUNT_FREE_FOR_ALL"; lOption.meOption = O::E_OPTION_GAME_MODE_STUNT_FREE_FOR_ALL; maOptions.Append(lOption);
+            lOption.mpcName = "$ONLINE_GAME_OPTION_MODE_STUNT_COOP"; lOption.meOption = O::E_OPTION_GAME_MODE_STUNT_COOP; maOptions.Append(lOption);
         }
 
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE", O::E_OPTION_VEHICLE_CHOICE }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_FREE", O::E_OPTION_VEHICLE_CHOICE_FREE }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_HOST", O::E_OPTION_VEHICLE_CHOICE_HOST }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS", O::E_OPTION_VEHICLE_CLASS }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_1", O::E_OPTION_VEHICLE_CLASS_1 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_5", O::E_OPTION_VEHICLE_CLASS_2 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_4", O::E_OPTION_VEHICLE_CLASS_3 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_3", O::E_OPTION_VEHICLE_CLASS_4 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_2", O::E_OPTION_VEHICLE_CLASS_5 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_VEHICLE_CLASS_6", O::E_OPTION_VEHICLE_CLASS_6 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_ROUNDS", O::E_OPTION_ROUNDS }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "1", O::E_OPTION_ROUNDS_1 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "2", O::E_OPTION_ROUNDS_2 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "3", O::E_OPTION_ROUNDS_3 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "4", O::E_OPTION_ROUNDS_4 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "5", O::E_OPTION_ROUNDS_5 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_ROUNDS", O::E_OPTION_ROUNDS_EVEN }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "2", O::E_OPTION_ROUNDS_2 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "4", O::E_OPTION_ROUNDS_4 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "6", O::E_OPTION_ROUNDS_6 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "8", O::E_OPTION_ROUNDS_8 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "10", O::E_OPTION_ROUNDS_10 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_RED_TEAM", O::E_OPTION_INFINITE_BOOST }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_INFINITE_BOOST", O::E_OPTION_INFINITE_BOOST_ON }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_NORMAL_BOOST", O::E_OPTION_INFINITE_BOOST_OFF }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TRAFFIC", O::E_OPTION_TRAFFIC }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_ON", O::E_OPTION_TRAFFIC_ON }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_OFF", O::E_OPTION_TRAFFIC_OFF }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TRAF_CHK", O::E_OPTION_TRAFFIC_CHECKING }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_ON", O::E_OPTION_TRAFFIC_CHECKING_ON }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$GENERAL_OPTION_OFF", O::E_OPTION_TRAFFIC_CHECKING_OFF }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST", O::E_OPTION_BOOST_TYPE }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B1", O::E_OPTION_BOOST_TYPE_NORMAL }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B2", O::E_OPTION_BOOST_TYPE_DANAGER }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B3", O::E_OPTION_BOOST_TYPE_AGGRESSION }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_BOOST_B4", O::E_OPTION_BOOST_TYPE_STUNT }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT", O::E_OPTION_RUNNER_CRASH_LIMIT }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_1", O::E_OPTION_RUNNER_CRASH_LIMIT_1 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_2", O::E_OPTION_RUNNER_CRASH_LIMIT_2 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_3", O::E_OPTION_RUNNER_CRASH_LIMIT_3 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_4", O::E_OPTION_RUNNER_CRASH_LIMIT_4 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_5", O::E_OPTION_RUNNER_CRASH_LIMIT_5 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_CR_LIMIT_N", O::E_OPTION_RUNNER_CRASH_LIMIT_NEVER }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT", O::E_OPTION_TIME_LIMIT }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT_10", O::E_OPTION_TIME_LIMIT_10 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT_20", O::E_OPTION_TIME_LIMIT_20 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "$ONLINE_GAME_OPTION_TIME_LIMIT_30", O::E_OPTION_TIME_LIMIT_30 }; maOptions.Append(lOption); }
-        { const CreateMatchOptions lOption = { "", O::E_OPTION_TERMINATOR }; maOptions.Append(lOption); }
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CHOICE"; lOption.meOption = O::E_OPTION_VEHICLE_CHOICE; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_FREE"; lOption.meOption = O::E_OPTION_VEHICLE_CHOICE_FREE; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CHOICE_HOST"; lOption.meOption = O::E_OPTION_VEHICLE_CHOICE_HOST; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS_1"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS_1; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS_5"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS_2; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS_4"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS_3; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS_3"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS_4; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS_2"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS_5; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_VEHICLE_CLASS_6"; lOption.meOption = O::E_OPTION_VEHICLE_CLASS_6; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_ROUNDS"; lOption.meOption = O::E_OPTION_ROUNDS; maOptions.Append(lOption);
+        lOption.mpcName = "1"; lOption.meOption = O::E_OPTION_ROUNDS_1; maOptions.Append(lOption);
+        lOption.mpcName = "2"; lOption.meOption = O::E_OPTION_ROUNDS_2; maOptions.Append(lOption);
+        lOption.mpcName = "3"; lOption.meOption = O::E_OPTION_ROUNDS_3; maOptions.Append(lOption);
+        lOption.mpcName = "4"; lOption.meOption = O::E_OPTION_ROUNDS_4; maOptions.Append(lOption);
+        lOption.mpcName = "5"; lOption.meOption = O::E_OPTION_ROUNDS_5; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_ROUNDS"; lOption.meOption = O::E_OPTION_ROUNDS_EVEN; maOptions.Append(lOption);
+        lOption.mpcName = "2"; lOption.meOption = O::E_OPTION_ROUNDS_2; maOptions.Append(lOption);
+        lOption.mpcName = "4"; lOption.meOption = O::E_OPTION_ROUNDS_4; maOptions.Append(lOption);
+        lOption.mpcName = "6"; lOption.meOption = O::E_OPTION_ROUNDS_6; maOptions.Append(lOption);
+        lOption.mpcName = "8"; lOption.meOption = O::E_OPTION_ROUNDS_8; maOptions.Append(lOption);
+        lOption.mpcName = "10"; lOption.meOption = O::E_OPTION_ROUNDS_10; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_RED_TEAM"; lOption.meOption = O::E_OPTION_INFINITE_BOOST; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_INFINITE_BOOST"; lOption.meOption = O::E_OPTION_INFINITE_BOOST_ON; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_NORMAL_BOOST"; lOption.meOption = O::E_OPTION_INFINITE_BOOST_OFF; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_TRAFFIC"; lOption.meOption = O::E_OPTION_TRAFFIC; maOptions.Append(lOption);
+        lOption.mpcName = "$GENERAL_OPTION_ON"; lOption.meOption = O::E_OPTION_TRAFFIC_ON; maOptions.Append(lOption);
+        lOption.mpcName = "$GENERAL_OPTION_OFF"; lOption.meOption = O::E_OPTION_TRAFFIC_OFF; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_TRAF_CHK"; lOption.meOption = O::E_OPTION_TRAFFIC_CHECKING; maOptions.Append(lOption);
+        lOption.mpcName = "$GENERAL_OPTION_ON"; lOption.meOption = O::E_OPTION_TRAFFIC_CHECKING_ON; maOptions.Append(lOption);
+        lOption.mpcName = "$GENERAL_OPTION_OFF"; lOption.meOption = O::E_OPTION_TRAFFIC_CHECKING_OFF; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_BOOST"; lOption.meOption = O::E_OPTION_BOOST_TYPE; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_BOOST_B1"; lOption.meOption = O::E_OPTION_BOOST_TYPE_NORMAL; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_BOOST_B2"; lOption.meOption = O::E_OPTION_BOOST_TYPE_DANAGER; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_BOOST_B3"; lOption.meOption = O::E_OPTION_BOOST_TYPE_AGGRESSION; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_BOOST_B4"; lOption.meOption = O::E_OPTION_BOOST_TYPE_STUNT; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT_1"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT_1; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT_2"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT_2; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT_3"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT_3; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT_4"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT_4; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT_5"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT_5; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_CR_LIMIT_N"; lOption.meOption = O::E_OPTION_RUNNER_CRASH_LIMIT_NEVER; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_TIME_LIMIT"; lOption.meOption = O::E_OPTION_TIME_LIMIT; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_TIME_LIMIT_10"; lOption.meOption = O::E_OPTION_TIME_LIMIT_10; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_TIME_LIMIT_20"; lOption.meOption = O::E_OPTION_TIME_LIMIT_20; maOptions.Append(lOption);
+        lOption.mpcName = "$ONLINE_GAME_OPTION_TIME_LIMIT_30"; lOption.meOption = O::E_OPTION_TIME_LIMIT_30; maOptions.Append(lOption);
+        lOption.mpcName = ""; lOption.meOption = O::E_OPTION_TERMINATOR; maOptions.Append(lOption);
     }
 
     // ================================================================================
