@@ -2214,9 +2214,7 @@ int* NFSMixMap::GetObjectPtr(int liSfxID, bool lbUsedB, bool lbHackInit)
         if (!lbFound)
         {
             ++m_nAssignedDMixIOBlocks;
-            Nicotine::DMixIO** lppIO = m_pDMixIOObj + li;
-            int* lpBlock = GetNextInputBlock(true);
-            (*lppIO)->m_pDMixInputBlock = lpBlock;
+            m_pDMixIOObj[li]->m_pDMixInputBlock = GetNextInputBlock(true);
             m_pDMixIOObj[li]->SetDMixID(luID);
             mpMixerInterface->ConnectDMixIO(m_pDMixIOObj[li]);
         }

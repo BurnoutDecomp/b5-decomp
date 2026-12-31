@@ -59,7 +59,7 @@ s32 Pcm16LittleDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer,
     }
 
     const s16 *pEncodedSample = reinterpret_cast<const s16 *>(pThis->mpSrc);
-    const u8 numChannels = pThis->mucChannelCount;
+    const u32 numChannels = pThis->mucChannelCount;
     for (u32 channel = 0; channel < numChannels; channel++)
     {
         const s16 *pSrc = pEncodedSample + channel;

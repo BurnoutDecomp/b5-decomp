@@ -105,17 +105,19 @@ namespace Snd
             }
             else
             {
-                const int filter = *xap->psrc >> 4;
+                // One index for both nibbles of the header byte (the name is ours): ARTIST gives them one register rank,
+                // 0x82B808A4 .. 0x82B808C0.
+                int index = *xap->psrc >> 4;
                 xap->numframes -= 28;
-                const float c1 = xafilterf[0][filter];
-                const float c2 = xafilterf[1][filter];
-                const int shift = *xap->psrc++ & 0xF;
+                const float c1 = xafilterf[0][index];
+                const float c2 = xafilterf[1][index];
+                index = *xap->psrc++ & 0xF;
                 for (int i = 0; i < 14; ++i)
                 {
                     const int hi = xap->psrc[i] >> 4;
                     const int lo = xap->psrc[i] & 0xF;
-                    xap->pdst[0] = xap->pdst[-2] * c2 + xatablef[shift][hi] + xap->pdst[-1] * c1;
-                    xap->pdst[1] = xap->pdst[-1] * c2 + xatablef[shift][lo] + xap->pdst[0] * c1;
+                    xap->pdst[0] = xap->pdst[-2] * c2 + xatablef[index][hi] + xap->pdst[-1] * c1;
+                    xap->pdst[1] = xap->pdst[-1] * c2 + xatablef[index][lo] + xap->pdst[0] * c1;
                     xap->pdst += 2;
                 }
                 xap->psrc += 14;
