@@ -316,19 +316,22 @@ void GinsuPlayer::GinsuSynthData::DecodeBlock(int aiBlock, bool abUseOldData, Sy
     mSample[0] = static_cast<f32>((lpRecord[0] & 0xF0) + (static_cast<s8>(lpRecord[1]) << 8));
     mSample[1] = static_cast<f32>((lpRecord[2] & 0xF0) + (static_cast<s8>(lpRecord[3]) << 8));
 
-    const f32 lfCoef0 = gaafPredictorCoefficients[0][lpRecord[0] & 0x0F];
-    const f32 lfCoef1 = gaafPredictorCoefficients[1][lpRecord[0] & 0x0F];
-    const int liShift = (lpRecord[2] & 0x0F) << 4;
+    // The low nibble of byte 0 picks the predictor pair, the low nibble of byte 2 the codebook row.
+    const int liPredictor = lpRecord[0] & 0x0F;
+    const int liShift = lpRecord[2] & 0x0F;
+    const f32 lfCoef0 = gaafPredictorCoefficients[0][liPredictor];
+    const f32 lfCoef1 = gaafPredictorCoefficients[1][liPredictor];
     lpRecord += 4;
 
     f32 *lpSample = &mSample[2];
     for (int liByte = 0; liByte < 15; ++liByte)
     {
-        const u8 luCode = lpRecord[liByte];
+        const int liHigh = lpRecord[liByte] >> 4;
+        const int liLow = lpRecord[liByte] & 0x0F;
         lpSample[0] = lpSample[-1] * lfCoef0 + lpSample[-2] * lfCoef1
-                    + gafResidualCodebook[(luCode >> 4) + liShift];
+                    + gafResidualCodebook[(liShift << 4) + liHigh];
         lpSample[1] = lpSample[0] * lfCoef0 + lpSample[-1] * lfCoef1
-                    + gafResidualCodebook[liShift + (luCode & 0x0F)];
+                    + gafResidualCodebook[(liShift << 4) + liLow];
         lpSample += 2;
     }
 }

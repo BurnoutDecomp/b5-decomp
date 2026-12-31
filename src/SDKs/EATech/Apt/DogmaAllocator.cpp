@@ -367,7 +367,8 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
         }
         else
         {
-            nFreeSize = nAllocatedSize + OutsideAllocationT::GetStructOverHead();
+            // The block handed to the system starts at its list node (sum in front of the lock, ARTIST 0x82AE1370).
+            const size_t nOutsideSize = nAllocatedSize + OutsideAllocationT::GetStructOverHead();
 
             while (!gDogmaLockOutsideList.SetValueConditional(1, 0)) {}
             pNowFree = OutsideAllocationT::GetStructPointerFromReturnedPointer(pNowFree);
@@ -380,6 +381,7 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
                 mpFirstOutSideAllocation = pNode->pNext;
             gDogmaLockOutsideList.SetValue(0);
 
+            nFreeSize = nOutsideSize;
         }
         gAptFuncs.pfnMemFreeSize(pNowFree, nFreeSize);
         return false;
