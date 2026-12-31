@@ -161,7 +161,7 @@ void ScalarReconInter_Xenon(unsigned char* __restrict ReconPtr, unsigned char* _
 }
 
 // Destination = 128 + residual, saturated (intra block).
-void ScalarReconIntra_Xenon(unsigned char* __restrict ReconPtr, const short* __restrict ChangePtr, unsigned int LineStep)
+void ScalarReconIntra_Xenon(unsigned char* __restrict ReconPtr, unsigned short* __restrict ChangePtr, unsigned int LineStep)
 {
     unsigned char* pDest = ReconPtr;   // local of the debug data
     __vector4 lRow0, lRow1;
@@ -268,7 +268,7 @@ void ScalarReconIntra_Xenon(unsigned char* __restrict ReconPtr, const short* __r
 }
 
 // Destination = 16-bit prediction + residual, saturated.
-void ReconBlock_Xenon(const short* __restrict SrcPtr, const short* __restrict ChangePtr, unsigned char* __restrict DestPtr, unsigned int LineStep)
+void ReconBlock_Xenon(short* __restrict SrcPtr, short* __restrict ChangePtr, unsigned char* __restrict DestPtr, unsigned int LineStep)
 {
     __vector4 laRow[3];
     const __vector4* lapRow[2];   // prediction, residual
@@ -388,10 +388,10 @@ void ReconBlock_Xenon(const short* __restrict SrcPtr, const short* __restrict Ch
 
 // Horizontal pass of the 2-D filter: OutputHeight rows of eight rounded floats (two 16-byte halves
 // per row). The pixel step and output width are fixed at 1 and 8.
-void FilterBlock2dBil_FirstPass_Xenon(const unsigned char* __restrict SrcPtr, float* __restrict OutputPtr,
+void FilterBlock2dBil_FirstPass_Xenon(unsigned char* __restrict SrcPtr, int* __restrict OutputPtr,
                                       unsigned int SrcPixelsPerLine, unsigned int /*PixelStep*/,
                                       unsigned int OutputHeight, unsigned int /*OutputWidth*/,
-                                      const float* __restrict VpFilter)
+                                      int* __restrict VpFilter)
 {
     __vector4* __restrict lpOutput = reinterpret_cast<__vector4*>(OutputPtr);
     const __vector4 lTaps = *reinterpret_cast<const __vector4*>(VpFilter);
@@ -419,9 +419,9 @@ void FilterBlock2dBil_FirstPass_Xenon(const unsigned char* __restrict SrcPtr, fl
 
 // One-dimensional filter between each row and the row PixelStep bytes on, to 16-bit pixels. The
 // output width is fixed at 8.
-void FilterBlock1dBilV_Xenon(const unsigned char* __restrict SrcPtr, short* __restrict OutputPtr, unsigned int SrcPixelsPerLine,
+void FilterBlock1dBilV_Xenon(unsigned char* __restrict SrcPtr, unsigned short* __restrict OutputPtr, unsigned int SrcPixelsPerLine,
                              unsigned int PixelStep, unsigned int OutputHeight, unsigned int /*OutputWidth*/,
-                             const float* __restrict VpFilter)
+                             int* __restrict VpFilter)
 {
     const __vector4 lTaps = *reinterpret_cast<const __vector4*>(VpFilter);
     const __vector4 lTap0 = __vspltw(lTaps, 0);
@@ -448,8 +448,8 @@ void FilterBlock1dBilV_Xenon(const unsigned char* __restrict SrcPtr, short* __re
 
 // The horizontal filter alone, to 16-bit pixels, then the vertical pass of the 2-D filter (floats two rows apart) and the 2-D filter.
 // Names and parameters are the audio debug data's; ARTIST expands all three into FilterBlock_Xenon (0x82B5CB20, 0x82B5CC18, 0x82B5CC48).
-static inline void FilterBlock1dBilH_Xenon(const unsigned char* __restrict SrcPtr, short* __restrict OutputPtr, unsigned int SrcPixelsPerLine, unsigned int /*PixelStep*/, unsigned int OutputHeight,
-                                    unsigned int /*OutputWidth*/, const float* __restrict Filter)
+static inline void FilterBlock1dBilH_Xenon(unsigned char* __restrict SrcPtr, unsigned short* __restrict OutputPtr, unsigned int SrcPixelsPerLine, unsigned int /*PixelStep*/, unsigned int OutputHeight,
+                                    unsigned int /*OutputWidth*/, int* __restrict Filter)
 {
     const __vector4 lTaps = *reinterpret_cast<const __vector4*>(Filter);
     const __vector4 lTap0 = __vspltw(lTaps, 0);
@@ -473,8 +473,8 @@ static inline void FilterBlock1dBilH_Xenon(const unsigned char* __restrict SrcPt
     }
 }
 
-static inline void FilterBlock2dBil_SecondPass_Xenon(const float* __restrict SrcPtr, short* __restrict OutputPtr, unsigned int SrcPixelsPerLine, unsigned int PixelStep, unsigned int OutputHeight,
-                                    unsigned int /*OutputWidth*/, const float* __restrict Filter)
+static inline void FilterBlock2dBil_SecondPass_Xenon(int* __restrict SrcPtr, unsigned short* __restrict OutputPtr, unsigned int SrcPixelsPerLine, unsigned int PixelStep, unsigned int OutputHeight,
+                                    unsigned int /*OutputWidth*/, int* __restrict Filter)
 {
     const __vector4 lTaps = *reinterpret_cast<const __vector4*>(Filter);
     const __vector4 lTap0 = __vspltw(lTaps, 0);
@@ -491,8 +491,8 @@ static inline void FilterBlock2dBil_SecondPass_Xenon(const float* __restrict Src
     }
 }
 
-static inline void FilterBlock2dBil_Xenon(const unsigned char* __restrict SrcPtr, short* __restrict OutputPtr, unsigned int SrcPixelsPerLine,
-                                   const float* __restrict HFilter, const float* __restrict VFilter, float* __restrict TempBufferPtr)
+static inline void FilterBlock2dBil_Xenon(unsigned char* __restrict SrcPtr, unsigned short* __restrict OutputPtr, unsigned int SrcPixelsPerLine,
+                                   int* __restrict HFilter, int* __restrict VFilter, int* __restrict TempBufferPtr)
 {
     FilterBlock2dBil_FirstPass_Xenon(SrcPtr, TempBufferPtr, SrcPixelsPerLine, 1, 9, 8, HFilter);
     FilterBlock2dBil_SecondPass_Xenon(TempBufferPtr, OutputPtr, 8, 8, 8, 8, VFilter);
@@ -500,8 +500,8 @@ static inline void FilterBlock2dBil_Xenon(const unsigned char* __restrict SrcPtr
 
 // Bilinear 8x8 prediction between two reference pointers one pixel, one line or one diagonal step
 // apart, to 16-bit pixels; ModX / ModY select the eighth-pel taps.
-void FilterBlock_Xenon(const unsigned char* __restrict ReconPtr1, const unsigned char* __restrict ReconPtr2, short* __restrict ReconRefPtr,
-                       unsigned int PixelsPerLine, int ModX, int ModY, int /*UseBicubic*/, float* __restrict TmpBuffer)
+void FilterBlock_Xenon(unsigned char* __restrict ReconPtr1, unsigned char* __restrict ReconPtr2, unsigned short* __restrict ReconRefPtr,
+                       unsigned int PixelsPerLine, int ModX, int ModY, int /*UseBicubic*/, int* __restrict TmpBuffer)
 {
     const int liDiff = ReconPtr2 - ReconPtr1;
 
@@ -516,7 +516,7 @@ void FilterBlock_Xenon(const unsigned char* __restrict ReconPtr1, const unsigned
 
     if (liDiff == 1)
     {
-        FilterBlock1dBilH_Xenon(ReconPtr1, ReconRefPtr, PixelsPerLine, 1, 8, 8, VP6_BilinearFiltersXenon[ModX]);
+        FilterBlock1dBilH_Xenon(ReconPtr1, ReconRefPtr, PixelsPerLine, 1, 8, 8, reinterpret_cast<int*>(const_cast<float*>(VP6_BilinearFiltersXenon[ModX])));
     }
     else
     {
@@ -524,7 +524,7 @@ void FilterBlock_Xenon(const unsigned char* __restrict ReconPtr1, const unsigned
         {
             __dcbt(PixelsPerLine * 8, ReconPtr1);
             __dcbt(PixelsPerLine * 8 + 16, ReconPtr1);
-            FilterBlock1dBilV_Xenon(ReconPtr1, ReconRefPtr, PixelsPerLine, PixelsPerLine, 8, 8, VP6_BilinearFiltersXenon[ModY]);
+            FilterBlock1dBilV_Xenon(ReconPtr1, ReconRefPtr, PixelsPerLine, PixelsPerLine, 8, 8, reinterpret_cast<int*>(const_cast<float*>(VP6_BilinearFiltersXenon[ModY])));
         }
         else
         {
@@ -532,8 +532,8 @@ void FilterBlock_Xenon(const unsigned char* __restrict ReconPtr1, const unsigned
             __dcbt(PixelsPerLine * 8 + 16, ReconPtr1);
             if (liDiff == static_cast<int>(PixelsPerLine - 1))
                 --ReconPtr1;
-            FilterBlock2dBil_Xenon(ReconPtr1, ReconRefPtr, PixelsPerLine, VP6_BilinearFiltersXenon[ModX],
-                                   VP6_BilinearFiltersXenon[ModY], TmpBuffer);
+            FilterBlock2dBil_Xenon(ReconPtr1, ReconRefPtr, PixelsPerLine, reinterpret_cast<int*>(const_cast<float*>(VP6_BilinearFiltersXenon[ModX])),
+                                   reinterpret_cast<int*>(const_cast<float*>(VP6_BilinearFiltersXenon[ModY])), TmpBuffer);
         }
     }
 }
