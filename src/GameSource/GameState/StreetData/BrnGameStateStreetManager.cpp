@@ -1571,7 +1571,7 @@ namespace BrnGameState
 
         f32 lfMaxForwardness = 0.0f;
         s32 liPortalIndex;
-        s32 liCornerIndex;
+        s32 liCornerIndex = 0;   // DWARF :671. Nothing reads this 0 and no build shows it: ARTIST's operand order needs a start value
 
         f32 lfStickyTime;
         f32 lfMaxDot;

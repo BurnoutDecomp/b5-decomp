@@ -102,6 +102,13 @@ public:
         z = lZ;
     }
 
+    template <typename U> explicit Vector3Template(const Vector3Template<U>& v)
+    {
+        x = static_cast<Type>(v.x);
+        y = static_cast<Type>(v.y);
+        z = static_cast<Type>(v.z);
+    }
+
     // DecFIGS fpu/vector3.h:69 declares the copy assignment (the dump prints the <double> instance of the same
     // template): a lane-by-lane copy through the FPU, like Vector2Template's above and this type's scalar copy
     // constructor. World's JumpStateMachine::OnDetermineNextState call list names

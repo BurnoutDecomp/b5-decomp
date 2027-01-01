@@ -94,7 +94,7 @@ namespace fpu
     template <class T>
     inline T MagnitudeRecip(const Vector3Template<T>& vec)
     {
-        return static_cast<T>(1) / Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z());
+        return static_cast<T>(1) / Sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
     }
 
     // vector3_operation.h:206 -- the cross product (ARTIST CgsGraphics::Camera::LookAt 0x827F95A8..0x827F95BC).
@@ -114,7 +114,7 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> Mult(const Vector3Template<T>& vec, T scale)
     {
-        const Vector3Template<T> r(vec.X() * scale, vec.Y() * scale, vec.Z() * scale);
+        const Vector3Template<T> r(vec.x * scale, vec.y * scale, vec.z * scale);
         return r;
     }
 
@@ -130,7 +130,7 @@ namespace fpu
     template <class T>
     inline T Dot(const Vector3Template<T>& a, const Vector3Template<T>& b)
     {
-        return a.X() * b.X() + a.Y() * b.Y() + a.Z() * b.Z();
+        return a.x * b.x + a.y * b.y + a.z * b.z;
     }
 
     // The per-lane clamp and the exact comparison (fpu/vector3_operation.h in the SDK). ARTIST inlines both in

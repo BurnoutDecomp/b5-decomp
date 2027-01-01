@@ -795,9 +795,13 @@ void NFSMixMap::UpdateEvtMixCtls()
                 UpdateADSREvent(lpProc);
                 break;
             // ARTIST's table 0x82B4C390 has five entries: 2 and 4 lead behind the switch. A table that long means that
-            // type 4 had a statement of its own here, which left no code; no build says which.
+            // type 4 had a statement of its own here, which left no code; no build says which. This one only takes its place.
             case 2:
+                break;
             case 4:
+                {
+                    stEvtMixCtlUniqueData* lpUniqueData = lpProc->pData_U;
+                }
                 break;
             }
 

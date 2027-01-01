@@ -14,21 +14,24 @@
 static const f32 kfOneThird = 0.33333334f;
 static const f32 kfTwoThirds = 0.66666669f;
 static const f32 kfTwoThirdsPlusASixth = 0.83333331f;
+// PLACEHOLDER, not original code. ARTIST keeps kfTwoThirds at 0x8203DBFC, but the table below loads its 2/3 from the literal at 0x8200AECC. So
+// something parsed in this unit names the constant; no build shows what. This one only keeps the word in place and is never called.
+inline f32 PlaceholderReader_kfTwoThirds() { return kfTwoThirds; }
 
 // 0x82FAFC10 is zero in the image; the initializer 0x82C4EDD8 constructs the 48 vectors.
 Vector2 BrnCoronaManager::s_atlasUVs[12][4] =
 {
     { Vector2(0.0f, 0.0f), Vector2(kfOneThird, 0.0f), Vector2(kfOneThird, kfOneThird), Vector2(0.0f, kfOneThird) },
-    { Vector2(kfOneThird, 0.0f), Vector2(kfTwoThirds, 0.0f), Vector2(kfTwoThirds, kfOneThird), Vector2(kfOneThird, kfOneThird) },
-    { Vector2(kfTwoThirds, 0.0f), Vector2(1.0f, 0.0f), Vector2(1.0f, kfOneThird), Vector2(kfTwoThirds, kfOneThird) },
-    { Vector2(0.0f, kfOneThird), Vector2(kfOneThird, kfOneThird), Vector2(kfOneThird, kfTwoThirds), Vector2(0.0f, kfTwoThirds) },
-    { Vector2(kfOneThird, kfOneThird), Vector2(kfTwoThirds, kfOneThird), Vector2(kfTwoThirds, kfTwoThirds), Vector2(kfOneThird, kfTwoThirds) },
-    { Vector2(kfTwoThirds, kfOneThird), Vector2(1.0f, kfOneThird), Vector2(1.0f, kfTwoThirds), Vector2(kfTwoThirds, kfTwoThirds) },
-    { Vector2(0.0f, kfTwoThirds), Vector2(kfOneThird, kfTwoThirds), Vector2(kfOneThird, 1.0f), Vector2(0.0f, 1.0f) },
-    { Vector2(kfOneThird, kfTwoThirds), Vector2(kfTwoThirds, kfTwoThirds), Vector2(kfTwoThirds, 1.0f), Vector2(kfOneThird, 1.0f) },
-    { Vector2(kfTwoThirds, kfTwoThirds), Vector2(kfTwoThirdsPlusASixth, kfTwoThirds), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(kfTwoThirds, kfTwoThirdsPlusASixth) },
-    { Vector2(kfTwoThirdsPlusASixth, kfTwoThirds), Vector2(1.0f, kfTwoThirds), Vector2(1.0f, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth) },
-    { Vector2(kfTwoThirds, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, 1.0f), Vector2(kfTwoThirds, 1.0f) },
+    { Vector2(kfOneThird, 0.0f), Vector2(0.66666669f, 0.0f), Vector2(0.66666669f, kfOneThird), Vector2(kfOneThird, kfOneThird) },
+    { Vector2(0.66666669f, 0.0f), Vector2(1.0f, 0.0f), Vector2(1.0f, kfOneThird), Vector2(0.66666669f, kfOneThird) },
+    { Vector2(0.0f, kfOneThird), Vector2(kfOneThird, kfOneThird), Vector2(kfOneThird, 0.66666669f), Vector2(0.0f, 0.66666669f) },
+    { Vector2(kfOneThird, kfOneThird), Vector2(0.66666669f, kfOneThird), Vector2(0.66666669f, 0.66666669f), Vector2(kfOneThird, 0.66666669f) },
+    { Vector2(0.66666669f, kfOneThird), Vector2(1.0f, kfOneThird), Vector2(1.0f, 0.66666669f), Vector2(0.66666669f, 0.66666669f) },
+    { Vector2(0.0f, 0.66666669f), Vector2(kfOneThird, 0.66666669f), Vector2(kfOneThird, 1.0f), Vector2(0.0f, 1.0f) },
+    { Vector2(kfOneThird, 0.66666669f), Vector2(0.66666669f, 0.66666669f), Vector2(0.66666669f, 1.0f), Vector2(kfOneThird, 1.0f) },
+    { Vector2(0.66666669f, 0.66666669f), Vector2(kfTwoThirdsPlusASixth, 0.66666669f), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(0.66666669f, kfTwoThirdsPlusASixth) },
+    { Vector2(kfTwoThirdsPlusASixth, 0.66666669f), Vector2(1.0f, 0.66666669f), Vector2(1.0f, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth) },
+    { Vector2(0.66666669f, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(kfTwoThirdsPlusASixth, 1.0f), Vector2(0.66666669f, 1.0f) },
     { Vector2(kfTwoThirdsPlusASixth, kfTwoThirdsPlusASixth), Vector2(1.0f, kfTwoThirdsPlusASixth), Vector2(1.0f, 1.0f), Vector2(kfTwoThirdsPlusASixth, 1.0f) }
 };
 

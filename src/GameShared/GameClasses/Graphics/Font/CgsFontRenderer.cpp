@@ -337,8 +337,9 @@ namespace CgsGraphics
     // bool local and the plain submit is the `!lbEmboss` arm; the colour scales are computed before the gradient test. The pairs are
     // read through GetX() / GetY() (the PS3 forms the address of mv2TopLeft, mv2BottomRight, mStart and mDimensionsUV first and loads
     // at 0 / 4 from it, 0xAD99E0, 0xAD9A3C, 0xADA588). The product of lfOffsetX and the cursor's step stand in the PS3's order
-    // (0xADA494..0xADA4C0, 0xADABAC..0xADABBC, no fast maths there). OPEN: ARTIST reloads lpFontChar before the two gradient colours and
-    // the alternate colour behind the `dcbzl` (0x82800678, 0x82801888), ours after them.
+    // (0xADA494..0xADA4C0, 0xADABAC..0xADABBC, no fast maths there). lpFontChar starts as NULL in both: ARTIST reloads it before the
+    // two gradient colours and the alternate colour behind the `dcbzl` (0x82800678, 0x82801888), the order of their first values. Nothing
+    // reads the NULL, and no build shows it.
     void TextRenderer::RenderStringInternal(const TextObject& lTextObject, EImRenderingType leRenderingType)
     {
         using CgsResource::CgsUtf8;
@@ -361,7 +362,7 @@ namespace CgsGraphics
         Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
         Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
         f32 lfProportionalWidth = (lTextObject.mv2BottomRight.GetX() - lTextObject.mv2TopLeft.GetX()) / lfCurrentFontHeight;
-        const FontChar* lpFontChar;
+        const FontChar* lpFontChar = NULL;
         Im2dVertex* lpVerts;
         const CgsUtf8* lpUtf8StringEnd = NULL;
         RGBA lGradientColour1 = lTextObject.mGradientColour1;
@@ -680,7 +681,7 @@ namespace CgsGraphics
         Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
         Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
         f32 lfProportionalWidth = (lTextObject.mv2BottomRight.GetX() - lTextObject.mv2TopLeft.GetX()) / lfCurrentFontHeight;
-        const FontChar* lpFontChar;
+        const FontChar* lpFontChar = NULL;
         Im2dVertex* lpVerts;
         const CgsUtf8* lpUtf8StringEnd = NULL;
         RGBA lGradientColour1 = lTextObject.mGradientColour1;

@@ -74,6 +74,13 @@
 //
 // ============================================================================
 
+// DWARF EffectsModule.cpp:95; ARTIST 0x8200DD00 (80.0).
+static const f32 kfNumParticlePerSecond = 80.0f;
+// PLACEHOLDER, not original code. ARTIST's start-up code of this unit reads every 80.0 through kfNumParticlePerSecond (KF_RAM_SLOW_PLAYER's
+// 0x82C49B80, gSparkShowerControllerShowtimeBounce's 0x82C4A260). The compiler does that only when a compiled function reads the constant; the
+// linker then dropped that function, and no build shows it. This one only takes its place: it is never called and does not reach the image.
+namespace BrnEffects { f32 PlaceholderReader_kfNumParticlePerSecond_Compiled() { return kfNumParticlePerSecond; } }
+
 // DWARF EffectsModule.cpp:97, at global scope; ParticleModule.cpp reads it through the unity. CRT slot 0x82CD02CC, initializer 0x82C4A228: three lanes of 0.15
 // (0x82004E58) into 0x82FAB950, read by ParticleModule::HandleSpawnSparksAlongLineEvent (0x8229A32C).
 const rw::math::vpu::Vector3 kvPositionOffset(0.15f, 0.15f, 0.15f);
@@ -128,9 +135,7 @@ namespace
     bool           sbRestartEffects = false;     // byte_82FAB694 (RestartEffects raises, HandleQADebugTests consumes)
 
     // flt_82001CC0 -- the 0.0f the timer branch loads when the sim timer is not running.
-    // PrepareResources @0x8229D8A8: the five default tint weights (flt_8200DD40 == 0.2f) and
-    // the default blend count (`li r9, 5`).
-    const int KI_DEFAULT_TINT_BLEND_NUMBER = 5;
+    // PrepareResources @0x8229D8A8: the five default tint weights (flt_8200DD40 == 0.2f).
 
     // HandleConvoySlipStream @0x822926F8 loads off_82CDAE44 -> 0x8200D8C8.
     // Its hash 0x95B0EBB3 is in PARTICLES.BUNDLE; the old Instances/... path was not.
@@ -937,7 +942,7 @@ bool EffectsModule::PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer)
                 static_cast<rw::graphics::postfx::ColourCube*>(cubeResourceHandle.GetResource()->GetMemoryResource());
 
             BrnPostFx& lPostFx = msPostFx;
-            lPostFx.SetTintBlendNumber(KI_DEFAULT_TINT_BLEND_NUMBER);
+            lPostFx.SetTintBlendNumber(5);   // ARTIST PrepareResources 0x8229D8A8: li r9, 5
             lPostFx.SetTintBlendFactor(0, 0.2f);
             lPostFx.SetTintBlendFactor(1, 0.2f);
             lPostFx.SetTintBlendFactor(2, 0.2f);

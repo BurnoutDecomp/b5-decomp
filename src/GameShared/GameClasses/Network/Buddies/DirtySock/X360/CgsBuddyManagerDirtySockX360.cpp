@@ -28,6 +28,15 @@
 static const s32 KI_CONNAPI_STATUS_SESSION    = ('s' << 24) | ('e' << 16) | ('s' << 8) | 's';
 static const s32 KI_CONNAPI_SESSION_TEXT_SIZE = 128;
 
+// The ConnApi reports a non-empty 'sess' text. ARTIST expands this in BuddyManagerX360::Update (0x8288CAA8..0x8288CAF0) as one function of its
+// own; X360 only, so no build gives its name or its class: both are ours.
+static inline bool HasSession(ConnApiRefT* lpRef)
+{
+    char lacSession[KI_CONNAPI_SESSION_TEXT_SIZE];
+    lacSession[0] = 0;
+    return ConnApiStatus(lpRef, KI_CONNAPI_STATUS_SESSION, lacSession, KI_CONNAPI_SESSION_TEXT_SIZE) == 0 && lacSession[0] != 0;
+}
+
 CGS_STATIC_ASSERT(sizeof(XUSER_PROFILE_SETTING) == 40, "ARTIST profile setting stride");
 CGS_STATIC_ASSERT(offsetof(XUSER_PROFILE_SETTING, data) == 0x18, "ARTIST gamer-picture key offset");
 CGS_STATIC_ASSERT(offsetof(XUSER_READ_PROFILE_SETTING_RESULT, pSettings) == 4,
@@ -340,15 +349,9 @@ namespace CgsNetwork
             mbSendingInvite = false;
         }
 
-        // Invites go out only while a game session is up: the ConnApi reports a non-empty
-        // 'sess' text. The ref is the one the games component's server-interface pointer
+        // Invites go out only while a game session is up. The ref is the one the games component's server-interface pointer
         // (+0x86C) leads to, i.e. this manager's own server interface.
-        char lacSession[KI_CONNAPI_SESSION_TEXT_SIZE];
-        lacSession[0] = 0;
-        const bool lbInSession =
-            (ConnApiStatus(static_cast<ServerInterfaceGames*>(mpServerInterface->GetGameComponent())->GetServerInterface()->GetConnAPIRef(), KI_CONNAPI_STATUS_SESSION, lacSession,
-                           KI_CONNAPI_SESSION_TEXT_SIZE) == 0) &&
-            (lacSession[0] != 0);
+        const bool lbInSession = HasSession(static_cast<ServerInterfaceGames*>(mpServerInterface->GetGameComponent())->GetServerInterface()->GetConnAPIRef());
         if (!lbInSession)
         {
             return;

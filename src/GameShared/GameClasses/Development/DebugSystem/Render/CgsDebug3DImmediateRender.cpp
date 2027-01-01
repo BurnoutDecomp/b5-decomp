@@ -611,7 +611,7 @@ namespace CgsDev
     void Debug3DImmediateRender::BuildSphereIndices()
     {
         s32 liIndex;
-        s32 liIndex2;
+        s32 liIndex2 = 0;   // nothing reads this 0 and no build shows it: ARTIST's operand orders need a start value
         s32 liVertexOffset;
         s32 liIndexOffset;
 

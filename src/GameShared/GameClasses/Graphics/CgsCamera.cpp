@@ -335,7 +335,9 @@ namespace CgsGraphics
     }
 
     // DecFIGS CgsCamera.cpp:208 (PS3 lines :210..:237), ARTIST 0x827F9510: the basis is built in double precision into the
-    // columns of m_viewMatrix_64bit, with -Dot(axis, eye) as each fourth lane, then the rows are narrowed into mView.
+    // columns of m_viewMatrix_64bit, with -Dot(axis, eye) as each fourth lane, then the rows are narrowed into mView. DWARF's call list has
+    // the converting constructor (vector3.h, from Vector3Template<float>) and Cross into its third parameter; it lists no locals, so all names
+    // here are ours.
     void Camera::LookAt(rw::math::vpu::Vector3 lEyePosition,
                         rw::math::vpu::Vector3 lUpVector,
                         rw::math::vpu::Vector3 lTargetPosition)
@@ -343,10 +345,15 @@ namespace CgsGraphics
         typedef rw::math::fpu::Vector3Template<double> Vector3_64;
         typedef rw::math::fpu::Vector4Template<double> Vector4_64;
 
-        const Vector3_64 lEye(lEyePosition);
-        const Vector3_64 lZAxis = Normalize(Vector3_64(lTargetPosition) - lEye);
-        const Vector3_64 lXAxis = Normalize(Cross(lZAxis, Vector3_64(lUpVector)));
-        const Vector3_64 lYAxis = Normalize(Cross(lXAxis, lZAxis));
+        const Vector3_64 lTarget(static_cast<rw::math::fpu::Vector3Template<f32>>(lTargetPosition));
+        const Vector3_64 lEye(static_cast<rw::math::fpu::Vector3Template<f32>>(lEyePosition));
+        const Vector3_64 lZAxis(Normalize(lTarget - lEye));
+        Vector3_64 lRight;
+        Cross(lZAxis, Vector3_64(static_cast<rw::math::fpu::Vector3Template<f32>>(lUpVector)), lRight);
+        const Vector3_64 lXAxis(Normalize(lRight));
+        Vector3_64 lUpward;
+        Cross(lXAxis, lZAxis, lUpward);
+        const Vector3_64 lYAxis(Normalize(lUpward));
         m_viewMatrix_64bit.SetXColumn(Vector4_64(lXAxis, -Dot(lXAxis, lEye)));
         m_viewMatrix_64bit.SetYColumn(Vector4_64(lYAxis, -Dot(lYAxis, lEye)));
         m_viewMatrix_64bit.SetZColumn(Vector4_64(lZAxis, -Dot(lZAxis, lEye)));
