@@ -959,7 +959,8 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
             }
 
             Sampler* lpaInternalSamplers = lpMaterialAssembly->GetSamplers();
-            for (s8 luSampler = 0; luSampler < lpMaterial->GetNumInternalSamplers(); ++luSampler)
+            s8 luSampler;   // DWARF :2328, beside the samplers; the PS3 sets it on :2329
+            for (luSampler = 0; luSampler < lpMaterial->GetNumInternalSamplers(); ++luSampler)
             {
                 s8 luSamplerIndex = lpMaterial->GetSamplers()[luSampler];
                 CGS_ASSERT_AT(lpaInternalSamplers[luSamplerIndex].scope == E_TEXTURE_SCOPE_MATERIAL,
@@ -1014,7 +1015,7 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
 
     if (liEndIndex == static_cast<s32>(muCount))
     {
-        return -1;
+        liEndIndex = -1;   // the PS3 stores -1 into the local's own stack slot (0xAD06CC..0xAD06D0)
     }
     return liEndIndex;
 }
@@ -1153,7 +1154,8 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
             shadow::Device::SetPixelProgram(reinterpret_cast<const renderengine::ProgramBufferData*>(pPixelProgramBuffer));
 
             Sampler* lpaInternalSamplers = lpMaterialAssembly->GetSamplers();
-            for (s8 luSampler = 0; luSampler < lpMaterial->GetNumInternalSamplers(); ++luSampler)
+            s8 luSampler;   // DWARF :2673
+            for (luSampler = 0; luSampler < lpMaterial->GetNumInternalSamplers(); ++luSampler)
             {
                 s8 luSamplerIndex = lpMaterial->GetSamplers()[luSampler];
                 CGS_ASSERT_AT(lpaInternalSamplers[luSamplerIndex].scope == E_TEXTURE_SCOPE_MATERIAL,
