@@ -14870,11 +14870,19 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                                            BrnWorld::ShadowMap* lpShadowMap, CgsGraphics::Model::State lLOD, Vector4 lFrontLights,
                                            Vector4 lRearLights, s32* lpiUpdatedNumDamagedVehiclesRendered)
 {
+    u32 luAssetId;
     CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec> lpPhysicsSpec;
     CgsResource::ResourcePtr<GraphicsStub> lpGraphicsStub;
-    const TrafficPhysicsInfo* lpPhysicsInfo = NULL;
+    const BrnVehicle::GraphicsSpec* lpGraphicsSpec;
+    const BrnWheel::GraphicsSpec* lpWheelGraphicsSpec;
+    const CgsGraphics::Model* lpWheelModel;
     u32 luPartIdx;
+    u32 luPartCount;
     u8 lu8Wheel;
+    u8 lu8RenderDamageFlags;
+    s32 liTechnique;
+    CgsGraphics::Model::State lWheelLOD;
+    const TrafficPhysicsInfo* lpPhysicsInfo = NULL;
     // DWARF lbIsPhysical (:14898), which ARTIST keeps the other way round: r23 starts at 1 (0x82728B9C) and a physical car clears it.
     bool lbNotPhysical = true;
 
@@ -14891,11 +14899,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
     if (!mbReplayPlayback)
     {
         const Vehicle* lpVehicle = GetVehicle(luEntityIdx);
-        if (!lpVehicle->IsAlive())
-        {
-            return;
-        }
-        if (!lpVehicle->HasEntity())
+        if (!lpVehicle->IsAlive() || !lpVehicle->HasEntity())
         {
             return;
         }
@@ -14926,22 +14930,27 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
         lbNotPhysical = (lpVehicleData->muFlags & BrnReplays::TrafficVehicleDataRecord::E_FLAG_NOT_PHYSICAL) != 0;
     }
 
-    CgsGraphics::Model::State lWheelLOD = static_cast<CgsGraphics::Model::State>(rw::math::fpu::Max<s32>(lLOD, CgsGraphics::Model::E_STATE_LOD_1));
+    lWheelLOD = static_cast<CgsGraphics::Model::State>(rw::math::fpu::Max<s32>(lLOD, CgsGraphics::Model::E_STATE_LOD_1));
 
     CGS_ASSERT_AT(meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE, "meEmptyTrafficPoolState == E_EMPTYTRAFFICPOOLSTATE_IDLE",
                   CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15139);
 
-    u32 luAssetId = mpData->mpaVehicleTypes[luVehicleType].muAssetId;
+    luAssetId = mpData->mpaVehicleTypes[luVehicleType].muAssetId;
     mStreamer.NotifyAssetRenderedThisFrame(luAssetId);
-    if (!mStreamer.IsTrafficAssetLoaded(luAssetId) || mbDEBUGDontRenderMeshes)
+    // Two tests: PS3 :14919 and :14926.
+    if (!mStreamer.IsTrafficAssetLoaded(luAssetId))
+    {
+        return;
+    }
+    if (mbDEBUGDontRenderMeshes)
     {
         return;
     }
 
-    const BrnVehicle::GraphicsSpec* lpGraphicsSpec = mStreamer.GetGraphicsSpec(luAssetId);
-    const BrnWheel::GraphicsSpec* lpWheelGraphicsSpec = mStreamer.GetWheelGraphicsSpec(luAssetId);
+    lpGraphicsSpec = mStreamer.GetGraphicsSpec(luAssetId);
+    lpWheelGraphicsSpec = mStreamer.GetWheelGraphicsSpec(luAssetId);
     lpPhysicsSpec = maTrafficVehiclePhysicsSpecs[luVehicleType];
-    const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->mpWheelModel;
+    lpWheelModel = lpWheelGraphicsSpec->mpWheelModel;
     CGS_ASSERT_AT(lpWheelModel, "lpWheelModel", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15163);
 
     const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(luVehicleType);
@@ -14953,7 +14962,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
     lBodyRollTransform *= rw::math::vpu::RotateAroundZAxis(lBodyRollTransform, lvPitch_Roll_Steering_WheelRot[1]);
     lBodyRollTransform *= lBodyTransform;
 
-    u32 luPartCount = lpGraphicsSpec->muPartsCount;
+    luPartCount = lpGraphicsSpec->muPartsCount;
 
     if (!lpShadowMap->IsRenderingShadowMap())
     {
@@ -14984,20 +14993,23 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
                                               lpVehicleTypeRuntime->GetBBoxHalfSize().X(), lfHeightOffGround);
         }
 
-        Vector3 lDistanceDiffVector = lCameraPosition - lBodyTransform.wAxis;
-        VecFloat lDistanceDiffSq = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);
-        VecFloat lDistanceDiff = rw::math::vpu::Sqrt(lDistanceDiffSq);
-        VecFloat lClampedRange = rw::math::vpu::Clamp(lDistanceDiff * lFogScattering.X() - lFogScattering.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
-        VecFloat lFogAmount = rw::math::vpu::Pow(lClampedRange, lFogScattering.Z()) * lFogScattering.W();
-        VecFloat lOneMinusFogAmount = rw::math::vpu::GetVecFloat_One() - lFogAmount;
-        Vector4 lPerVehicleData = lFogColourPlusWhiteLevel * lFogAmount;
-        lPerVehicleData.SetW(lOneMinusFogAmount);
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData(26, lPerVehicleData);
+        // A block of its own, the vector declared fourth (DWARF :14998 to :15004).
+        {
+            Vector3 lDistanceDiffVector = lCameraPosition - lBodyTransform.wAxis;
+            VecFloat lDistanceDiffSq = rw::math::vpu::MagnitudeSquared(lDistanceDiffVector);
+            VecFloat lDistanceDiff = rw::math::vpu::Sqrt(lDistanceDiffSq);
+            Vector4 lPerVehicleData;
+            VecFloat lClampedRange = rw::math::vpu::Clamp(lDistanceDiff * lFogScattering.X() - lFogScattering.Y(), rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_One());
+            VecFloat lFogAmount = rw::math::vpu::Pow(lClampedRange, lFogScattering.Z()) * lFogScattering.W();
+            VecFloat lOneMinusFogAmount = rw::math::vpu::GetVecFloat_One() - lFogAmount;
+            lPerVehicleData = lFogColourPlusWhiteLevel * lFogAmount;
+            lPerVehicleData.SetW(lOneMinusFogAmount);
+            CgsGraphics::mShaderConstantTable.SetShaderConstantData(26, lPerVehicleData);
+        }
     }
 
     bool lbUseZOnlyPath = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();
 
-    s32 liTechnique;
     if (lpPhysicsInfo != NULL && lpPhysicsInfo->mbIsDeforming && *lpiUpdatedNumDamagedVehiclesRendered < 5)
     {
         ++(*lpiUpdatedNumDamagedVehiclesRendered);
@@ -15061,7 +15073,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
     else
     {
         const Matrix44Affine* lapDetatchedPartMatricesForRendering[128];
-        u8 lu8RenderDamageFlags = lpPhysicsInfo->mu8RenderDamageFlags;
+        lu8RenderDamageFlags = lpPhysicsInfo->mu8RenderDamageFlags;
 
         CGS_ASSERT_AT(luPartCount < 128, "luPartCount < 128", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15368);
         memset(lapDetatchedPartMatricesForRendering, 0, sizeof(lapDetatchedPartMatricesForRendering[0]) * luPartCount);
@@ -15203,8 +15215,12 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
 
             for (lu8Wheel = 0; lu8Wheel < giWheelsToRender; ++lu8Wheel)
             {
-                Vector3 lvWheelPosition = lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mPosition;
-                VecFloat lvfRoadNoiseAmplitude = mEffectRand.RandomSignedVecFloat() * lvfMaxRoadNoiseAmplitude;
+                // Declared, then assigned: the PS3 reads the position on :15401 (0x983B54), DWARF declares both on :15398 and :15399.
+                Vector3 lvWheelPosition;
+                VecFloat lvfRoadNoiseAmplitude;
+
+                lvWheelPosition = lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mPosition;
+                lvfRoadNoiseAmplitude = mEffectRand.RandomSignedVecFloat() * lvfMaxRoadNoiseAmplitude;
                 lvfRoadNoiseAmplitude *= lvfRoadNoiseAmplitude;   // operator*= of two VecFloats: DWARF's list, PS3 0x983BFC
                 lvWheelPosition += rw::math::vpu::GetVector3_YAxis() * lvfRoadNoiseAmplitude;
 
