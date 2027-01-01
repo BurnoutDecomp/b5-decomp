@@ -1778,17 +1778,16 @@ int GeneralAllocator::CheckState(HeapValidationLevel nLevel) // 82B4E7D8
                     nErrorCount += CheckFailed(pChunk == 0);
                 else
                 {
-                    const Chunk* const pHead = GetChunkPtrFromDataPtr(&mpBinArray[i]);
-                    const Chunk*       pNext;
-                    int                nHeadCount = 0;
-
                     nErrorCount += CheckFailed(pChunk != 0);
-                    pNext = pChunk->mpNextChunk;
-                    if (pNext == pHead)
+                    const Chunk* pNext      = pChunk->mpNextChunk;
+                    int          nHeadCount = 0;
+
+                    if (pNext == GetChunkPtrFromDataPtr(&mpBinArray[i]))
                         ++nHeadCount;
-                    while (pNext != pChunk)
+                    // The bin is read again at each step: the PS3 reloads it behind its calls (0xDF5DDC).
+                    while (pNext != mpBinArray[i])
                     {
-                        if (pNext == pHead)
+                        if (pNext == GetChunkPtrFromDataPtr(&mpBinArray[i]))
                             ++nHeadCount;
                         else
                             nErrorCount += CheckFailed(FindCoreBlockForAddress(pNext));

@@ -82,6 +82,9 @@ public:
     static s32 DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer, s32 numSamples);
 
 private:
+    // PS3 _ZN2rw5audio4core6XasDec5ResetEv 0xE17884.
+    void Reset();
+
     u8  *mpEncodedCursor;      // +0x34
     s32  miRemainingSamples;   // +0x38
 };

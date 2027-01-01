@@ -52,10 +52,17 @@ DecoderDesc XasDec::sDecoderDesc = {   // ARTIST 0x82F8A528 (IDA off_82F8A528)
 // clearing the encoded cursor and the remaining-sample counter, then report success.
 // The asm operates on the instance passed in r3 and always returns 1.
 // -------------------------------------------------------------------------------------
+// PS3 _ZN2rw5audio4core6XasDec5ResetEv 0xE17884: CreateInstanceEvent and DecodeEvent call it there; ARTIST expands both calls
+// (0x82B91EA0, 0x82B9414C) and keeps no copy.
+void XasDec::Reset()
+{
+    miRemainingSamples = 0;   // +0x38
+    mpEncodedCursor = 0;      // +0x34
+}
+
 s32 XasDec::CreateInstanceEvent(XasDec *pDecoder)
 {
-    pDecoder->miRemainingSamples = 0;   // +0x38
-    pDecoder->mpEncodedCursor = 0;      // +0x34
+    pDecoder->Reset();
     return 1;
 }
 
@@ -171,8 +178,7 @@ s32 XasDec::DecodeEvent(Decoder *pDecoder, DecoderBuffer *pSampleBuffer, s32)
 
         if (!pRequest->mucContinue)
         {
-            pThis->miRemainingSamples = 0;
-            pThis->mpEncodedCursor = 0;
+            pThis->Reset();
         }
 
         pThis->mpEncodedCursor = const_cast<u8 *>(static_cast<const u8 *>(pRequest->mpFedData));

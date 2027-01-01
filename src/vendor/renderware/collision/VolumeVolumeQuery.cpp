@@ -80,8 +80,10 @@ int VolumeVolumeQuery::GetPrimitiveBBoxOverlaps()
 
     AABBox queryBBox;
     m_queryVol->GetBBox(m_queryMtx, 0, queryBBox);
-    const f32 queryBBoxVolume = (queryBBox.Max().mV.v[1] - queryBBox.Min().mV.v[1]) * (queryBBox.Max().mV.v[2] - queryBBox.Min().mV.v[2])
-                              * (queryBBox.Max().mV.v[0] - queryBBox.Min().mV.v[0]);
+    // The box's volume, x * (y * z): ARTIST multiplies y and z first (0x82BB3B68, 0x82BB3C44); the PS3 reads x, y, z in this order (0xDD4170..0xDD41CC).
+    const f32 queryBBoxVolume = (static_cast<f32>(queryBBox.Max().X()) - static_cast<f32>(queryBBox.Min().X()))
+                              * ((static_cast<f32>(queryBBox.Max().Y()) - static_cast<f32>(queryBBox.Min().Y()))
+                                 * (static_cast<f32>(queryBBox.Max().Z()) - static_cast<f32>(queryBBox.Min().Z())));
     queryBBox.Set(queryBBox.Min() - padding, queryBBox.Max() + padding);
 
     u32 bytesLeft = m_volRefPairBufferSize * 2 * sizeof(VolRef*);
@@ -103,8 +105,9 @@ int VolumeVolumeQuery::GetPrimitiveBBoxOverlaps()
 
         volB->GetBBox(mtxB, 0, inputBBox);
         RwBool swapped = 0;
-        const f32 inputBBoxVolume = (inputBBox.Max().mV.v[2] - inputBBox.Min().mV.v[2]) * (inputBBox.Max().mV.v[1] - inputBBox.Min().mV.v[1])
-                                  * (inputBBox.Max().mV.v[0] - inputBBox.Min().mV.v[0]);
+        const f32 inputBBoxVolume = (static_cast<f32>(inputBBox.Max().X()) - static_cast<f32>(inputBBox.Min().X()))
+                                  * ((static_cast<f32>(inputBBox.Max().Y()) - static_cast<f32>(inputBBox.Min().Y()))
+                                     * (static_cast<f32>(inputBBox.Max().Z()) - static_cast<f32>(inputBBox.Min().Z())));
         inputBBox.Set(inputBBox.Min() - padding, inputBBox.Max() + padding);
 
         if (queryBBoxVolume < inputBBoxVolume)
