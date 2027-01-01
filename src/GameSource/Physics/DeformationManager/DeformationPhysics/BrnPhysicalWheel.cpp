@@ -214,6 +214,23 @@ namespace Deformation
         mbAddedToScene = false;   // stb 0 -> wheel+0x81
     }
 
+    // BrnPhysicalWheel.cpp:47 (DWARF: one local, lRemoveRigidBodyEvent :49; PS3 0x766C24, lines :50..:56). Queues the wheel's body for
+    // removal from the simulation and takes its volume out of the scene. ARTIST expands it in RemoveWheel, which
+    // RemoveVehicleWheels expands in turn (0x826299E0).
+    void PhysicalWheel::Release(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
+                                CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput)
+    {
+        CgsPhysics::PhysicsSimulationIO::InRemoveRigidBody lRemoveRigidBodyEvent;
+        lRemoveRigidBodyEvent.mbFailIfRigidBodyNotFound = true;
+        lRemoveRigidBodyEvent.mID = GetVolumeInstanceId().muId;
+        lpSimInput->GetRemoveRigidBodyQueue()->AddEvent(lRemoveRigidBodyEvent);
+
+        if (mbAddedToScene)
+        {
+            RemoveFromScene(lpSceneInput);
+        }
+    }
+
     // =============================================================================================
     // AddToScene @ 0x8260C540 (157 instructions) -- THE DETACHED WHEEL'S SCENE REGISTRATION.
     // ⭐ LANDED 2026-08-27 (detached-part collision wave), replacing the log-once gate. Structurally

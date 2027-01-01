@@ -2,6 +2,7 @@
 #define GAMESHARED_GAMECLASSES_NUMERIC_CGSBRANCHLESSOPERATIONS_H
 
 #include "types.hpp"
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Min, Max (the debug checks)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -37,7 +38,7 @@ __forceinline s32 Max(s32 li0, s32 li1)
     const s64 li64Sign = li64Diff >> 31;
     const s32 liResult = static_cast<s32>(li64_0) - (static_cast<s32>(li64Sign) & static_cast<s32>(li64Diff));
 
-    CGS_ASSERT_AT(liResult == ((li0 > li1) ? li0 : li1),
+    CGS_ASSERT_AT(liResult == rw::core::stdc::Max( li0, li1 ),
                "liResult == rw::core::stdc::Max( li0, li1 )",
                    "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsBranchlessOperations.h", 50);
 
@@ -54,7 +55,7 @@ __forceinline s32 Min(s32 li0, s32 li1)
     const s64 li64Sign = li64Diff >> 31;
     const s32 liResult = static_cast<s32>(li64_1) + (static_cast<s32>(li64Sign) & static_cast<s32>(li64Diff));
 
-    CGS_ASSERT_AT(liResult == ((li0 < li1) ? li0 : li1),
+    CGS_ASSERT_AT(liResult == rw::core::stdc::Min( li0, li1 ),
                "liResult == rw::core::stdc::Min( li0, li1 )",
                    "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsBranchlessOperations.h", 62);
 
@@ -75,7 +76,7 @@ __forceinline u32 Min(u32 lu0, u32 lu1)
     const s64 li64Sign = li64Diff >> 31;
     const u32 luResult = static_cast<u32>(li64_1) + (static_cast<u32>(li64Sign) & static_cast<u32>(li64Diff));
 
-    CGS_ASSERT_AT(luResult == ((lu0 < lu1) ? lu0 : lu1),
+    CGS_ASSERT_AT(luResult == rw::core::stdc::Min( lu0, lu1 ),
                "luResult == rw::core::stdc::Min( lu0, lu1 )",
                    "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsBranchlessOperations.h", 86);
 

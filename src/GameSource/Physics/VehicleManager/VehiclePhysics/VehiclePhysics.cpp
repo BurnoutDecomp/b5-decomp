@@ -2433,7 +2433,7 @@ namespace Vehicle
         VecFloat lfSpeedRatio;
         if (mpAttribs->mDriftAttribs.GetMinSpeedForDrift() < mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff())
         {
-            lfSpeedRatio = vpu::Clamp(mfSpeedMPH, mpAttribs->mDriftAttribs.GetMinSpeedForDrift(), mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff()) - mpAttribs->mDriftAttribs.GetMinSpeedForDrift();
+            lfSpeedRatio = vpu::Clamp(GetSpeedMPH(), mpAttribs->mDriftAttribs.GetMinSpeedForDrift(), mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff()) - mpAttribs->mDriftAttribs.GetMinSpeedForDrift();
             lfSpeedRatio /= mpAttribs->mDriftAttribs.GetSideForceDriftSpeedCutOff() - mpAttribs->mDriftAttribs.GetMinSpeedForDrift();
         }
         else

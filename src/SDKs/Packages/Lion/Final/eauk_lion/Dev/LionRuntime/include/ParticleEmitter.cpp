@@ -409,6 +409,8 @@ bool cParticleEmitter::IsGenerating(cParticleRandomSeed& aSeed,
 // cParticleEmitter::PrecalculateParticleBuildData  @ 0x8290E018 (DWARF ParticleEmitter.cpp:2293, local lBehaviour :2295; PS3
 // 0xD31500 lines :2298..:2346): the per-behaviour constants of ParticleBuild, worked out once per behaviour change. The colours
 // go through K_VECFLOAT_ONEOVER255 (0x82FAC100). mvDeltaTimeAndCurrentTime is per frame and is written by the simulation step.
+// The colours are stored through mV: DWARF lists no Vector3Plus::operator= here (it does in the emitter's other bodies), and the PS3
+// makes all four stores under this function's own lines (0xD31778..0xD317A8, :2333..:2336).
 void cParticleEmitter::PrecalculateParticleBuildData()
 {
     const cParticleBehaviour& lBehaviour = *mpCurrentBehaviour;
@@ -422,10 +424,10 @@ void cParticleEmitter::PrecalculateParticleBuildData()
 
     mPrecalculatedParticleBuildData.mvOrientStepAndDragFrameRateConstants.Set(dPARTICLE_ORIENT_STEP, dPARTICLE_DRAG_FRAMERATE);
 
-    mPrecalculatedParticleBuildData.mvRGBADiff = LaneCast(lBehaviour.mRGBADiff) * BrnEffects::Utils::K_VECFLOAT_ONEOVER255;
-    mPrecalculatedParticleBuildData.mvRGBA0    = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBA0);
-    mPrecalculatedParticleBuildData.mvRGBAVar  = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBAVar);
-    mPrecalculatedParticleBuildData.mvRGBABase = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBABase);
+    mPrecalculatedParticleBuildData.mvRGBADiff.mV = (LaneCast(lBehaviour.mRGBADiff) * BrnEffects::Utils::K_VECFLOAT_ONEOVER255).mV;
+    mPrecalculatedParticleBuildData.mvRGBA0.mV    = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBA0);
+    mPrecalculatedParticleBuildData.mvRGBAVar.mV  = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBAVar);
+    mPrecalculatedParticleBuildData.mvRGBABase.mV = BrnEffects::Utils::ConvertLionColourToVector(lBehaviour.mRGBABase);
 
     mPrecalculatedParticleBuildData.mvfFrameCount = static_cast<f32>(GetDescriptor()->Material()->mFrameCount);
     mPrecalculatedParticleBuildData.mvfOneOverFrameCount = rw::math::vpu::GetVecFloat_One() / mPrecalculatedParticleBuildData.mvfFrameCount;

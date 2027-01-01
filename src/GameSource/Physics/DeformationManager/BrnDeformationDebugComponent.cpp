@@ -330,10 +330,11 @@ namespace Deformation
 
                 f32 lfLastAbsDeformedBoxAlongAxis = rw::math::fpu::MAX_FLOAT;   // 0x8208F5EC
                 f32 lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
-                f32 lfDrivetimeLimitAlongAxis = rw::math::fpu::Abs( lDrivetimeLimits.GetExtent( leAxis ) );
+                f32 lfDrivetimeLimitAlongAxis = lDrivetimeLimits.GetExtent( leAxis );
 
                 // Compress this side until the box is inside the drive-time limit or stops shrinking.
-                while ( rw::math::fpu::Abs( lfDeformedBoxAlongAxis ) > lfDrivetimeLimitAlongAxis && lfCompression < 0.99000001f /* 0x820224B0 */ )
+                // Both sides of the test go through Abs in the loop (PS3 0x6CF010: fabs of the limit again in every pass).
+                while ( rw::math::fpu::Abs( lfDeformedBoxAlongAxis ) > rw::math::fpu::Abs( lfDrivetimeLimitAlongAxis ) && lfCompression < 0.99000001f /* 0x820224B0 */ )
                 {
                     lfCompression += KF_COMPRESS_STEP;
 
@@ -381,11 +382,14 @@ namespace Deformation
                     lfDeformedBoxAlongAxis = lDeformedBox.GetExtent( leAxis );
 
                     f32 lfAbsDeformedBoxAlongAxis = rw::math::fpu::Abs( lfDeformedBoxAlongAxis );   // DWARF :1914
-                    if ( lfAbsDeformedBoxAlongAxis >= lfLastAbsDeformedBoxAlongAxis )
+                    if ( lfAbsDeformedBoxAlongAxis < lfLastAbsDeformedBoxAlongAxis )
+                    {
+                        lfLastAbsDeformedBoxAlongAxis = lfAbsDeformedBoxAlongAxis;
+                    }
+                    else
                     {
                         break;
                     }
-                    lfLastAbsDeformedBoxAlongAxis = lfAbsDeformedBoxAlongAxis;
                 }
             }
 

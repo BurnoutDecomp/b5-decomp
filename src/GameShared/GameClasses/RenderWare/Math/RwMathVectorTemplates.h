@@ -156,7 +156,8 @@ public:
     Type& GetY() { return y; }
     Type& GetZ() { return z; }
     void Set(Type lX, Type lY, Type lZ) { x = lX; y = lY; z = lZ; }
-    void SetZero() { x = static_cast<Type>(0); y = static_cast<Type>(0); z = static_cast<Type>(0); }
+    // DWARF vector3.h:96; through Set (PS3 vector3.h:88 at StreetManager::FindUpcomingStreetsFromRoute 0x2259B0..0x2259E0).
+    void SetZero() { Set(static_cast<Type>(0), static_cast<Type>(0), static_cast<Type>(0)); }
 
     // Public, as DWARF has them (vector3.h).
     Type x;

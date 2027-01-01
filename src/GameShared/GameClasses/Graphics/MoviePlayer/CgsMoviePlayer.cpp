@@ -341,7 +341,8 @@ namespace CgsGraphics
             const u64 luNumerator = maVP6Headers[0].mFpsNumerator;
             const u64 luScaled = luCyclesElapsed * luNumerator / maVP6Headers[0].mFpsDenominator;
             const u64 luDivideByFreq = luScaled / CgsSystem::GetSystemTimerFrequency();
-            liNumFramesToDecode = static_cast<s32>(luDivideByFreq - miCurrentFrame + 1);
+            // Frames due less the frames already shown, as the clock is set back below (:564 counts miCurrentFrame - 1 frames too).
+            liNumFramesToDecode = static_cast<s32>(luDivideByFreq - (miCurrentFrame - 1));
             liNumFramesToDecode = CgsNumeric::Max(liNumFramesToDecode, 0);
 
             if (liNumFramesToDecode > 4)
@@ -355,7 +356,7 @@ namespace CgsGraphics
                 const u64 luNumerator = maVP6Headers[0].mFpsNumerator;
                 const u64 luScaled = luCyclesElapsed * luNumerator / maVP6Headers[0].mFpsDenominator;
                 const u64 luDivideByFreq = luScaled / CgsSystem::GetSystemTimerFrequency();
-                liNumFramesToDecode = static_cast<s32>(luDivideByFreq - miCurrentFrame + 1);
+                liNumFramesToDecode = static_cast<s32>(luDivideByFreq - (miCurrentFrame - 1));
                 CGS_ASSERT_AT(liNumFramesToDecode == 0, "liNumFramesToDecode == 0", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 577);
             }
         }
