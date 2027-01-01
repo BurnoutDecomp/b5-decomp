@@ -89,15 +89,17 @@ static u32 SocketNameMatch(const char* name, const char* pattern)
     }
     else
     {
-        const char* wild = pattern;
+        // Each arm takes its own copy of the pattern: ARTIST makes it behind the comparison (0x82B2B014)
         if (*end == '*')
         {
+            const char* wild = pattern;
             const char* source;
             for (source = name; *source && *wild && *source == *wild; ++source, ++wild) {}
             match = *wild == '*';
         }
         else
         {
+            const char* wild = pattern;
             match = strcmp(name, wild) == 0;
         }
     }
@@ -941,8 +943,9 @@ static s32 SocketLookupLspDone(HostentT* host)
         u32 index;
         SocketAddrMapX360* pMap;
         host->addr = state->nextAddress++;
-        for (index = 0, pMap = state->addressMap; index < 32; ++index, ++pMap)
+        for (index = 0; index < 32; ++index)
         {
+            pMap = &state->addressMap[index];   // ranked below the name records in ARTIST (r10, 0x82B2CD78), which a second stepped pointer is not
             if (pMap->address == 0)
             {
                 u32 i;

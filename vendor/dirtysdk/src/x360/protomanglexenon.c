@@ -838,19 +838,24 @@ s32 ProtoMangleStatus(ProtoMangleRefT* pRef, s32 iSelect, void* pBuf, s32 iBufSi
     if (iSelect == 'srch')
     {
         s32 iCount = -2;   // set in front of the state test, 0x82B17E3C
+        u8* pAddr;
         if (pRef->eState == 2)
             return -1;
+        // The output is walked through a pointer and a size of the block's own: ARTIST ranks the caller's pBuf (r28) and iBufSize (r29)
+        // over pRef (r26), which they are not when the loop steps the parameters themselves. The names pAddr and iSize are ours
+        pAddr = (u8*)pBuf;
         if (pRef->pSearchResults != NULL)
         {
             iCount = pRef->pSearchResults->dwSearchResults;
             if ((iCount > 0) && (pBuf != NULL))
             {
+                s32 iSize = iBufSize;
                 s32 iResult;
-                for (iResult = 0; (iResult < iCount) && (iBufSize >= 6); ++iResult)
+                for (iResult = 0; (iResult < iCount) && (iSize >= 6); ++iResult)
                 {
-                    memcpy(pBuf, pRef->pSearchResults->pResults[iResult].info.hostAddress.abEnet, 6);
-                    pBuf = (u8*)pBuf + 6;
-                    iBufSize -= 6;
+                    memcpy(pAddr, pRef->pSearchResults->pResults[iResult].info.hostAddress.abEnet, 6);
+                    pAddr += 6;
+                    iSize -= 6;
                 }
                 iCount = iResult;
             }
