@@ -64,8 +64,7 @@ namespace Gen
         static const u64 KU_BURNOUTCARGRAPHICSASSET_CLASS = 0xF0FF4DFD660F5A54ULL; // ARTIST 0x822BA104
         if (GetClass() != KU_BURNOUTCARGRAPHICSASSET_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_BURNOUTCARGRAPHICSASSET_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(8u);
+        SetDefaultLayout(8u);
     }
 
     // Inlined at VehicleTypeRuntime::Prepare @0x82761FE0.

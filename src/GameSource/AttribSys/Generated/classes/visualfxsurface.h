@@ -96,8 +96,7 @@ namespace Gen
         static const u64 KU_VISUALFXSURFACE_CLASS = 0x12B5F62BE1A5AB30ULL; // ARTIST 0x8227FC2C
         if (GetClass() != KU_VISUALFXSURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_VISUALFXSURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x60u);
+        SetDefaultLayout(0x60u);
     }
 }
 }

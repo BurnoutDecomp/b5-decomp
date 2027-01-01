@@ -220,7 +220,7 @@ namespace Attrib
         if (IsValid())
         {
             if (IsArray())
-                return GetArray(lpLayout, lpCollection)->muNumElements;
+                return GetArray(lpLayout, lpCollection)->GetCount();
             return 1;
         }
         return 0;

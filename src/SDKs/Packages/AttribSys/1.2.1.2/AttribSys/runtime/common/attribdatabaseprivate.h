@@ -157,7 +157,8 @@ namespace Attrib
     {
         const u32 luActualIndex = luIndex < mPrivates.mNumCompiledTypes ? luIndex : 0;
         // The native lookup calls the checked mutable vector subscript to read a const TypeDesc.
-        return *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[luActualIndex];
+        const TypeDesc& result = *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[luActualIndex];
+        return result;
     }
 
     CGS_STATIC_ASSERT(sizeof(TypeDescPtrVec) == 36, "ARTIST compiled-type vector size");

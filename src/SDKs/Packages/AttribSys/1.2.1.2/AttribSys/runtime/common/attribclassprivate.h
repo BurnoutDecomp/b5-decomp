@@ -10,7 +10,7 @@
 //   Attrib::ClassPrivate::Release       @ 0x8280C370
 //   Attrib::ClassPrivate::~ClassPrivate @ 0x8280F4D8
 //
-// X360 layout (ctor stores): Class base {mKey u64 @+0, mpPrivates @+8}, then
+// X360 layout (ctor stores): Class base {mKey u64 @+0, mPrivates @+8}, then
 // mLayoutTable @+16 (the 12-byte X360 Attrib::HashMap), mCollections @+28 (the
 // 12-byte VecHashMap header), mLayoutSize u16 @+40, mNumDefinitions u16 @+42,
 // mpDefinitions @+44, mpSource @+48, mStaticData @+52 (X360 sizeof == 56, the
@@ -116,7 +116,7 @@ namespace Attrib
     };
 
     // Attrib::Class (DWARF: the {key, privates} handle; the ClassPrivate ctor
-    // copies the 8-byte serialised base then re-points mpPrivates at itself).
+    // copies the 8-byte serialised base then re-points mPrivates at itself).
     // The full Class API is inlined away on the X360 spine; the committed
     // collection-table wrappers live in vechashmap.h's Attrib::Class.
     //
@@ -161,7 +161,7 @@ namespace Attrib
     // ARTIST inlines the simple class lookup into the two RefSpec call paths.
     inline Collection* Class::GetCollection(u64 luKey) const
     {
-        return GetPrivates()->mCollections.Find(luKey);
+        return mPrivates.mCollections.Find(luKey);
     }
 
     // DWARF attribsys.h:604 / :605. ARTIST's policy loops (ClassExportPolicy / CollectionExportPolicy AnyReferences,
@@ -172,13 +172,13 @@ namespace Attrib
     // standalone GetNextCollection. DWARF attribclass.cpp:99 lists `index` in a block with FindIndex / ValidIndex.
     inline u64 Class::GetFirstCollection() const
     {
-        return ScanForValidKey(GetPrivates()->mCollections, 0xFFFFFFFFu);
+        return ScanForValidKey(mPrivates.mCollections, 0xFFFFFFFFu);
     }
     inline u64 Class::GetNextCollection(u64 luKey) const
     {
-        u32 luIndex = GetPrivates()->mCollections.FindIndex(luKey);
-        if (GetPrivates()->mCollections.ValidIndex(luIndex))
-            return ScanForValidKey(GetPrivates()->mCollections, luIndex);
+        u32 luIndex = mPrivates.mCollections.FindIndex(luKey);
+        if (mPrivates.mCollections.ValidIndex(luIndex))
+            return ScanForValidKey(mPrivates.mCollections, luIndex);
         return 0;
     }
 
@@ -189,30 +189,31 @@ namespace Attrib
     // steps the raw result by one.
     inline unsigned int Class::GetNumDefinitions() const
     {
-        return GetPrivates()->mNumDefinitions;
+        return mPrivates.mNumDefinitions;
     }
     inline u64 Class::GetFirstDefinition() const
     {
         if (GetNumDefinitions() != 0)
-            return GetPrivates()->mDefinitions->GetKey();
+            return mPrivates.mDefinitions->GetKey();
         return 0;
     }
     inline const Definition* Class::GetDefinition(u64 luKey) const
     {
-        const Definition* lpBegin = GetPrivates()->mDefinitions;
-        const Definition* lpEnd = lpBegin + GetPrivates()->mNumDefinitions;
-        const Definition* lpFound = eastl::lower_bound(lpBegin, lpEnd, Definition(luKey));
+        const Definition target(luKey);
+        const Definition* lpBegin = mPrivates.mDefinitions;
+        const Definition* lpEnd = lpBegin + mPrivates.mNumDefinitions;
+        const Definition* lpFound = eastl::lower_bound(lpBegin, lpEnd, target);
         return (lpFound < lpEnd) ? lpFound : NULL;
     }
     // DWARF attribclass.cpp:61, locals b :64, e :65, result :66, index :67.
     inline u64 Class::GetNextDefinition(u64 luKey) const
     {
-        const Definition* b = GetPrivates()->mDefinitions;
-        const Definition* e = GetPrivates()->mDefinitions + GetPrivates()->mNumDefinitions;
+        const Definition* b = mPrivates.mDefinitions;
+        const Definition* e = mPrivates.mDefinitions + mPrivates.mNumDefinitions;
         const Definition* result = eastl::lower_bound(b, e, Definition(luKey));
         unsigned int index = static_cast<unsigned int>(result - b) + 1;
         if (index < GetNumDefinitions())
-            return GetPrivates()->mDefinitions[index].GetKey();
+            return mPrivates.mDefinitions[index].GetKey();
         return 0;
     }
 

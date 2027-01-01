@@ -447,8 +447,8 @@ namespace CgsGraphics
 
         mMovieStream.Construct(0, 0);
         mpMoviePlayerBuffer = mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0);
-        mChunkBuffer.Construct(KU_MOVIE_BUFFER_SIZE,
-                               static_cast<char*>(mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0)));
+        mChunkBuffer.Construct(static_cast<char*>(mpRwAllocator->AllocateMemoryResource(KU_MOVIE_BUFFER_SIZE, 128, 0)),
+                               KU_MOVIE_BUFFER_SIZE);
         VP6_VPInitLibrary();
     }
 

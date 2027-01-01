@@ -129,7 +129,8 @@ namespace Deformation
         // repacks the three fields in the console's byte order (entity word = high dword).
         CgsSceneManager::VolumeInstanceId GetVolumeInstanceId() const
         {
-            return static_cast<u64>(GetWheelBodyId().GetBaseRigidBodyID());
+            CgsSceneManager::VolumeInstanceId lVolumeInstanceId = static_cast<u64>(GetWheelBodyId().GetBaseRigidBodyID());
+            return lVolumeInstanceId;
         }
 
         // BrnPhysicalWheel.h:178. This wheel's slot index inside its pool.

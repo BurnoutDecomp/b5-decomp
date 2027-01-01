@@ -127,8 +127,7 @@ namespace Gen
     inline burnoutcarasset::burnoutcarasset(u64 luCarCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_BURNOUTCARASSET_CLASS_KEY, luCarCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x228u);
+        SetDefaultLayout(0x228u);
     }
 
     // Chain the Instance ctor, assert the collection's class is ClassName::burnoutcarasset
@@ -139,8 +138,7 @@ namespace Gen
     {
         if (GetClass() != KU_BURNOUTCARASSET_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_BURNOUTCARASSET_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x228u);
+        SetDefaultLayout(0x228u);
     }
 }
 }

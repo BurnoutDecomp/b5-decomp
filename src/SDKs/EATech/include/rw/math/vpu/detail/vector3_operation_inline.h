@@ -154,6 +154,13 @@ __forceinline Vector3 Mult(Vector3::InParam v, VecFloatRefIndex::InParam s)
     return Vector3(result);
 }
 
+__forceinline Vector3 Divide(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic ret;
+    { ::rw::math::vpu::VectorIntrinsic reciprocal; { ::rw::math::vpu::VectorIntrinsic secondEstimate; { ::rw::math::vpu::VectorIntrinsic estimate, vOne; estimate = __vrefp(b.mV);; vOne = __vcfsx(__vspltisw(1), 0); ; secondEstimate = __vmaddfp((estimate), (__vnmsubfp((estimate), (b.mV), (vOne))), (estimate)); }; ::rw::math::vpu::VectorIntrinsic vOne; vOne = __vcfsx(__vspltisw(1), 0); ; reciprocal = __vmaddfp((secondEstimate), (__vnmsubfp((secondEstimate), (b.mV), (vOne))), (secondEstimate)); }; ret = __vmulfp((reciprocal), (a.mV)); };
+    return Vector3( ret );
+}
+
 inline Vector3 Divide(Vector3::InParam v, VecFloat::InParam s)
 {
     return Vector3(__vmulfp(detail::Vector3NativeReciprocal(s.mV), v.mV));

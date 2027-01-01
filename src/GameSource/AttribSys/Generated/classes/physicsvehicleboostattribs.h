@@ -82,8 +82,7 @@ namespace Gen
         static const u64 KU_PHYSICSVEHICLEBOOSTATTRIBS_CLASS = 0xEADE7049AF7AB31EULL; // ARTIST 0x825BDC5C
         if (GetClass() != KU_PHYSICSVEHICLEBOOSTATTRIBS_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PHYSICSVEHICLEBOOSTATTRIBS_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x40u);
+        SetDefaultLayout(0x40u);
     }
 }
 }

@@ -191,13 +191,17 @@ namespace CgsModule
         {
             CGS_ASSERT_AT(mpEvents != 0,
                 "mpEvents != NULL", KAC_BASE_EVENT_QUEUE_FILE, 381);
+            T* lpResult;
             if (GetLength() < GetMaxLength())
             {
-                T* const lpEvent = &mpEvents[miLength];
+                lpResult = &mpEvents[miLength];
                 ++miLength;
-                return lpEvent;
             }
-            return 0;
+            else
+            {
+                lpResult = 0;
+            }
+            return lpResult;
         }
 
         // Merges all live events from lSource onto the tail of this queue (X360

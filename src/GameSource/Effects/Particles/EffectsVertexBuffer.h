@@ -61,7 +61,9 @@ public:
     // 0x8228261C..0x82282650).
     u32 GetVerticesFree()
     {
-        return static_cast<u32>(mpTopAddress - static_cast<const u8*>(m_dest)) / muStride;
+        const u32 luBytesFree = static_cast<u32>(mpTopAddress - static_cast<const u8*>(m_dest));
+        const u32 luVerticesFree = luBytesFree / muStride;
+        return luVerticesFree;
     }
 
     void SetBaseAddress(const u8* lpAddress)    { mpStartAddress = lpAddress; }

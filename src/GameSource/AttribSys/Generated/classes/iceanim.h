@@ -88,8 +88,7 @@ namespace Gen
         static const u64 KU_ICEANIM_CLASS = 0x4644E379A997C1EEULL; // ARTIST 0x821F5900
         if (GetClass() != KU_ICEANIM_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_ICEANIM_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x10u);
+        SetDefaultLayout(0x10u);
     }
 }
 }

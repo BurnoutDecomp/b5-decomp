@@ -31,7 +31,7 @@
 // laid-out searchable definition into the layout HashMap, and finally register
 // the Class with the process database's class table.
 Attrib::ClassPrivate::ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource)
-    : Class(lrLoad.mClass, this)
+    : Class(lrLoad.mClass, *this)
     , mLayoutTable(lrLoad.mLayoutCount, lrLoad.mLayoutKeyShift, true)
     , mCollections(lrLoad.mCollectionReserve)
 {
@@ -48,15 +48,15 @@ Attrib::ClassPrivate::ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource)
     // Push every laid-out (flag bit1), searchable (not bit3) definition into the
     // layout HashMap. The X360 re-reads the self back-pointer each iteration.
     // DWARF attribprivate.h:313 `d`, :315 `def`, :319 `flags`. ARTIST re-reads the self back-pointer for the loop
-    // test (0x8280EDCC) and again at the top of each iteration (0x8280ED60), so `GetPrivates()` stays a call at
+    // test (0x8280EDCC) and again at the top of each iteration (0x8280ED60), so `mPrivates` is read again at
     // every use instead of a cached local.
-    for (unsigned int d = 0; d < GetPrivates()->mNumDefinitions; ++d)
+    for (unsigned int d = 0; d < mPrivates.mNumDefinitions; ++d)
     {
-        const Definition& def = GetPrivates()->mDefinitions[d];
+        const Definition& def = mPrivates.mDefinitions[d];
         if ((def.mFlags & 2) != 0 && (def.mFlags & 8) == 0)
         {
             u8 flags = static_cast<u8>((def.IsArray() ? 0x02 : 0) | (def.InLayout() ? 0x10 : 0x20));
-            GetPrivates()->mLayoutTable.Add(def.mKey,
+            mPrivates.mLayoutTable.Add(def.mKey,
                                             def.mType,
                                             reinterpret_cast<void*>(
                                                 static_cast<uintptr_t>(def.mOffset)),

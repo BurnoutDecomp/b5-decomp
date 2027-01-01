@@ -777,12 +777,14 @@ namespace Deformation
                           CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 701);
             return ma8RaceCarToModelIndex[lu16RaceCarIndex];
         }
-
-        const u16 lu16TrafficIndex = lEntityId.GetEntityIndex();
-        CGS_ASSERT_AT(lu16TrafficIndex < 0x14u,
-                      "lu16TrafficIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic",
-                      CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 710);
-        return ma8TrafficToModelIndex[lu16TrafficIndex];
+        else
+        {
+            const u16 lu16TrafficIndex = lEntityId.GetEntityIndex();
+            CGS_ASSERT_AT(lu16TrafficIndex < 0x14u,
+                          "lu16TrafficIndex < Vehicle::ku8TotalMaxNumPhysicalTraffic",
+                          CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 710);
+            return ma8TrafficToModelIndex[lu16TrafficIndex];
+        }
     }
 
     // ==========================================================================================

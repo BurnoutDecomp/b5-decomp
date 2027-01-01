@@ -118,8 +118,7 @@ namespace Gen
     inline cameradefaults::cameradefaults(u64 luCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_CAMERADEFAULTS_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x38u);
+        SetDefaultLayout(0x38u);
     }
 
     // X360 element ctor `sub_827DC8C8`. Same DefaultDataArea(0x38) tail as the key ctor,
@@ -130,8 +129,7 @@ namespace Gen
     {
         if (GetClass() != KU_CAMERADEFAULTS_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CAMERADEFAULTS_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x38u);
+        SetDefaultLayout(0x38u);
     }
 }
 }

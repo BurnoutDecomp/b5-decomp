@@ -41,8 +41,7 @@ namespace Gen
         static const u64 KU_GAMEPLAYSURFACE_CLASS = 0x92D0095C2A8173B3ULL; // ARTIST 0x825C0CA4
         if (GetClass() != KU_GAMEPLAYSURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_GAMEPLAYSURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x1u);
+        SetDefaultLayout(0x1u);
     }
 
     inline gameplaysurface::gameplaysurface(const RefSpec& lrRefSpec, void* lpOwner)
@@ -51,8 +50,7 @@ namespace Gen
         static const u64 KU_GAMEPLAYSURFACE_CLASS = 0x92D0095C2A8173B3ULL; // ARTIST 0x825C0CA4
         if (GetClass() != KU_GAMEPLAYSURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_GAMEPLAYSURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x1u);
+        SetDefaultLayout(0x1u);
     }
 }
 }

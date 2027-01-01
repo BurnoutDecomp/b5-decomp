@@ -134,10 +134,30 @@ namespace Attrib
         // `lhz ; rlwinm 0,0,16 ; or ; sth`).
         void SetTypeIndex(u16 typeIndex) { muTypeInfo = static_cast<u16>((muTypeInfo & 0x8000u) | typeIndex); }
 
+        // DWARF attribhashmap.h:43 / :44 / :69 / :74 / :75. The top bit of the type word asks for 8 bytes of padding.
+        unsigned int GetCount() const { return muNumElements; }
+        bool IsReferences() const { return muElementSize == 0; }
+        unsigned int GetPad() const { return (muTypeInfo & 0x8000u) >> 12; }
+        u8* BasePointer() const { return reinterpret_cast<u8*>(const_cast<Array*>(this)) + sizeof(Array) + GetPad(); }
+        void* Data(unsigned int luIndex) const { return BasePointer() + luIndex * muElementSize; }
+
         u16 muNumElementsHeader;   // +0x0
         u16 muNumElements;         // +0x2
         u16 muElementSize;         // +0x4
         u16 muTypeInfo;            // +0x6
     };
+
+    // DWARF attribhashmap.h:92; ARTIST keeps the copy 0x82804558. An array of references holds four-byte pointers.
+    inline void* Array::GetData(unsigned int luIndex) const
+    {
+        if (luIndex < GetCount())
+        {
+            if (IsReferences())
+                return *reinterpret_cast<void**>(BasePointer() + luIndex * sizeof(void*));
+            return Data(luIndex);
+        }
+        return NULL;
+    }
+
     CGS_STATIC_ASSERT((sizeof(Array) == 8), "Attrib::Array header must be 8 bytes");
 }

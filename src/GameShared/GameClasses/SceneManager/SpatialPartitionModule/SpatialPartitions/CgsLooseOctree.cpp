@@ -1959,8 +1959,8 @@ namespace CgsSceneManager
 
         // 1.0e-7f: the literal at 0x820F5E68 (0x33D6BF95); a direction lane whose |d| is below it takes 1 / eps as its reciprocal.
         Vector3 lEffectivelyZeroVal(VecFloat(1.0e-7f).mV);                                           // :1330
-        Vector3 lInvEffectivelyZeroVal = rw::math::vpu::GetVector3_One() / lEffectivelyZeroVal;                     // :1331
-        Vector3 lReciprocal = rw::math::vpu::GetVector3_One() / lDiff;                                              // :1332
+        Vector3 lInvEffectivelyZeroVal = Divide(rw::math::vpu::GetVector3_One(), lEffectivelyZeroVal);                     // :1331
+        Vector3 lReciprocal = Divide(rw::math::vpu::GetVector3_One(), lDiff);                                              // :1332
         rw::math::vpu::Mask3 lEffectivelyZeroGT = CompGreaterThan(lDiff, -lEffectivelyZeroVal);                     // :1333
         rw::math::vpu::Mask3 lEffectivelyZeroLT = CompLessThan(lDiff, lEffectivelyZeroVal);                         // :1334
         rw::math::vpu::Mask3 lEffectivelyZero = And(lEffectivelyZeroGT, lEffectivelyZeroLT);                        // :1336

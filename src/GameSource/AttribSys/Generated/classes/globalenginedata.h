@@ -39,8 +39,7 @@ namespace Gen
         static const u64 KU_GLOBALENGINEDATA_CLASS = 0x6DC9B98F827BE55FULL; // ARTIST 0x8269635C
         if (GetClass() != KU_GLOBALENGINEDATA_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_GLOBALENGINEDATA_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0xB0u);
+        SetDefaultLayout(0xB0u);
     }
 }
 }

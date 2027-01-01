@@ -207,7 +207,8 @@ namespace ICEMath
         {
             while (liA < 0)
                 liA = liB + liA;
-            return liA % liB;
+            const s32 c = liA % liB;
+            return c;
         }
         return 0;
     }

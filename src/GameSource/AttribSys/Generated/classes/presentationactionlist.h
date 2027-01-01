@@ -100,8 +100,7 @@ namespace Gen
         static const u64 KU_PRESENTATIONACTIONLIST_CLASS = 0x781A45228B2D1E2FULL; // ARTIST 0x8269E234
         if (GetClass() != KU_PRESENTATIONACTIONLIST_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PRESENTATIONACTIONLIST_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x1D48u);
+        SetDefaultLayout(0x1D48u);
     }
 
     inline u32 presentationactionlist::Num_Actions() const

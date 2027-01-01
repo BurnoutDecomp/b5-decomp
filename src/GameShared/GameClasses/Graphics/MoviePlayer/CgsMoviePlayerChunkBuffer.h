@@ -44,7 +44,7 @@ namespace CgsGraphics
         u32   muCurrentChunkRead;                    // +0x4C bytes read into the current chunk
         u32   muChunkBufferPos;                      // +0x50 write cursor
 
-        void Construct(s32 liBufferSize, char* lpcBuffer)
+        void Construct(char* lpcBuffer, s32 liBufferSize)
         {
             miBufferSize = liBufferSize;
             mpcBuffer = lpcBuffer;

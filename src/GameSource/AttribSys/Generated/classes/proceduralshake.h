@@ -81,8 +81,7 @@ namespace Gen
 
         if (GetClass() != KU_PROCEDURALSHAKE_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PROCEDURALSHAKE_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x1Cu);
+        SetDefaultLayout(0x1Cu);
     }
 
     // X360 @0x8220AE30, statement for statement:
@@ -90,15 +89,14 @@ namespace Gen
     //     GetClass() == 0x88C5A4BD_B8FDFFFF ?   -> skip
     //     GetClass() == 0                   ?   -> skip
     //     AssertOnClassCheck(GetClass(), ClassKey(), GetCollection())
-    //     if (!mpAttributeData) mpAttributeData = DefaultDataArea(0x1C)
+    //     SetDefaultLayout(0x1C)
     inline proceduralshake::proceduralshake(const RefSpec& lrRefSpec, void* lpOwner)
         : Instance(lrRefSpec, lpOwner)
     {
 
         if (GetClass() != KU_PROCEDURALSHAKE_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PROCEDURALSHAKE_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x1Cu);
+        SetDefaultLayout(0x1Cu);
     }
 }
 }

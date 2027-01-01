@@ -220,7 +220,7 @@ struct VehicleListEntry
     // its parent car's id. X360 SetCell reads it as `lbz r11,0xE9(entry)`; the +0xE9 offset is
     // the wiki-named muLiveryType byte (Vehicle List / Burnout Paradise). FLAG: offset recovered
     // from the asm; the field name is taken from the burnout.wiki VehicleListEntry table.
-    u8 GetLiveryType() const { return mu8LiveryType; }   // DWARF h:401, header-inline (no ARTIST copy)
+    ELiveryType GetLiveryType() const { return static_cast<ELiveryType>(mu8LiveryType); }   // DWARF h:401, header-inline (no ARTIST copy)
 
     // ADDITIVE GROW for the ChallengeManager keystone (wave C). The car's boost class / car type. X360
     // ChallengeManager::CheckCurrentCar (0x823336E8) reads it as `lbz r11,0xE8(entry)` and maps

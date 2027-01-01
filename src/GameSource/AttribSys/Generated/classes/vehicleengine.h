@@ -188,8 +188,7 @@ namespace Gen
     inline vehicleengine::vehicleengine(u64 luKey, void* lpOwner)
         : Instance(FindCollection(0x7F161D94482CB3BFull, luKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x230u);
+        SetDefaultLayout(0x230u);
     }
 
     // Chain the Instance ctor, assert the collection's class is
@@ -201,8 +200,7 @@ namespace Gen
         static const u64 KU_VEHICLEENGINE_CLASS = 0x7F161D94482CB3BFULL; // ARTIST 0x82696F64
         if (GetClass() != KU_VEHICLEENGINE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_VEHICLEENGINE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x230u);
+        SetDefaultLayout(0x230u);
     }
 }
 }

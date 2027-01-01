@@ -43,8 +43,7 @@ namespace Gen
     inline tint2dasset::tint2dasset(u64 luCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_TINT2DASSET_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x10u);
+        SetDefaultLayout(0x10u);
     }
 }
 }

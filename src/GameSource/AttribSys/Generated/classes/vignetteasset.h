@@ -74,8 +74,7 @@ namespace Gen
     inline vignetteasset::vignetteasset(u64 luCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_VIGNETTEASSET_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x50u);
+        SetDefaultLayout(0x50u);
     }
 }
 }

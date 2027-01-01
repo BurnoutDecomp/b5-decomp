@@ -483,9 +483,7 @@ void CollectionExportPolicy::Initialize(Vault& lrVault, const TypeID& /*lrType*/
     if (lpClass != NULL)
     {
         // The X360 probes the class's collection table for the key first.
-        ClassPrivate* lpClassPrivate =
-            lpClass->GetPrivates();
-        if (lpClassPrivate->mCollections.Find(lpLoad->mKey) == NULL)
+        if (lpClass->mPrivates.mCollections.Find(lpLoad->mKey) == NULL)
         {
             new Collection(*lpLoad, &lrVault);
         }

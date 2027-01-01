@@ -62,8 +62,7 @@ namespace Gen
     inline b4blurasset::b4blurasset(u64 luCollectionKey, void* lpOwner)
     : Instance(FindCollection(KU_B4BLURASSET_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x60u);
+        SetDefaultLayout(0x60u);
     }
 }
 }

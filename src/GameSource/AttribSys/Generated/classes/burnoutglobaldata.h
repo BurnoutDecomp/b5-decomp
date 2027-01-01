@@ -132,8 +132,7 @@ namespace Gen
         static const u64 KU_BURNOUTGLOBALDATA_CLASS_KEY = 0x03FAC7F352E51383ull;
         if (GetClass() != KU_BURNOUTGLOBALDATA_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_BURNOUTGLOBALDATA_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x5C0u);
+        SetDefaultLayout(0x5C0u);
     }
 
     // Key constructor, ARTIST 0x82695938: FindCollection(class, luKey) feeds the Instance ctor (no class
@@ -141,8 +140,7 @@ namespace Gen
     inline burnoutglobaldata::burnoutglobaldata(u64 luKey, void* lpOwner)
         : Instance(FindCollection(0x03FAC7F352E51383ull, luKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x5C0u);
+        SetDefaultLayout(0x5C0u);
     }
 
     // DWARF burnoutglobaldata.h:671, ARTIST 0x826820B8.

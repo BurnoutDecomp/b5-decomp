@@ -58,8 +58,7 @@ namespace Gen
     inline depthoffieldasset::depthoffieldasset(u64 luCollectionKey, void* lpOwner)
     : Instance(FindCollection(KU_DEPTHOFFIELDASSET_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x14u);
+        SetDefaultLayout(0x14u);
     }
 }
 }

@@ -109,8 +109,7 @@ namespace Gen
         static const u64 KU_SHIFTPATTERN_CLASS = 0xEB964A6E6C79E433ULL; // ARTIST 0x82696494
         if (GetClass() != KU_SHIFTPATTERN_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SHIFTPATTERN_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0xF0u);
+        SetDefaultLayout(0xF0u);
     }
 }
 }

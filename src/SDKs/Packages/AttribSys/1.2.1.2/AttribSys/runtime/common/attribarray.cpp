@@ -42,29 +42,6 @@ void Array::Destroy(Array* lpArray)
     Attrib::Free(lpArray, luBlockSize, "Attrib::Array");
 }
 
-// GetData @ 0x82804558 -- return a pointer to element luIndex's value. Out-of-range
-// indices return null. For value arrays (muElementSize != 0) the element lives inline in
-// the data region at this + dataOffset + 8 + elementSize*index. For reference/pointer
-// arrays (muElementSize == 0) the data region is an array of 4-byte pointer slots at
-// this + dataOffset + 8; the slot itself is dereferenced and its stored pointer returned.
-void* Array::GetData(unsigned int luIndex) const
-{
-    if (luIndex < muNumElements)
-    {
-        const u32 luStride = muElementSize;
-        const u8* lpBase = reinterpret_cast<const u8*>(this);
-        if (luStride == 0)
-        {
-            const u32 luOffset = (static_cast<u32>(muTypeInfo) >> 12) & 0xFFFF8;
-            return *reinterpret_cast<void* const*>(lpBase + luOffset + (luIndex + 2) * sizeof(void*));
-        }
-
-        const u32 luOffset = (static_cast<u32>(muTypeInfo) >> 12) & 0xFFFF8;
-        return const_cast<u8*>(lpBase + (luOffset + luStride * luIndex) + sizeof(Array));
-    }
-    return 0;
-}
-
 const TypeDesc& Array::GetTypeDesc() const
 {
     const u16 luTypeIndex = static_cast<u16>(muTypeInfo & 0x7FFFu);

@@ -93,7 +93,12 @@ namespace CgsGeometric
         rw::math::vpu::MaskScalar IsUsed(s32 liIndex) const
         {
             CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);
-            return rw::math::vpu::MaskScalar(__vperm(mValidMasks.mV, mValidMasks.mV, __vspltw(__lvsl(0, 4 * liIndex), 0)));
+            rw::math::vpu::VectorIntrinsic lResult;
+            {
+                rw::math::vpu::VectorIntrinsic permConstant = __vspltw(__lvsl(0, 4 * liIndex), 0);
+                lResult = __vperm(mValidMasks.mV, mValidMasks.mV, permConstant);
+            }
+            return rw::math::vpu::MaskScalar(lResult);
         }
 
         // DWARF :90, ARTIST 0x825B2808: lane liTriangleIndex of every component row, gathered into the three vertices and the three edge

@@ -75,8 +75,7 @@ namespace Gen
         // Compare the full class key constructed by ARTIST at 0x822066AC.
         if (GetClass() != KU_AFTERTOUCHCAM_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_AFTERTOUCHCAM_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x18u);
+        SetDefaultLayout(0x18u);
     }
 
     inline aftertouchcam::aftertouchcam(const Attrib::RefSpec& lrRefSpec, void* lpOwner)
@@ -85,8 +84,7 @@ namespace Gen
 
         if (GetClass() != KU_AFTERTOUCHCAM_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_AFTERTOUCHCAM_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x18u);
+        SetDefaultLayout(0x18u);
     }
 }
 }

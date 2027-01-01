@@ -91,8 +91,7 @@ namespace Gen
         static const u64 KU_RUMBLESURFACE_CLASS = 0x540C6D1714E37D72ULL; // ARTIST 0x82364854
         if (GetClass() != KU_RUMBLESURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_RUMBLESURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x3Cu);
+        SetDefaultLayout(0x3Cu);
     }
 
     // @0x82364828: Instance(const RefSpec&, owner) (sub_8280A248), the class check against
@@ -104,8 +103,7 @@ namespace Gen
         static const u64 KU_RUMBLESURFACE_CLASS = 0x540C6D1714E37D72ULL; // ARTIST 0x82364854
         if (GetClass() != KU_RUMBLESURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_RUMBLESURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x3Cu);
+        SetDefaultLayout(0x3Cu);
     }
 }
 }

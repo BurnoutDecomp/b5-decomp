@@ -119,8 +119,7 @@ namespace Gen
 
         if (GetClass() != KU_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x70u);
+        SetDefaultLayout(0x70u);
     }
 }
 }

@@ -152,15 +152,14 @@ namespace Gen
     //     Attrib::Instance::Instance(this, collection, owner)
     //     if (GetClass() != 0x966121397B502EED && GetClass() != 0)
     //         AssertOnClassCheck(GetClass(), <the key>, GetCollection());
-    //     if (!mpAttributeData) mpAttributeData = DefaultDataArea(0xC0);
+    //     SetDefaultLayout(0xC0);
     // The `GetClass() != 0` arm keeps a null-collection default construction quiet.
     inline physicsvehiclehandling::physicsvehiclehandling(Collection* lpCollection, void* lpOwner)
         : Instance(lpCollection, lpOwner)
     {
         if (GetClass() != KU_PHYSICSVEHICLEHANDLING_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PHYSICSVEHICLEHANDLING_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
+        SetDefaultLayout(KU_LAYOUT_SIZE);
     }
 
     // X360 copy ctor @0x825BDB88 -- full asm:
@@ -175,8 +174,7 @@ namespace Gen
     {
         if (GetClass() != KU_PHYSICSVEHICLEHANDLING_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PHYSICSVEHICLEHANDLING_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
+        SetDefaultLayout(KU_LAYOUT_SIZE);
     }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleSuspensionAttribs() const

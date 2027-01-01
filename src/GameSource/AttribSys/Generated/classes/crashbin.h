@@ -68,8 +68,7 @@ namespace Gen
         crashbin(u64 luCollectionKey, void* lpOwner)
             : Instance(FindCollection(KU_CLASS_KEY, luCollectionKey), lpOwner)
         {
-            if (!mpAttributeData)
-                mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
+            SetDefaultLayout(KU_LAYOUT_SIZE);
         }
 
         // DWARF crashbin.h:340 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
@@ -138,8 +137,7 @@ namespace Gen
 
         if (GetClass() != KU_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
+        SetDefaultLayout(KU_LAYOUT_SIZE);
     }
 }
 }

@@ -2682,7 +2682,8 @@ namespace Vehicle
         CGS_ASSERT_AT((liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars),
                    "(liVehicleIndex >= 0) && (liVehicleIndex < ku8MaxNumRaceCars)", CGS_ARTIST_FILE, 1640);
 
-        lpDeformationInterface->RemoveDeformationModel(maRaceCarHandlingBodyIDs[liVehicleIndex]);
+        // The id is read through RigidBodyId::operator u64 (DWARF lists the conversion, PS3 0x6FF1C4 CgsRigidBody.h:117).
+        lpDeformationInterface->RemoveDeformationModel(static_cast<u64>(maRaceCarHandlingBodyIDs[liVehicleIndex]));
     }
 
     // =============================================================================================

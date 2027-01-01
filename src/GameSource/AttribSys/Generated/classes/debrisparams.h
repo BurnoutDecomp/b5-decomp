@@ -146,8 +146,7 @@ namespace Gen
     inline debrisparams::debrisparams(u64 luCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_DEBRISPARAMS_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0xE0u);
+        SetDefaultLayout(0xE0u);
     }
 
     // Chain the Instance ctor, assert the collection's class is ClassName::debrisparams,
@@ -158,8 +157,7 @@ namespace Gen
 
         if (GetClass() != KU_DEBRISPARAMS_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_DEBRISPARAMS_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0xE0u);
+        SetDefaultLayout(0xE0u);
     }
 }
 }

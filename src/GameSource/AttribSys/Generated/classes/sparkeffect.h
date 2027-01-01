@@ -123,8 +123,7 @@ namespace Gen
     inline sparkeffect::sparkeffect(u64 luCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_SPARKEFFECT_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x90u);
+        SetDefaultLayout(0x90u);
     }
 
     // The Instance chain, the class check and the default data area (0x90 bytes), as debrisparams.
@@ -133,8 +132,7 @@ namespace Gen
     {
         if (GetClass() != KU_SPARKEFFECT_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SPARKEFFECT_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x90u);
+        SetDefaultLayout(0x90u);
     }
 }
 }

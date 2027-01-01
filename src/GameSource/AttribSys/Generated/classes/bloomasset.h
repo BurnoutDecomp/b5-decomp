@@ -68,8 +68,7 @@ namespace Gen
     inline bloomasset::bloomasset(u64 luCollectionKey, void* lpOwner)
     : Instance(FindCollection(KU_BLOOMASSET_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x20u);
+        SetDefaultLayout(0x20u);
     }
 }
 }

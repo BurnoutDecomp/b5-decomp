@@ -30,7 +30,9 @@ namespace CgsGraphics
         ~MovieVideoRenderer() ;
         static rw::ResourceDescriptor GetResourceDescriptor()
         {
-            return rw::ResourceDescriptor(sizeof(MovieVideoRenderer), __alignof(MovieVideoRenderer));
+            u32 luAlignment = __alignof(MovieVideoRenderer);
+            u32 luSize = sizeof(MovieVideoRenderer);
+            return rw::ResourceDescriptor(luSize, luAlignment);
         }
         static MovieVideoRenderer* Initialize(rw::Resource& lrResource);
         void SetParentMoviePlayer(MoviePlayer* lpParent) { mpParentMoviePlayer = lpParent; }

@@ -99,8 +99,7 @@ namespace Gen
         static const u64 KU_CLASS = 0x10C9EA23F83A0A68ULL;
         if (GetClass() != KU_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x188u);
+        SetDefaultLayout(0x188u);
     }
 
     inline speechdata::speechdata(Collection* lpCollection, void* lpOwner)
@@ -109,8 +108,7 @@ namespace Gen
         static const u64 KU_SPEECHDATA_CLASS = 0x10C9EA23F83A0A68ULL; // ARTIST 0x8269CB0C
         if (GetClass() != KU_SPEECHDATA_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SPEECHDATA_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x188u);
+        SetDefaultLayout(0x188u);
     }
 
     inline const RefSpec& speechdata::FirstTimeTips(u32 luIndex) const

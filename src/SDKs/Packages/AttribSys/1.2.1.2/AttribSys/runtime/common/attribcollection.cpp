@@ -27,7 +27,7 @@ namespace Attrib
     // Node::GetArray reach an inherited value through it (attribhashmap.h:296).
     void* GetCollectionStaticData(const Collection* lpCollection)
     {
-        return lpCollection->mpClass->GetPrivates()->mStaticData;
+        return lpCollection->mpClass->mPrivates.mStaticData;
     }
 }
 
@@ -67,7 +67,7 @@ namespace Attrib
 //   0x8280C40C  assert the shared refcount (HashMap base +0x08) is zero
 //   0x8280C438  Class::RemoveCollection(mpClass, this)  -- unregister from the
 //               owning class's collection table
-//   0x8280C444  ClassPrivate::Release(mpClass->mpPrivates) -- drop the reference the
+//   0x8280C444  ClassPrivate::Release(mpClass->mPrivates) -- drop the reference the
 //               load ctor took on the class's shared layout table
 //   0x8280C450  if (mpParent) mpParent->Release()       -- the parent/default chain
 //   0x8280C464  Clear()                                  -- free every attribute
@@ -99,7 +99,7 @@ Attrib::Collection::~Collection()
     // 0x8280C444 `lwz r11,0x18(r31) ; lwz r3,8(r11) ; bl Attrib::ClassPrivate::Release`
     // -- class+8 is the ClassPrivate; Release drops the layout table's shared refcount
     // and queues the class for deferred deletion on the final drop.
-    mpClass->GetPrivates()->Release();
+    mpClass->mPrivates.Release();
 
     // ARTIST 0x8280C45C passes the child's key when releasing the parent.
     if (mpParent != NULL)
@@ -122,7 +122,7 @@ Attrib::Collection::~Collection()
         // 0x8280C494 -- no source vault, so the layout block belongs to this collection:
         // hand it back sized by the owning class's layout size (`lwz r10,0x18(r31) ;
         // lwz r11,8(r10) ; lhz r4,0x28(r11)` == ClassPrivate::mLayoutSize).
-        Attrib::Free(mpData, mpClass->GetPrivates()->mLayoutSize, "Attrib::layout");
+        Attrib::Free(mpData, mpClass->mPrivates.mLayoutSize, "Attrib::layout");
     }
 
     // ---- ~HashMap, inlined by the X360 at 0x8280C4B8..0x8280C4F8 ------------------
@@ -191,11 +191,7 @@ Attrib::Node* Attrib::Collection::GetNode(u64 luKey, const Collection*& lrpConta
     {
         // The owning class's shared layout table (X360 classPrivate+0x10),
         // by name now the x64 ClassPrivate layout is real.
-        const ClassPrivate* lpClassPrivate =
-            mpClass->GetPrivates();
-        const HashMap* lpLayoutTable = &lpClassPrivate->mLayoutTable;
-
-        Attrib::Node* lpNode = reinterpret_cast<Attrib::Node*>(lpLayoutTable->Find(luKey));
+        Attrib::Node* lpNode = reinterpret_cast<Attrib::Node*>(mpClass->mPrivates.mLayoutTable.Find(luKey));
         if (lpNode != NULL)
         {
             lrpContainer = this;
@@ -222,34 +218,8 @@ void* Attrib::Collection::GetData(u64 luKey, unsigned int luIndex) const
     Attrib::Node* lpNode = GetNode(luKey, lpOwner);
     if (lpNode != NULL)
     {
-        const u8 lu8Flags = lpNode->muFlags;
-        if ((lu8Flags & 0x2u) != 0)
-        {
-            Array* lpArray;
-            if ((lu8Flags & 0x10u) != 0)
-            {
-                // Laid out: Array header at the owner's data area + node offset.
-                lpArray = reinterpret_cast<Array*>(
-                    reinterpret_cast<u8*>(lpOwner->mpData) + lpNode->muValue);
-            }
-            else if ((lu8Flags & 0x20u) != 0)
-            {
-                // Inherited: Array header in the owning class's inherited data area
-                // (classPrivate + 0x34), reached by the recovered offsets.
-                // The class's inherited data area (X360 classPrivate+0x34 ==
-                // mStaticData), by name.
-                const ClassPrivate* lpOwnerPrivate =
-                    lpOwner->mpClass->GetPrivates();
-                u8* lpDataBase = static_cast<u8*>(lpOwnerPrivate->mStaticData);
-                lpArray = reinterpret_cast<Array*>(lpDataBase + lpNode->muValue);
-            }
-            else
-            {
-                // Plain: the node's value word is the (X360 32-bit) Array pointer image.
-                lpArray = reinterpret_cast<Array*>(lpNode->mpValue);   // full-width payload
-            }
-            return lpArray->GetData(luIndex);
-        }
+        if (lpNode->IsArray())
+            return lpNode->GetArray(lpOwner->mpData, lpOwner)->GetData(luIndex);
 
         CGS_ASSERT_AT(luIndex == 0, "Cannot get non-array data from a non-zero index.",
             "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribcollection.cpp", 211);
@@ -278,7 +248,7 @@ void Attrib::Collection::Clean()
         if (container != this)
             continue;
         CGS_ASSERT_AT(node->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 495);
-        ITypeHandler* handler = node->GetTypeDesc().mHandler;
+        ITypeHandler* handler = node->GetTypeDesc().GetHandler();
         if (handler != NULL)
         {
             // ARTIST tests the array bit first and expands Node::GetArray (header-inline) on that arm, Node::GetPointer on the
@@ -299,17 +269,17 @@ void Attrib::Collection::Clean()
 
     if (mpData != NULL)
     {
-        const Definition* defs = mpClass->GetPrivates()->mDefinitions;
-        u32 count = mpClass->GetPrivates()->mNumDefinitions;
+        const Definition* defs = mpClass->mPrivates.mDefinitions;
+        u32 count = mpClass->mPrivates.mNumDefinitions;
         for (u32 d = 0; d < count; ++d)
         {
             if ((defs[d].mFlags & 8u) == 0 || (defs[d].mFlags & 0x10u) != 0)
                 continue;
-            ITypeHandler* handler = Database::Get().GetTypeDesc(defs[d].GetType()).mHandler;
+            ITypeHandler* handler = Database::Get().GetTypeDesc(defs[d].GetType()).GetHandler();
             if (handler != NULL)
             {
-                void* dataptr = static_cast<u8*>(mpData) + defs[d].mOffset;
-                if ((defs[d].mFlags & 1u) != 0)
+                void* dataptr = static_cast<u8*>(mpData) + defs[d].GetOffset();
+                if (defs[d].IsArray())
                 {
                     Array* array = static_cast<Array*>(dataptr);
                     for (u32 i = 0; i < array->muNumElements; ++i)
@@ -366,7 +336,7 @@ void Attrib::Collection::FreeNodeData(bool lbIsArray, void* lpData, bool lbRequi
 // expands it at the top of Clear (0x8280AE78..0x8280AE90).
 unsigned int Attrib::Collection::Count() const
 {
-    return HashMap::Count() + mpClass->GetPrivates()->mLayoutTable.Count();
+    return HashMap::Count() + mpClass->mPrivates.mLayoutTable.Count();
 }
 
 // ============================================================================
@@ -409,7 +379,7 @@ void Attrib::Collection::Clear()
     }
 
     // ---- Phase 2: free this instance's data for every laid-out/inherited attribute ---
-    const HashMap& layoutTable = mpClass->GetPrivates()->mLayoutTable;
+    const HashMap& layoutTable = mpClass->mPrivates.mLayoutTable;
     index = layoutTable.GetNextValidIndex(0xFFFFFFFFu);
     while (layoutTable.ValidIndex(index))
     {
@@ -464,15 +434,12 @@ u64 Attrib::Collection::NextKey(u64 luKey, bool& lrbInLayoutTable) const
         {
             // Continue in the class layout after the collection table is exhausted.
             lrbInLayoutTable = true;
-            const ClassPrivate* lpClassPrivate = mpClass->GetPrivates();
-            luNext = ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
+            luNext = ScanForValidKey<HashMap>(mpClass->mPrivates.mLayoutTable, 0xFFFFFFFFu);
         }
     }
     else
     {
-        const ClassPrivate* lpClassPrivate =
-            mpClass->GetPrivates();
-        const HashMap& lrLayout = lpClassPrivate->mLayoutTable;
+        const HashMap& lrLayout = mpClass->mPrivates.mLayoutTable;
         const unsigned int luIndex = lrLayout.FindIndex(luKey);
         if (lrLayout.ValidIndex(luIndex))
             luNext = ScanForValidKey<HashMap>(lrLayout, luIndex);
@@ -506,7 +473,7 @@ u64 Attrib::Collection::FirstKey(bool& lrbInLayoutTable) const
     u64 k = ScanForValidKey<HashMap>(*this, 0xFFFFFFFFu);
     if (k == 0)
     {
-        k = ScanForValidKey<HashMap>(mpClass->GetPrivates()->mLayoutTable, 0xFFFFFFFFu);
+        k = ScanForValidKey<HashMap>(mpClass->mPrivates.mLayoutTable, 0xFFFFFFFFu);
         lrbInLayoutTable = true;
     }
     else

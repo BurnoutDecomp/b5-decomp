@@ -104,8 +104,7 @@ namespace Gen
         static const u64 KU_SURFACE_CLASS = 0x68428A3C7836CF50ULL; // ARTIST 0x8227FADC
         if (GetClass() != KU_SURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x90u);
+        SetDefaultLayout(0x90u);
     }
 
     // Breaker sub_8227FB58: the generated RefSpec overload used by
@@ -116,8 +115,7 @@ namespace Gen
         static const u64 KU_SURFACE_CLASS = 0x68428A3C7836CF50ULL; // ARTIST 0x8227FADC
         if (GetClass() != KU_SURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x90u);
+        SetDefaultLayout(0x90u);
     }
 }
 }

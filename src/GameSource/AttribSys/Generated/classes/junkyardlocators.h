@@ -60,8 +60,7 @@ namespace Gen
     inline junkyardlocators::junkyardlocators(u64 luCollectionKey, void* lpOwner)
         : Instance(FindCollection(KU_JUNKYARDLOCATORS_CLASS_KEY, luCollectionKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(4u);
+        SetDefaultLayout(4u);
     }
 
     // The Instance chain, the class check and the default data area (4 bytes), as debrisparams.
@@ -70,8 +69,7 @@ namespace Gen
     {
         if (GetClass() != KU_JUNKYARDLOCATORS_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_JUNKYARDLOCATORS_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(4u);
+        SetDefaultLayout(4u);
     }
 }
 }

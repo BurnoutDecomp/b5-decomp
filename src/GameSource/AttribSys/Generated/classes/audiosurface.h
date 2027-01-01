@@ -53,8 +53,7 @@ namespace Gen
         static const u64 KU_AUDIOSURFACE_CLASS = 0x64F8A2D1237050D1ULL; // ARTIST 0x8269AD3C
         if (GetClass() != KU_AUDIOSURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_AUDIOSURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x20u);
+        SetDefaultLayout(0x20u);
     }
 
     inline audiosurface::audiosurface(const RefSpec& lrRefSpec, void* lpOwner)
@@ -63,8 +62,7 @@ namespace Gen
         static const u64 KU_AUDIOSURFACE_CLASS = 0x64F8A2D1237050D1ULL; // ARTIST 0x8269AD3C
         if (GetClass() != KU_AUDIOSURFACE_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_AUDIOSURFACE_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x20u);
+        SetDefaultLayout(0x20u);
     }
 }
 }

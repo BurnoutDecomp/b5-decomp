@@ -39,8 +39,7 @@ namespace Gen
             static const u64 KU_SAMPLETAGS_CLASS = 0x2D0B94349ED5019AULL; // ARTIST 0x82696554
             if (GetClass() != KU_SAMPLETAGS_CLASS && GetClass() != 0)
                 AssertOnClassCheck(GetClass(), KU_SAMPLETAGS_CLASS, GetCollection());
-            if (!mpAttributeData)
-                mpAttributeData = DefaultDataArea(0x118u);
+            SetDefaultLayout(0x118u);
         }
 
         // DWARF sampletags.h:75 `const _LayoutStruct::Int16 & FirstIndices(unsigned int) const`: the u16 element
@@ -62,8 +61,7 @@ namespace Gen
         static const u64 KU_SAMPLETAGS_CLASS = 0x2D0B94349ED5019AULL; // ARTIST 0x82696554
         if (GetClass() != KU_SAMPLETAGS_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SAMPLETAGS_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x118u);
+        SetDefaultLayout(0x118u);
     }
 
     // ARTIST 0x82682AC8.

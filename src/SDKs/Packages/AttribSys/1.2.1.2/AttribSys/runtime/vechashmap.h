@@ -326,14 +326,14 @@ namespace Attrib
     // A Class is the {key, privates} handle onto an Attrib::ClassPrivate. The two
     // ledger functions homed here both drive the class's collection table
     // (ClassPrivate::mCollections == the VecHashMap<...Collection...,true,96u>
-    // instantiation, reached at mpPrivates+0x1C). Only these two members are attested
+    // instantiation, reached at mPrivates+0x1C). Only these two members are attested
     // as real X360 functions off this spine; the rest of the Class API is inlined away
     // at its call sites, so -- like the sibling attribinstance.h reconstruction -- this
     // is the minimal layout the recovered bodies need rather than the full SDK class.
     //
-    // Layout by X360 byte offset (attribclassprivate.h agrees: mKey@+0, mpPrivates@+8):
+    // Layout by X360 byte offset (attribclassprivate.h agrees: mKey@+0, mPrivates@+8):
     //   +0x00  mKey        : Attrib::Key  (class key)
-    //   +0x08  mpPrivates  : ClassPrivate*  (owns mCollections @ +0x1C)
+    //   +0x08  mPrivates  : ClassPrivate*  (owns mCollections @ +0x1C)
     class ClassPrivate;
     class Definition;
 
@@ -366,7 +366,7 @@ namespace Attrib
 
         // The plain collection-table lookup with NO default fallback -- the Attrib::Class::Ta
         // call site of Attrib::RefSpec::GetCollection / Attrib::FindCollection (X360 asm:
-        // addi r3, mpPrivates, 0x1C; bl <table Find>). Returns the collection stored under
+        // addi r3, mPrivates, 0x1C; bl <table Find>). Returns the collection stored under
         // luKey in this class's table (ClassPrivate::mCollections), or NULL when the key is
         // absent. Defined alongside the ClassPrivate layout.
         Collection* GetCollection(u64 luKey) const;
@@ -391,10 +391,6 @@ namespace Attrib
         // bucket was actually vacated.
         bool RemoveCollection(Collection* lpCollection);
 
-        // The console's `lwz r10, 8(class)` read of the ClassPrivate block, by name
-        // (HashMap::Remove @0x82807B4C inherited-payload arm; Collection::Clear phase 2).
-        ClassPrivate* GetPrivates() const { return mpPrivates; }
-
         // DWARF attribsys.h:628 (body attribclass.cpp:123): destroy the private implementation.
         void Delete() const;
 
@@ -402,8 +398,9 @@ namespace Attrib
         bool IsReferenced() const;
 
     protected:
-        Class(u64 luKey, ClassPrivate* lpPrivates)
-            : mKey(luKey), mpPrivates(lpPrivates) {}
+        // DWARF attribsys.h:624.
+        Class(u64 luKey, ClassPrivate& lrPrivates)
+            : mKey(luKey), mPrivates(lrPrivates) {}
 
     private:
         // The class's default-collection key, materialised as a literal immediate in the X360 asm
@@ -411,14 +408,20 @@ namespace Attrib
         // inserts r10's low dword 0xD7EDBD36 into r4's HIGH half -> 0xD7EDBD36_2D7D2152.
         static const u64 KU_DEFAULT_COLLECTION_KEY = 0xD7EDBD362D7D2152ull;
 
-        // ClassPrivate::mCollections (X360 mpPrivates+0x1C; reached through the
+        // ClassPrivate::mCollections (X360 mPrivates+0x1C; reached through the
         // real named member now the x64 ClassPrivate layout is committed --
         // body in vechashmap.cpp, which can see attribclassprivate.h).
         CollectionHashMap* GetCollectionTable() const;
 
         u64   mKey;        // +0x00  class key (u64 hash -- the ClassPrivate ctor
                            //         @0x8280EC80 ld/std's the serialised base)
-        ClassPrivate* mpPrivates;  // +0x08  owns the layout and collection table
+        // DWARF attribsys.h:639: a reference (ARTIST `lwz r10, 8(class)`), and the class has no accessor for it.
+        ClassPrivate& mPrivates;   // +0x08  owns the layout and collection table
+
+        friend class ClassPrivate;
+        friend struct Collection;
+        friend class CollectionExportPolicy;
+        friend void* GetCollectionStaticData(const Collection* lpCollection);
     };
 }
 

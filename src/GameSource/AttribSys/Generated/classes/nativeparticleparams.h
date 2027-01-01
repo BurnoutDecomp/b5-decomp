@@ -119,8 +119,7 @@ namespace Gen
         nativeparticleparams(u64 luCollectionKey, void* lpOwner)
             : Instance(FindCollection(KU_NATIVEPARTICLEPARAMS_CLASS_KEY, luCollectionKey), lpOwner)
         {
-            if (!mpAttributeData)
-                mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
+            SetDefaultLayout(KU_LAYOUT_SIZE);
         }
 
     };

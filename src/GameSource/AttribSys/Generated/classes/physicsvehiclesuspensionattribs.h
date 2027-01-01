@@ -74,8 +74,7 @@ namespace Gen
         static const u64 KU_PHYSICSVEHICLESUSPENSIONATTRIBS_CLASS = 0x4297B5841F5231CFULL; // ARTIST 0x825BDEFC
         if (GetClass() != KU_PHYSICSVEHICLESUSPENSIONATTRIBS_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PHYSICSVEHICLESUSPENSIONATTRIBS_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x34u);
+        SetDefaultLayout(0x34u);
     }
 }
 }

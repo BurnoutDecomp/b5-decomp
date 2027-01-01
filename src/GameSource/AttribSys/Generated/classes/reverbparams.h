@@ -22,8 +22,7 @@ public:
         static const u64 KU_CLASS = 0xA59AD4BD63B62A88ull;
         if (GetClass() != KU_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x10u);
+        SetDefaultLayout(0x10u);
     }
 
     // The constructor calls Instance::GetClass (ARTIST 0x82802F18, out of line, returning the full

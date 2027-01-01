@@ -71,8 +71,7 @@ namespace Gen
         static const u64 KU_PROCEDURALSHOT_CLASS = 0x9B2E3C86E02737B0ULL; // ARTIST 0x82209214
         if (GetClass() != KU_PROCEDURALSHOT_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PROCEDURALSHOT_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x10u);
+        SetDefaultLayout(0x10u);
     }
 
     // The reference-spec overload. Same guard order, same class constant and the same
@@ -83,8 +82,7 @@ namespace Gen
         static const u64 KU_PROCEDURALSHOT_CLASS = 0x9B2E3C86E02737B0ULL; // ARTIST 0x82209214
         if (GetClass() != KU_PROCEDURALSHOT_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_PROCEDURALSHOT_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x10u);
+        SetDefaultLayout(0x10u);
     }
 }
 }

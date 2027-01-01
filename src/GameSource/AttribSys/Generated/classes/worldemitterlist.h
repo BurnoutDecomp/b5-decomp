@@ -61,8 +61,7 @@ namespace Gen
             static const u64 KU_CLASS = 0x764C301B793F44D6ull;
             if (GetClass() != KU_CLASS && GetClass() != 0)
                 AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
-            if (!mpAttributeData)
-                mpAttributeData = DefaultDataArea(0x4C0u);
+            SetDefaultLayout(0x4C0u);
         }
 
         // DWARF worldemitterlist.h:133 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base

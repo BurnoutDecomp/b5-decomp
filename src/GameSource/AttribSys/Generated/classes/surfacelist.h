@@ -77,8 +77,7 @@ namespace Gen
     {
         if (GetClass() != KU_SURFACELIST_CLASS_KEY && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_SURFACELIST_CLASS_KEY, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x18u);
+        SetDefaultLayout(0x18u);
     }
 
     // ARTIST 0x82278C40 resolves the full key before reading the array length.

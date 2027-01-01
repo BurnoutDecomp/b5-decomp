@@ -62,8 +62,7 @@ namespace Gen
         static const u64 KU_CLASS = 0xE0E111DBD50CC1F0ULL;
         if (GetClass() != KU_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x20u);
+        SetDefaultLayout(0x20u);
     }
 
     // Key constructor, ARTIST 0x8269CA60: FindCollection(class, luKey) feeds the Instance ctor (no class assert: the class
@@ -71,8 +70,7 @@ namespace Gen
     inline languagestreamconfiguration::languagestreamconfiguration(u64 luKey, void* lpOwner)
         : Instance(FindCollection(0xE0E111DBD50CC1F0ull, luKey), lpOwner)
     {
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x20u);
+        SetDefaultLayout(0x20u);
     }
 
     inline languagestreamconfiguration::languagestreamconfiguration(Collection* lpCollection, void* lpOwner)
@@ -81,8 +79,7 @@ namespace Gen
         static const u64 KU_LANGUAGESTREAMCONFIGURATION_CLASS = 0xE0E111DBD50CC1F0ULL; // ARTIST 0x8269C93C
         if (GetClass() != KU_LANGUAGESTREAMCONFIGURATION_CLASS && GetClass() != 0)
             AssertOnClassCheck(GetClass(), KU_LANGUAGESTREAMCONFIGURATION_CLASS, GetCollection());
-        if (!mpAttributeData)
-            mpAttributeData = DefaultDataArea(0x20u);
+        SetDefaultLayout(0x20u);
     }
 }
 }

@@ -285,20 +285,20 @@ void CollectionHashMap::Clear()
 // DWARF attribclass.cpp:19 (PS3 0xAEAF20): the reference is counted on the class's layout table.
 void Class::AddRef(u64 /*luReferenceKey*/) const
 {
-    GetPrivates()->mLayoutTable.AddRef();
+    mPrivates.mLayoutTable.AddRef();
 }
 
 // DWARF attribclass.cpp:31. A plain member there (ARTIST has no out-of-line copy: the unity
 // inlines it into DatabasePrivate::QueueForDelete<Class>, 0x8280BF78).
 bool Class::IsReferenced() const
 {
-    return GetPrivates()->IsReferenced();
+    return mPrivates.IsReferenced();
 }
 
 // DWARF attribclass.cpp:123 (PS3 0xAFFB64). ARTIST expands it in the class garbage bag (0x8280FAE4..0x8280FB20).
 void Class::Delete() const
 {
-    delete GetPrivates();
+    delete &mPrivates;
 }
 
 // DWARF attribclass.cpp:128 (PS3 0xAF07E0): register a collection under its own key.
@@ -306,12 +306,12 @@ bool Class::AddCollection(Collection* c)
 {
     CGS_ASSERT_AT(c != NULL, "Cannot add NULL collection.",
         "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribclass.cpp", 130);
-    return GetPrivates()->mCollections.Add(c->GetKey(), c);
+    return mPrivates.mCollections.Add(c->GetKey(), c);
 }
 
 // @ 0x82807DD0 -- GetCollectionWithDefault(key): look up the collection stored under
 // luKey; if absent, retry with the class's literal default-collection key. Both probes
-// hit the same table (ClassPrivate::mCollections @ mpPrivates+0x1C).
+// hit the same table (ClassPrivate::mCollections @ mPrivates+0x1C).
 Collection* Class::GetCollectionWithDefault(u64 luKey) const
 {
     Collection* lpCollection = GetCollectionTable()->Find(luKey);
@@ -403,10 +403,10 @@ Collection* CollectionHashMap::Find(u64 luKey) const
 }
 
 // ClassPrivate::mCollections through the real named member (the X360 inlines
-// mpPrivates+0x1C; attribclassprivate.h owns the x64 layout).
+// mPrivates+0x1C; attribclassprivate.h owns the x64 layout).
 CollectionHashMap* Class::GetCollectionTable() const
 {
-    return &GetPrivates()->mCollections;
+    return &mPrivates.mCollections;
 }
 
 } // namespace Attrib
