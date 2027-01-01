@@ -8008,9 +8008,10 @@ void TrafficEntityModule::RecalculateActiveHulls(
     {
         for (liRaceCar = 0; liRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCar)
         {
-            for (u32 luHullIndex = 0; luHullIndex < maaRaceCarHulls[liRaceCar].GetLength(); ++luHullIndex)
+            u32 luHullIndex;
+            for (luHullIndex = 0; luHullIndex < maaRaceCarHulls[liRaceCar].GetLength(); ++luHullIndex)
             {
-                const u32 luRaceCarHull = maaRaceCarHulls[liRaceCar][luHullIndex];
+                const u32 luRaceCarHull = maaRaceCarHulls[liRaceCar].GetItem(luHullIndex);
                 CGS_ASSERT_AT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS", CGS_ARTIST_FILE, 7303);
                 mActiveHulls.Insert(static_cast<u16>(luRaceCarHull));
             }
@@ -8046,9 +8047,10 @@ void TrafficEntityModule::RecalculateActiveHulls(
     mActiveHullsForLocalPlayer.Clear();
     if (meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
-        for (u32 luHullIndex = 0; luHullIndex < maaRaceCarHulls[meLocalPlayerIndex].GetLength(); ++luHullIndex)
+        u32 luHullIndex;
+        for (luHullIndex = 0; luHullIndex < maaRaceCarHulls[meLocalPlayerIndex].GetLength(); ++luHullIndex)
         {
-            const u32 luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex][luHullIndex];
+            const u32 luRaceCarHull = maaRaceCarHulls[meLocalPlayerIndex].GetItem(luHullIndex);
             CGS_ASSERT_AT(luRaceCarHull < KU_MAX_HULLS, "luRaceCarHull < KU_MAX_HULLS", CGS_ARTIST_FILE, 7350);
             mActiveHullsForLocalPlayer.Insert(static_cast<u16>(luRaceCarHull));
         }
@@ -8095,13 +8097,16 @@ void TrafficEntityModule::RecalculateActiveHulls(
     {
         const u32   luHull = lpOutOldHulls->GetItem(luChangedHull);
         const Hull* lpHull = GetHull(luHull);
-        for (u32 luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
+        u32 luJunction;
+        for (luJunction = 0; luJunction < lpHull->muNumJunctions; ++luJunction)
         {
             const JunctionLogicBox* lpJunction = &lpHull->mpaJunctions[luJunction];
-            for (u32 luLight = 0; luLight < lpJunction->GetNumLights(); ++luLight)
+            u32 luLight;
+            for (luLight = 0; luLight < lpJunction->GetNumLights(); ++luLight)
             {
                 const TrafficLightController* lpLight = lpJunction->GetLight(luLight);
-                for (u32 luStopline = 0; luStopline < lpLight->muNumStopLines; ++luStopline)
+                u32 luStopline;
+                for (luStopline = 0; luStopline < lpLight->muNumStopLines; ++luStopline)
                 {
                     const u32 luStoplineHull = lpLight->mauStopLineHulls[luStopline];
                     if (!IsHullActive(luStoplineHull))

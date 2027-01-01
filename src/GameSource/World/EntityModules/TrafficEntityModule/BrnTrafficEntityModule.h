@@ -1966,17 +1966,17 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     // assert (li r5, 0x8B5) in the debug component's hull loops (DrawSegments 0x827586F8.., DrawParamTrails 0x8275A490..0x8275A4D0).
     inline const Hull* TrafficEntityModule::GetHull(u32 luIndex) const
     {
-        CGS_ASSERT_AT(luIndex < mpData->muNumHulls, "luIndex < (mpData->muNumHulls)",
+        CGS_ASSERT_AT(luIndex < (mpData->muNumHulls), "luIndex < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2229);
         return mpData->mpapHulls[luIndex];
     }
 
     inline HullRuntime* TrafficEntityModule::GetHullRuntime(u32 luHull)
     {
-        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+        CGS_ASSERT_AT(luHull < (mpData->muNumHulls), "luHull < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2246);
 
-        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
         CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2249);
 
@@ -1986,10 +1986,10 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     // The const overloads (DWARF :2270 / :2274). Same lookup.
     inline const HullRuntime* TrafficEntityModule::GetHullRuntime(u32 luHull) const
     {
-        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+        CGS_ASSERT_AT(luHull < (mpData->muNumHulls), "luHull < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2267);
 
-        const u8 luHullRuntime = mauHullRuntimeDataIndices[luHull];
+        const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
         CGS_ASSERT_AT(luHullRuntime != KU_INVALID_HULL_RUNTIME, "luHullRuntime != KU_INVALID_HULL_RUNTIME",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2270);
 
@@ -1998,7 +1998,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
 
     inline HullRuntime* TrafficEntityModule::GetHullRuntimeSafe(u32 luHull)
     {
-        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+        CGS_ASSERT_AT(luHull < (mpData->muNumHulls), "luHull < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2288);
 
         const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
@@ -2013,7 +2013,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
     // An unallocated slot yields NULL.
     inline const HullRuntime* TrafficEntityModule::GetHullRuntimeSafe(u32 luHull) const
     {
-        CGS_ASSERT_AT(luHull < mpData->muNumHulls, "luHull < (mpData->muNumHulls)",
+        CGS_ASSERT_AT(luHull < (mpData->muNumHulls), "luHull < (mpData->muNumHulls)",
             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2313);
 
         const u32 luHullRuntime = mauHullRuntimeDataIndices[luHull];
