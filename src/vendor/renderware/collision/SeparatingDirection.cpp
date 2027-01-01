@@ -194,8 +194,8 @@ VecFloat FindBestSeparatingDirection(Vector3& arBestSepDir,
     const Vector3* best = 0;
     u32 bestFlip = 0;
 
-    (arGP1.*(arGP1.mMethods.mGetIntervals))(candidates, count, intervals1);
-    (arGP2.*(arGP2.mMethods.mGetIntervals))(candidates, count, intervals2);
+    arGP1.GetIntervals(candidates, count, intervals1);
+    arGP2.GetIntervals(candidates, count, intervals2);
     for (u32 i = 0; i < count; ++i)
     {
         const f32 flipped = intervals1[i].min - intervals2[i].max;

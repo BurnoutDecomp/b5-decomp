@@ -557,7 +557,7 @@ VecFloat ChooseBestCandidate(Vector3& arBestSepDir, Vector3* lapCandidates, u32 
     RwBool lbBestFlip = 0;
 
     arGPCylinder.GetIntervals(lapCandidates, auNumCandidates, laCylinderIntervals);
-    (arGPOther.*(arGPOther.mMethods.mGetIntervals))(lapCandidates, auNumCandidates, laOtherIntervals);
+    arGPOther.GetIntervals(lapCandidates, auNumCandidates, laOtherIntervals);
     for (u32 luCandidate = 0; luCandidate < auNumCandidates; ++luCandidate)
     {
         RwBool lbFlip = 0;

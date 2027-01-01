@@ -159,6 +159,12 @@ struct GPInstance
     const f32& Fatness() const { return mFatness; }
     rw::math::vpu::VecFloat FatnessVec() const { return rw::math::vpu::VecFloat(mFatness); }
 
+    // DWARF volume.h:603..:606: each call goes through the instance's own method row.
+    void GetMaximumFeature(RwBool abCcw, rw::math::vpu::Vector3 aDirection, Feature& arFeature) const { (this->*mMethods.mGetMaximumFeature)(abCcw, aDirection, arFeature); }
+    void GetInterval(rw::math::vpu::Vector3 aDirection, Interval& arInterval) const { (this->*mMethods.mGetInterval)(aDirection, arInterval); }
+    void GetIntervals(const rw::math::vpu::Vector3* lapDirections, u32 auNumDirections, Interval* lapIntervals) const { (this->*mMethods.mGetIntervals)(lapDirections, auNumDirections, lapIntervals); }
+    void GetBBox(AABBox& arBBox) const { (this->*mMethods.mGetBBox)(arBBox); }
+
     // DWARF volume.h:618..:622.
     void SetPos(rw::math::vpu::Vector3 aPos) { mPos = aPos; }
     void SetFaceNormal(u32 auIndex, rw::math::vpu::Vector3 aNormal) { mFaceNormals[auIndex] = aNormal; }

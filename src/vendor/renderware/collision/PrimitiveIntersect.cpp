@@ -304,8 +304,8 @@ static __forceinline void CheckNormal(const GPInstance& arInst1, const GPInstanc
     using namespace rw::math::vpu;
     Interval lInterval1;
     Interval lInterval2;
-    (arInst1.*(arInst1.mMethods.mGetInterval))(arNormal, lInterval1);
-    (arInst2.*(arInst2.mMethods.mGetInterval))(arNormal, lInterval2);
+    arInst1.GetInterval(arNormal, lInterval1);
+    arInst2.GetInterval(arNormal, lInterval2);
 
     const VecFloat lSeparation1 = lInterval1.min - lInterval2.max;
     const VecFloat lSeparation2 = lInterval2.min - lInterval1.max;
@@ -348,8 +348,8 @@ s32 GPInstanceBatchIntersectNx1(PrimitivePairIntersectResult* lapResults, s32 ai
         if (lapResults[liPair].distance <= lfMaximumDistance)
         {
             lapResults[liPair].vNindex = liPair;
-            (lapInsts1[liPair].*(lapInsts1[liPair].mMethods.mGetMaximumFeature))(1, lapResults[liPair].sepDir, lapResults[liPair].f1);
-            (arInst2.*(arInst2.mMethods.mGetMaximumFeature))(0, -lapResults[liPair].sepDir, lapResults[liPair].f2);
+            lapInsts1[liPair].GetMaximumFeature(1, lapResults[liPair].sepDir, lapResults[liPair].f1);
+            arInst2.GetMaximumFeature(0, -lapResults[liPair].sepDir, lapResults[liPair].f2);
         }
         else
         {
@@ -495,8 +495,8 @@ s32 GPInstanceBatchIntersect1xN(PrimitivePairIntersectResult* lapResults, s32 ai
         if (lapResults[liPair].distance <= (lapInsts2[liPair].Fatness() + afPadding) + arInst1.Fatness())
         {
             lapResults[liPair].vNindex = liPair;
-            (arInst1.*(arInst1.mMethods.mGetMaximumFeature))(1, lapResults[liPair].sepDir, lapResults[liPair].f1);
-            (lapInsts2[liPair].*(lapInsts2[liPair].mMethods.mGetMaximumFeature))(0, -lapResults[liPair].sepDir, lapResults[liPair].f2);
+            arInst1.GetMaximumFeature(1, lapResults[liPair].sepDir, lapResults[liPair].f1);
+            lapInsts2[liPair].GetMaximumFeature(0, -lapResults[liPair].sepDir, lapResults[liPair].f2);
         }
         else
         {
@@ -675,8 +675,8 @@ u32 ComputeContactPoints(const GPInstance& arGP1, const GPInstance& arGP2,
     {
         Feature lFeature1;
         Feature lFeature2;
-        (arGP1.*(arGP1.mMethods.mGetMaximumFeature))(1, lDirection, lFeature1);
-        (arGP2.*(arGP2.mMethods.mGetMaximumFeature))(0, -lDirection, lFeature2);
+        arGP1.GetMaximumFeature(1, lDirection, lFeature1);
+        arGP2.GetMaximumFeature(0, -lDirection, lFeature2);
 
         rwc_FeatureIntersectionPrism lIntersection;
         lIntersection.normalOverride = 0;
@@ -701,8 +701,8 @@ u32 ComputeContactPoints(const GPInstance& arGP1, const GPInstance& arGP2,
             {
                 Interval lInterval1;
                 Interval lInterval2;
-                (arGP1.*(arGP1.mMethods.mGetInterval))(lIntersection.normal, lInterval1);
-                (arGP2.*(arGP2.mMethods.mGetInterval))(lIntersection.normal, lInterval2);
+                arGP1.GetInterval(lIntersection.normal, lInterval1);
+                arGP2.GetInterval(lIntersection.normal, lInterval2);
 
                 const VecFloat lSeparation1 = lInterval1.min - lInterval2.max;
                 const VecFloat lSeparation2 = lInterval2.min - lInterval1.max;
@@ -805,8 +805,8 @@ RwBool PrimitivePairIntersect(PrimitivePairIntersectResult& arResult,
 
     Feature lFeature1;
     Feature lFeature2;
-    (lInst1.*(lInst1.mMethods.mGetMaximumFeature))(1, lDirection, lFeature1);
-    (lInst2.*(lInst2.mMethods.mGetMaximumFeature))(0, -lDirection, lFeature2);
+    lInst1.GetMaximumFeature(1, lDirection, lFeature1);
+    lInst2.GetMaximumFeature(0, -lDirection, lFeature2);
 
     rwc_FeatureIntersectionPrism lIntersection;
     lIntersection.normalOverride = 0;
