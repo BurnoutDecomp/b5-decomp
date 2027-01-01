@@ -13,7 +13,8 @@
 // limit. The record is the drive's: anchor arms, two zero rows, the six axes transposed and scaled by the inverse effective
 // masses with the bounds in their last lanes, and the three groups of inverse inertia products.
 // The first half is written with the vector classes, the second (from 0x82BC4B34) with bare vector operations. Locals are ours:
-// no build has names for them. Every value of both halves is ARTIST's; not exact: their order inside its runs of 64 is not yet.
+// no build has names for them. Every value of both halves is ARTIST's, each computed once as there; not exact: the order of the
+// statements of the second half is ours (axis by axis, the nearest of the plain orders), no build shows it.
 
 namespace rw
 {
@@ -58,12 +59,10 @@ void JointJacobian::Build(const Joint& joint, Simulation* stasis)
     Matrix33 mL   = qL.UnitQuaternionToMatrix();
     Matrix33 mRel = qRel.UnitQuaternionToMatrix();
 
-    // The anchors and the velocity each has at the end of the step (0x82BC4500..0x82BC4668). The lower bounds are set in front of the
-    // velocities, the upper ones behind the box (0x82BC4614 / 0x82BC46DC).
+    // The anchors and the velocity each has at the end of the step (0x82BC4500..0x82BC4668).
     Vector3 rA = Mult(frames.GetChildPosition(), Matrix33(LoadVector3(bodyA.mRi), LoadVector3(bodyA.mUp), LoadVector3(bodyA.mAt)));
     Vector3 rB = Mult(frames.GetParentPosition(), Matrix33(LoadVector3(bodyB.mRi), LoadVector3(bodyB.mUp), LoadVector3(bodyB.mAt)));
     VecFloat dt(stasis->GetTimeStep());
-    Vector3 angLo(-rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT);
     Vector3 velA = PointMotion(bodyA.mVel, bodyA.mOmega, rA);
     Vector3 velB = PointMotion(bodyB.mVel, bodyB.mOmega, rB);
     Vector3 accA = PointMotion(bodyA.mForce, bodyA.mTorque, rA);
@@ -85,6 +84,8 @@ void JointJacobian::Build(const Joint& joint, Simulation* stasis)
     Vector3 linLo  = Max(boxMin, Min(linMin, boxMax));
     Vector3 linHi  = Min(boxMax, Max(linMax, boxMin));
 
+    // Free rows have no bounds (0x82BC4604..0x82BC4614, 0x82BC46D4..0x82BC46EC; the PS3 sets both behind the linear box too, 0xE69D28).
+    Vector3 angLo(-rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT, -rw::math::fpu::MAX_FLOAT);
     Vector3 angHi(rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT);
 
     // The angular rows: lane x is the twist, y and z are the two swing axes.
@@ -230,8 +231,12 @@ void JointJacobian::Build(const Joint& joint, Simulation* stasis)
     __dcbz128(0x000, row);
     __dcbz128(0x080, row);
     __dcbz128(0x100, row);
-    __dcbt(0, &bodyA);
-    __dcbt(0, &bodyB);
+    // The second half reads the bodies through restricted pointers as well: both centres of mass are loaded again behind dcbz128
+    // (0x82BC4B78 / 0x82BC4B80) although the registers of their addresses are kept (0x82BC45BC / 0x82BC45C0).
+    const RigidBody* __restrict a = &bodyA;
+    const RigidBody* __restrict b = &bodyB;
+    __dcbt(0, a);
+    __dcbt(0, b);
 
     // A body that is not active has no inverse mass and no inverse inertia (0x82BC4B54..0x82BC4BF4).
     const __vector4 zero = __vspltisb(0);
@@ -240,10 +245,10 @@ void JointJacobian::Build(const Joint& joint, Simulation* stasis)
 
     // The state words hold the masks in the end (0x82BC4B60..0x82BC4B98). The second half works on both bodies side by side, as
     // ContactBatchBuild and Contact::GenerateFromCollision do.
-    Vector4 spltA = __lvx(&bodyA.mIsplt, 0);
-    Vector4 spltB = __lvx(&bodyB.mIsplt, 0);
-    Vector4 fullA = __lvx(&bodyA.mIfull, 0);
-    Vector4 fullB = __lvx(&bodyB.mIfull, 0);
+    Vector4 spltA = __lvx(&a->mIsplt, 0);
+    Vector4 spltB = __lvx(&b->mIsplt, 0);
+    Vector4 fullA = __lvx(&a->mIfull, 0);
+    Vector4 fullB = __lvx(&b->mIfull, 0);
     Vector4 maskA = __vspltw(spltA, 3);
     Vector4 maskB = __vspltw(spltB, 3);
     maskA = __vand(four, maskA);
@@ -258,110 +263,84 @@ void JointJacobian::Build(const Joint& joint, Simulation* stasis)
     // The arms and two clear impulse rows.
     row[2].mV = zero;
     row[3].mV = zero;
-    row[1].mV = __vsel(__lvx(&bodyB.mCom, 0), armB, xyz);
-    row[0].mV = __vsel(__lvx(&bodyA.mCom, 0), armA, xyz);
-    Vector4 upA = __vperm(activeFullA, activeSpltA, __lvx(Swizzle_Y0Y1Z1W0, 0));
+    row[0].mV = __vsel(__lvx(&a->mCom, 0), armA, xyz);
+    row[1].mV = __vsel(__lvx(&b->mCom, 0), armB, xyz);
+    // The inverse inertias, unpacked (ARTIST 0x82BC4BF0..0x82BC4C40).
     Vector4 atA = __vperm(activeFullA, activeSpltA, __lvx(Swizzle_Z0Z1X1W0, 0));
-    Vector4 upB = __vperm(activeFullB, activeSpltB, __lvx(Swizzle_Y0Y1Z1W0, 0));
     Vector4 atB = __vperm(activeFullB, activeSpltB, __lvx(Swizzle_Z0Z1X1W0, 0));
+    Vector4 upA = __vperm(activeFullA, activeSpltA, __lvx(Swizzle_Y0Y1Z1W0, 0));
+    Vector4 upB = __vperm(activeFullB, activeSpltB, __lvx(Swizzle_Y0Y1Z1W0, 0));
 
     // The arms crossed with the linear axes: every arm.yzx * axis.zxy first, then arm.zxy * axis.yzx (0x82BC4C14..0x82BC4CB4).
     Vector4 lin0zxy = __vperm(lin0, lin0, zxy);
     Vector4 lin1zxy = __vperm(lin1, lin1, zxy);
     Vector4 lin2zxy = __vperm(lin2, lin2, zxy);
-    Vector4 crossA0 = __vmaddfp(__vperm(armA, armA, yzx), lin0zxy, zero);
-    Vector4 crossB0 = __vmaddfp(__vperm(armB, armB, yzx), lin0zxy, zero);
-    Vector4 crossA1 = __vmaddfp(__vperm(armA, armA, yzx), lin1zxy, zero);
-    Vector4 crossB1 = __vmaddfp(__vperm(armB, armB, yzx), lin1zxy, zero);
-    Vector4 crossA2 = __vmaddfp(__vperm(armA, armA, yzx), lin2zxy, zero);
-    Vector4 crossB2 = __vmaddfp(__vperm(armB, armB, yzx), lin2zxy, zero);
     Vector4 lin0yzx = __vperm(lin0, lin0, yzx);
     Vector4 lin1yzx = __vperm(lin1, lin1, yzx);
     Vector4 lin2yzx = __vperm(lin2, lin2, yzx);
+    Vector4 crossA0 = __vmaddfp(__vperm(armA, armA, yzx), lin0zxy, zero);
     crossA0 = __vnmsubfp(__vperm(armA, armA, zxy), lin0yzx, crossA0);
+    Vector4 crossB0 = __vmaddfp(__vperm(armB, armB, yzx), lin0zxy, zero);
     crossB0 = __vnmsubfp(__vperm(armB, armB, zxy), lin0yzx, crossB0);
+    Vector4 crossA1 = __vmaddfp(__vperm(armA, armA, yzx), lin1zxy, zero);
     crossA1 = __vnmsubfp(__vperm(armA, armA, zxy), lin1yzx, crossA1);
+    Vector4 crossB1 = __vmaddfp(__vperm(armB, armB, yzx), lin1zxy, zero);
     crossB1 = __vnmsubfp(__vperm(armB, armB, zxy), lin1yzx, crossB1);
+    Vector4 crossA2 = __vmaddfp(__vperm(armA, armA, yzx), lin2zxy, zero);
     crossA2 = __vnmsubfp(__vperm(armA, armA, zxy), lin2yzx, crossA2);
+    Vector4 crossB2 = __vmaddfp(__vperm(armB, armB, yzx), lin2zxy, zero);
     crossB2 = __vnmsubfp(__vperm(armB, armB, zxy), lin2yzx, crossB2);
 
-    // The angular axes through both inverse inertias; they stand in front of the linear ones (0x82BC4CA4..0x82BC4D2C).
-    Vector4 angX0 = __vspltw(angT, 0);
-    Vector4 angX1 = __vspltw(ang1, 0);
-    Vector4 angX2 = __vspltw(ang2, 0);
-    Vector4 angY0 = __vspltw(angT, 1);
-    Vector4 angY1 = __vspltw(ang1, 1);
-    Vector4 angY2 = __vspltw(ang2, 1);
-    Vector4 angA0 = __vmaddfp(activeFullA, angX0, zero);
-    Vector4 angB0 = __vmaddfp(activeFullB, angX0, zero);
-    Vector4 angA1 = __vmaddfp(activeFullA, angX1, zero);
-    Vector4 angB1 = __vmaddfp(activeFullB, angX1, zero);
-    Vector4 angA2 = __vmaddfp(activeFullA, angX2, zero);
-    Vector4 angB2 = __vmaddfp(activeFullB, angX2, zero);
-    Vector4 angZ0 = __vspltw(angT, 2);
-    Vector4 angZ1 = __vspltw(ang1, 2);
-    Vector4 angZ2 = __vspltw(ang2, 2);
-    angA0 = __vmaddfp(upA, angY0, angA0);
-    angB0 = __vmaddfp(upB, angY0, angB0);
-    angA1 = __vmaddfp(upA, angY1, angA1);
-    angB1 = __vmaddfp(upB, angY1, angB1);
-    angA2 = __vmaddfp(upA, angY2, angA2);
-    angB2 = __vmaddfp(upB, angY2, angB2);
-    angA0 = __vmaddfp(atA, angZ0, angA0);
-    angB0 = __vmaddfp(atB, angZ0, angB0);
-    angA1 = __vmaddfp(atA, angZ1, angA1);
-    angB1 = __vmaddfp(atB, angZ1, angB1);
-    angA2 = __vmaddfp(atA, angZ2, angA2);
-    angB2 = __vmaddfp(atB, angZ2, angB2);
+    // Axis by axis: the cross products through the inverse inertia of their body, then the angular axis through both.
+    Vector4 linXA0 = __vmaddfp(activeFullA, __vspltw(crossA0, 0), zero);
+    Vector4 linYA0 = __vmaddfp(upA, __vspltw(crossA0, 1), linXA0);
+    Vector4 linA0 = __vmaddfp(atA, __vspltw(crossA0, 2), linYA0);
+    Vector4 linXB0 = __vmaddfp(activeFullB, __vspltw(crossB0, 0), zero);
+    Vector4 linYB0 = __vmaddfp(upB, __vspltw(crossB0, 1), linXB0);
+    Vector4 linB0 = __vmaddfp(atB, __vspltw(crossB0, 2), linYB0);
+    Vector4 angXA0 = __vmaddfp(activeFullA, __vspltw(angT, 0), zero);
+    Vector4 angYA0 = __vmaddfp(upA, __vspltw(angT, 1), angXA0);
+    Vector4 angA0 = __vmaddfp(atA, __vspltw(angT, 2), angYA0);
+    Vector4 angXB0 = __vmaddfp(activeFullB, __vspltw(angT, 0), zero);
+    Vector4 angYB0 = __vmaddfp(upB, __vspltw(angT, 1), angXB0);
+    Vector4 angB0 = __vmaddfp(atB, __vspltw(angT, 2), angYB0);
 
-    // Each cross product through the inverse inertia of its body.
-    Vector4 linXA0 = __vspltw(crossA0, 0);
-    Vector4 linXB0 = __vspltw(crossB0, 0);
-    Vector4 linXA1 = __vspltw(crossA1, 0);
-    Vector4 linXB1 = __vspltw(crossB1, 0);
-    Vector4 linXA2 = __vspltw(crossA2, 0);
-    Vector4 linXB2 = __vspltw(crossB2, 0);
-    Vector4 linYA0 = __vspltw(crossA0, 1);
-    Vector4 linYB0 = __vspltw(crossB0, 1);
-    Vector4 linYA1 = __vspltw(crossA1, 1);
-    Vector4 linYB1 = __vspltw(crossB1, 1);
-    Vector4 linYA2 = __vspltw(crossA2, 1);
-    Vector4 linYB2 = __vspltw(crossB2, 1);
-    linXA0 = __vmaddfp(activeFullA, linXA0, zero);
-    linXB0 = __vmaddfp(activeFullB, linXB0, zero);
-    linXA1 = __vmaddfp(activeFullA, linXA1, zero);
-    linXB1 = __vmaddfp(activeFullB, linXB1, zero);
-    linXA2 = __vmaddfp(activeFullA, linXA2, zero);
-    linXB2 = __vmaddfp(activeFullB, linXB2, zero);
-    Vector4 linA0 = __vspltw(crossA0, 2);
-    Vector4 linB0 = __vspltw(crossB0, 2);
-    Vector4 linA1 = __vspltw(crossA1, 2);
-    Vector4 linB1 = __vspltw(crossB1, 2);
-    Vector4 linA2 = __vspltw(crossA2, 2);
-    Vector4 linB2 = __vspltw(crossB2, 2);
-    linYA0 = __vmaddfp(upA, linYA0, linXA0);
-    linYB0 = __vmaddfp(upB, linYB0, linXB0);
-    linYA1 = __vmaddfp(upA, linYA1, linXA1);
-    linYB1 = __vmaddfp(upB, linYB1, linXB1);
-    linYA2 = __vmaddfp(upA, linYA2, linXA2);
-    linYB2 = __vmaddfp(upB, linYB2, linXB2);
-    linA0 = __vmaddfp(atA, linA0, linYA0);
-    linB0 = __vmaddfp(atB, linB0, linYB0);
-    linA1 = __vmaddfp(atA, linA1, linYA1);
-    linB1 = __vmaddfp(atB, linB1, linYB1);
-    linA2 = __vmaddfp(atA, linA2, linYA2);
-    linB2 = __vmaddfp(atB, linB2, linYB2);
+    Vector4 linXA1 = __vmaddfp(activeFullA, __vspltw(crossA1, 0), zero);
+    Vector4 linYA1 = __vmaddfp(upA, __vspltw(crossA1, 1), linXA1);
+    Vector4 linA1 = __vmaddfp(atA, __vspltw(crossA1, 2), linYA1);
+    Vector4 linXB1 = __vmaddfp(activeFullB, __vspltw(crossB1, 0), zero);
+    Vector4 linYB1 = __vmaddfp(upB, __vspltw(crossB1, 1), linXB1);
+    Vector4 linB1 = __vmaddfp(atB, __vspltw(crossB1, 2), linYB1);
+    Vector4 angXA1 = __vmaddfp(activeFullA, __vspltw(ang1, 0), zero);
+    Vector4 angYA1 = __vmaddfp(upA, __vspltw(ang1, 1), angXA1);
+    Vector4 angA1 = __vmaddfp(atA, __vspltw(ang1, 2), angYA1);
+    Vector4 angXB1 = __vmaddfp(activeFullB, __vspltw(ang1, 0), zero);
+    Vector4 angYB1 = __vmaddfp(upB, __vspltw(ang1, 1), angXB1);
+    Vector4 angB1 = __vmaddfp(atB, __vspltw(ang1, 2), angYB1);
+
+    Vector4 linXA2 = __vmaddfp(activeFullA, __vspltw(crossA2, 0), zero);
+    Vector4 linYA2 = __vmaddfp(upA, __vspltw(crossA2, 1), linXA2);
+    Vector4 linA2 = __vmaddfp(atA, __vspltw(crossA2, 2), linYA2);
+    Vector4 linXB2 = __vmaddfp(activeFullB, __vspltw(crossB2, 0), zero);
+    Vector4 linYB2 = __vmaddfp(upB, __vspltw(crossB2, 1), linXB2);
+    Vector4 linB2 = __vmaddfp(atB, __vspltw(crossB2, 2), linYB2);
+    Vector4 angXA2 = __vmaddfp(activeFullA, __vspltw(ang2, 0), zero);
+    Vector4 angYA2 = __vmaddfp(upA, __vspltw(ang2, 1), angXA2);
+    Vector4 angA2 = __vmaddfp(atA, __vspltw(ang2, 2), angYA2);
+    Vector4 angXB2 = __vmaddfp(activeFullB, __vspltw(ang2, 0), zero);
+    Vector4 angYB2 = __vmaddfp(upB, __vspltw(ang2, 1), angXB2);
+    Vector4 angB2 = __vmaddfp(atB, __vspltw(ang2, 2), angYB2);
 
     // The three groups; the products of B's angular axes fill the last lanes (0x82BC4DD0..0x82BC4F30).
     row[12].mV = lin0;
+    row[16].mV = __vsel(activeFullA, lin1, xyz);
+    row[20].mV = __vsel(activeFullB, lin2, xyz);
     row[13].mV = __vperm(linA0, angB0, __lvx(Combine_X0Y0Z0X1, 0));
     row[14].mV = __vperm(angA0, angB0, __lvx(Combine_X0Y0Z0Y1, 0));
     row[15].mV = __vperm(linB0, angB0, __lvx(Combine_X0Y0Z0Z1, 0));
-    row[16].mV = __vsel(activeFullA, lin1, xyz);
     row[17].mV = __vperm(linA1, angB1, __lvx(Combine_X0Y0Z0X1, 0));
     row[18].mV = __vperm(angA1, angB1, __lvx(Combine_X0Y0Z0Y1, 0));
     row[19].mV = __vperm(linB1, angB1, __lvx(Combine_X0Y0Z0Z1, 0));
-    row[20].mV = __vsel(activeFullB, lin2, xyz);
     row[21].mV = __vperm(linA2, angB2, __lvx(Combine_X0Y0Z0X1, 0));
     row[22].mV = __vperm(angA2, angB2, __lvx(Combine_X0Y0Z0Y1, 0));
     row[23].mV = __vperm(linB2, angB2, __lvx(Combine_X0Y0Z0Z1, 0));

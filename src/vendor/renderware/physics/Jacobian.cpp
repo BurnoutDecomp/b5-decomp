@@ -192,7 +192,8 @@ namespace
 // ARTIST 0x82BC14C0: every contact record becomes its jacobian in place (contact.h, ContactJacobian). The rows of a body that is not
 // active are cleared through a mask, the effective masses are inverted by one unrefined estimate, and the words the solver still
 // needs travel in the last lanes. Locals are ours; no build has names or lines for them. The records are read by index (0x82BC1568: the
-// two dcbt addresses are taken back from row 10). Every value is ARTIST's; not exact: the order inside its runs of 64 is not yet.
+// two dcbt addresses are taken back from row 10). Every value is ARTIST's (221 of 221); not exact: the order of the statements is ours where neither
+// ARTIST's nor the PS3's stores give it.
 void Simulation::ContactBatchBuild()
 {
     const __vector4 dt   = rw::math::vpu::VecFloat(GetTimeStep()).mV;
@@ -239,20 +240,18 @@ void Simulation::ContactBatchBuild()
             __vector4 forceB = __lvx(&contact->mForceB, 0);
             __vector4 torqueA = __lvx(&contact->mTorqueA, 0);
             __vector4 torqueB = __lvx(&contact->mTorqueB, 0);
-
-            // The state words are read first and hold the masks in the end (0x82BC1590..0x82BC162C).
             __vector4 maskA = __vspltw(spltA, 3);
             __vector4 maskB = __vspltw(spltB, 3);
             __vector4 states = __vor(maskA, maskB);
             __vector4 rA = __vsubfp(posA, comA);
             __vector4 rB = __vsubfp(posB, comB);
 
-            // The reaction ids, the body pointers and the tag keep their words.
+            // The reaction ids, the body pointers and the tag keep their words; arm B goes out before arm A (0x82BC163C, 0x82BC1644).
             __stvx(__vsel(posA, ri, xyz), &jac->mRi, 0);
             __stvx(__vsel(posB, up, xyz), &jac->mUp, 0);
             __stvx(__vsel(vel, at, xyz), &jac->mAt, 0);
-            __stvx(__vsel(comA, rA, xyz), &jac->mRA, 0);
             __stvx(__vsel(comB, rB, xyz), &jac->mRB, 0);
+            __stvx(__vsel(comA, rA, xyz), &jac->mRA, 0);
 
             // The bodies' inverse masses and inertias, cleared when the body is not active.
             maskA = __vand(maskA, four);
@@ -263,86 +262,64 @@ void Simulation::ContactBatchBuild()
             spltA = __vsel(zero, spltA, maskA);
             fullB = __vsel(zero, fullB, maskB);
             spltB = __vsel(zero, spltB, maskB);
-            __vector4 upA = __vperm(fullA, spltA, row1);
             __vector4 atA = __vperm(fullA, spltA, row2);
-            __vector4 upB = __vperm(fullB, spltB, row1);
             __vector4 atB = __vperm(fullB, spltB, row2);
+            __vector4 upA = __vperm(fullA, spltA, row1);
+            __vector4 upB = __vperm(fullB, spltB, row1);
 
             // Arm x axis for the normal and the two tangents and arm x torque, for both bodies side by side as in Contact::GenerateFromCollision
             // (contact.h): first every arm.yzx * axis.zxy, then arm.zxy * axis.yzx with the rotations in the same variables. A rotation that is
             // set again holds the first products in front of it (0x82BC16B4..0x82BC1710).
-            __vector4 armA = __vperm(rA, rA, yzx);
-            __vector4 armB = __vperm(rB, rB, yzx);
             __vector4 cri = __vperm(ri, ri, zxy);
             __vector4 cup = __vperm(up, up, zxy);
             __vector4 cat = __vperm(at, at, zxy);
-            __vector4 ctqA = __vperm(torqueA, torqueA, zxy);
-            __vector4 ctqB = __vperm(torqueB, torqueB, zxy);
+            __vector4 armA = __vperm(rA, rA, yzx);
+            __vector4 armB = __vperm(rB, rB, yzx);
             __vector4 riCrossA = __vmaddfp(armA, cri, zero);
             __vector4 riCrossB = __vmaddfp(armB, cri, zero);
             __vector4 upCrossA = __vmaddfp(armA, cup, zero);
             __vector4 upCrossB = __vmaddfp(armB, cup, zero);
             __vector4 atCrossA = __vmaddfp(armA, cat, zero);
             __vector4 atCrossB = __vmaddfp(armB, cat, zero);
+            __vector4 ctqA = __vperm(torqueA, torqueA, zxy);
             __vector4 accA = __vnmsubfp(armA, ctqA, forceA);
+            __vector4 ctqB = __vperm(torqueB, torqueB, zxy);
             __vector4 accB = __vnmsubfp(armB, ctqB, forceB);
-            __vector4 apart = __vsubfp(posB, posA);
-            __vector4 step = __vmaddfp(vel, dt, zero);
             cri = __vperm(ri, ri, yzx);
             cup = __vperm(up, up, yzx);
+            cat = __vperm(at, at, yzx);
             armA = __vperm(rA, rA, zxy);
             armB = __vperm(rB, rB, zxy);
-            cat = __vperm(at, at, yzx);
-            ctqA = __vperm(torqueA, torqueA, yzx);
-            ctqB = __vperm(torqueB, torqueB, yzx);
             riCrossA = __vnmsubfp(armA, cri, riCrossA);
             riCrossB = __vnmsubfp(armB, cri, riCrossB);
             upCrossA = __vnmsubfp(armA, cup, upCrossA);
             upCrossB = __vnmsubfp(armB, cup, upCrossB);
             atCrossA = __vnmsubfp(armA, cat, atCrossA);
             atCrossB = __vnmsubfp(armB, cat, atCrossB);
+            ctqA = __vperm(torqueA, torqueA, yzx);
             accA = __vmaddfp(armA, ctqA, accA);
+            ctqB = __vperm(torqueB, torqueB, yzx);
             accB = __vmaddfp(armB, ctqB, accB);
 
             // Through the inverse inertia of the body.
-            __vector4 riXA = __vspltw(riCrossA, 0);
-            __vector4 riXB = __vspltw(riCrossB, 0);
-            __vector4 upXA = __vspltw(upCrossA, 0);
-            __vector4 upXB = __vspltw(upCrossB, 0);
-            __vector4 atXA = __vspltw(atCrossA, 0);
-            __vector4 atXB = __vspltw(atCrossB, 0);
-            __vector4 riYA = __vspltw(riCrossA, 1);
-            __vector4 riYB = __vspltw(riCrossB, 1);
-            __vector4 upYA = __vspltw(upCrossA, 1);
-            __vector4 upYB = __vspltw(upCrossB, 1);
-            __vector4 atYA = __vspltw(atCrossA, 1);
-            __vector4 atYB = __vspltw(atCrossB, 1);
-            __vector4 riTurnA = __vspltw(riCrossA, 2);
-            __vector4 riTurnB = __vspltw(riCrossB, 2);
-            __vector4 upTurnA = __vspltw(upCrossA, 2);
-            __vector4 upTurnB = __vspltw(upCrossB, 2);
-            __vector4 atTurnA = __vspltw(atCrossA, 2);
-            __vector4 atTurnB = __vspltw(atCrossB, 2);
-            riXA = __vmaddfp(fullA, riXA, zero);
-            riXB = __vmaddfp(fullB, riXB, zero);
-            upXA = __vmaddfp(fullA, upXA, zero);
-            upXB = __vmaddfp(fullB, upXB, zero);
-            atXA = __vmaddfp(fullA, atXA, zero);
-            atXB = __vmaddfp(fullB, atXB, zero);
-            riYA = __vmaddfp(upA, riYA, riXA);
-            riYB = __vmaddfp(upB, riYB, riXB);
-            upYA = __vmaddfp(upA, upYA, upXA);
-            upYB = __vmaddfp(upB, upYB, upXB);
-            atYA = __vmaddfp(upA, atYA, atXA);
-            atYB = __vmaddfp(upB, atYB, atXB);
-            riTurnA = __vmaddfp(atA, riTurnA, riYA);
-            riTurnB = __vmaddfp(atB, riTurnB, riYB);
-            upTurnA = __vmaddfp(atA, upTurnA, upYA);
-            upTurnB = __vmaddfp(atB, upTurnB, upYB);
-            atTurnA = __vmaddfp(atA, atTurnA, atYA);
-            atTurnB = __vmaddfp(atB, atTurnB, atYB);
-            __vector4 invmA = __vspltw(fullA, 3);
-            __vector4 invmB = __vspltw(fullB, 3);
+            __vector4 riXA = __vmaddfp(fullA, __vspltw(riCrossA, 0), zero);
+            __vector4 riYA = __vmaddfp(upA, __vspltw(riCrossA, 1), riXA);
+            __vector4 riTurnA = __vmaddfp(atA, __vspltw(riCrossA, 2), riYA);
+            __vector4 riXB = __vmaddfp(fullB, __vspltw(riCrossB, 0), zero);
+            __vector4 riYB = __vmaddfp(upB, __vspltw(riCrossB, 1), riXB);
+            __vector4 riTurnB = __vmaddfp(atB, __vspltw(riCrossB, 2), riYB);
+            __vector4 upXA = __vmaddfp(fullA, __vspltw(upCrossA, 0), zero);
+            __vector4 upYA = __vmaddfp(upA, __vspltw(upCrossA, 1), upXA);
+            __vector4 upTurnA = __vmaddfp(atA, __vspltw(upCrossA, 2), upYA);
+            __vector4 upXB = __vmaddfp(fullB, __vspltw(upCrossB, 0), zero);
+            __vector4 upYB = __vmaddfp(upB, __vspltw(upCrossB, 1), upXB);
+            __vector4 upTurnB = __vmaddfp(atB, __vspltw(upCrossB, 2), upYB);
+            __vector4 atXA = __vmaddfp(fullA, __vspltw(atCrossA, 0), zero);
+            __vector4 atYA = __vmaddfp(upA, __vspltw(atCrossA, 1), atXA);
+            __vector4 atTurnA = __vmaddfp(atA, __vspltw(atCrossA, 2), atYA);
+            __vector4 atXB = __vmaddfp(fullB, __vspltw(atCrossB, 0), zero);
+            __vector4 atYB = __vmaddfp(upB, __vspltw(atCrossB, 1), atXB);
+            __vector4 atTurnB = __vmaddfp(atB, __vspltw(atCrossB, 2), atYB);
             __stvx(__vsel(fullA, riTurnA, xyz), &jac->mTnA, 0);
             __stvx(__vsel(fullB, riTurnB, xyz), &jac->mTnB, 0);
             __stvx(upTurnA, &jac->mTupA, 0);
@@ -350,67 +327,72 @@ void Simulation::ContactBatchBuild()
             __stvx(atTurnA, &jac->mTatA, 0);
             __stvx(atTurnB, &jac->mTatB, 0);
 
-            // The three effective masses, summed over the transposed products; the axes transposed.
+            // The three effective masses, summed over the transposed products.
             __vector4 riMass = __vmaddfp(riCrossA, riTurnA, zero);
-            __vector4 upMass = __vmaddfp(upCrossA, upTurnA, zero);
-            __vector4 atMass = __vmaddfp(atCrossA, atTurnA, zero);
-            __vector4 axesHigh = __vmrghw(ri, up);
             riMass = __vmaddfp(riCrossB, riTurnB, riMass);
+            __vector4 upMass = __vmaddfp(upCrossA, upTurnA, zero);
+            upMass = __vmaddfp(upCrossB, upTurnB, upMass);
+            __vector4 atMass = __vmaddfp(atCrossA, atTurnA, zero);
+            atMass = __vmaddfp(atCrossB, atTurnB, atMass);
+
+            // The separation, the rebound and the predicted separation along the transposed axes.
+            __vector4 apart = __vsubfp(posB, posA);
+            __vector4 step = __vmaddfp(vel, dt, zero);
+            __vector4 axesHigh = __vmrghw(ri, up);
+            __vector4 rebound = __vnmsubfp(step, __vspltw(ri, 3), zero);
             accA = __vsel(zero, accA, maskA);
             accB = __vsel(zero, accB, maskB);
             __vector4 acc = __vsubfp(accB, accA);
-
-            // The separation, the rebound and the predicted separation along the axes.
-            __vector4 rebound = __vnmsubfp(step, __vspltw(ri, 3), zero);
-            __vector4 axesLow = __vmrglw(ri, up);
-            upMass = __vmaddfp(upCrossB, upTurnB, upMass);
-            atMass = __vmaddfp(atCrossB, atTurnB, atMass);
-            __vector4 axesX = __vperm(axesHigh, at, colX);
-            __vector4 axesY = __vperm(axesHigh, at, colY);
-            __vector4 axesZ = __vperm(axesLow, at, colZ);
             __vector4 ahead = __vaddfp(step, __vaddfp(apart, __vmaddfp(acc, dtSq, zero)));
             __vector4 massHigh = __vmrghw(riMass, upMass);
-            __vector4 massLow = __vmrglw(riMass, upMass);
+            __vector4 axesX = __vperm(axesHigh, at, colX);
+            __vector4 axesY = __vperm(axesHigh, at, colY);
+            __vector4 axesLow = __vmrglw(ri, up);
+            __vector4 axesZ = __vperm(axesLow, at, colZ);
+            __vector4 invmA = __vspltw(fullA, 3);
+            __vector4 invmB = __vspltw(fullB, 3);
             __vector4 massX = __vperm(massHigh, atMass, colX);
             __vector4 massY = __vperm(massHigh, atMass, colY);
+            __vector4 massLow = __vmrglw(riMass, upMass);
             __vector4 massZ = __vperm(massLow, atMass, colZ);
             __vector4 mass = __vaddfp(__vaddfp(massZ, __vaddfp(massX, invmA)), __vaddfp(massY, invmB));
             __vector4 scale = __vrefp(mass);
-            __vector4 apartX = __vspltw(apart, 0);
-            __vector4 reboundX = __vspltw(rebound, 0);
-            __vector4 aheadX = __vspltw(ahead, 0);
-            __vector4 apartY = __vspltw(apart, 1);
-            __vector4 reboundY = __vspltw(rebound, 1);
-            __vector4 aheadY = __vspltw(ahead, 1);
             __vector4 apartBias = __vspltw(apart, 2);
-            __vector4 reboundBias = __vspltw(rebound, 2);
-            __vector4 aheadBias = __vspltw(ahead, 2);
+            __vector4 apartY = __vspltw(apart, 1);
+            __vector4 apartX = __vspltw(apart, 0);
             apartX = __vmaddfp(axesX, apartX, zero);
-            reboundX = __vmaddfp(axesX, reboundX, zero);
-            aheadX = __vmaddfp(axesX, aheadX, zero);
             apartY = __vmaddfp(axesY, apartY, apartX);
-            reboundY = __vmaddfp(axesY, reboundY, reboundX);
-            aheadY = __vmaddfp(axesY, aheadY, aheadX);
             apartBias = __vmaddfp(axesZ, apartBias, apartY);
-            reboundBias = __vmaddfp(axesZ, reboundBias, reboundY);
-            aheadBias = __vmaddfp(axesZ, aheadBias, aheadY);
             apartBias = __vmaddfp(apartBias, scale, zero);
+            __vector4 reboundBias = __vspltw(rebound, 2);
+            __vector4 reboundY = __vspltw(rebound, 1);
+            __vector4 reboundX = __vspltw(rebound, 0);
+            reboundX = __vmaddfp(axesX, reboundX, zero);
+            reboundY = __vmaddfp(axesY, reboundY, reboundX);
+            reboundBias = __vmaddfp(axesZ, reboundBias, reboundY);
             reboundBias = __vmaddfp(reboundBias, scale, zero);
+            __vector4 aheadBias = __vspltw(ahead, 2);
+            __vector4 aheadY = __vspltw(ahead, 1);
+            __vector4 aheadX = __vspltw(ahead, 0);
+            aheadX = __vmaddfp(axesX, aheadX, zero);
+            aheadY = __vmaddfp(axesY, aheadY, aheadX);
+            aheadBias = __vmaddfp(axesZ, aheadBias, aheadY);
             aheadBias = __vmaddfp(aheadBias, scale, zero);
             axesX = __vmaddfp(axesX, scale, zero);
+            // The rows from +0x20 on in the order in which the PS3 stores them (0xE64348), the cleared impulses last.
+            __stvx(__vsel(__vand(spy, states), axesX, xyz), &jac->mJx, 0);
             axesY = __vmaddfp(axesY, scale, zero);
+            __stvx(__vsel(up, axesY, xyz), &jac->mJy, 0);
             axesZ = __vmaddfp(axesZ, scale, zero);
+            __stvx(__vsel(at, axesZ, xyz), &jac->mJz, 0);
 
             // The rebound is taken off the normal row's bias only where it is below the predicted one: whole when the bodies are apart,
             // with the separation when they overlap and it is negative, not at all otherwise (0x82BC19C0..0x82BC1A04).
             __vector4 bounce = __vsel(__vaddfp(apartBias, reboundBias), zero, __vcmpgefp(reboundBias, zero));
             bounce = __vsel(bounce, reboundBias, __vcmpgefp(apartBias, zero));
             bounce = __vsel(bounce, zero, __vcmpgefp(reboundBias, aheadBias));
-            __stvx(zero, &jac->mLambda, 0);
-            __stvx(__vsel(up, axesY, xyz), &jac->mJy, 0);
-            __stvx(__vsel(at, axesZ, xyz), &jac->mJz, 0);
-            __stvx(__vsel(__vand(spy, states), axesX, xyz), &jac->mJx, 0);
             __stvx(__vsel(__vspltw(apartBias, 0), __vsubfp(aheadBias, __vand(bounce, x)), xyz), &jac->mBias, 0);
+            __stvx(zero, &jac->mLambda, 0);
             ++contacts;
             --i;
         } while (i > 0u);
