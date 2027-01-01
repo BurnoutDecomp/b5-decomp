@@ -102,9 +102,11 @@ namespace vpu
     // 0x82625E40.., DetachWheel 0x8260E430..): the 3x3 error is the Matrix33 error over the affine's first three
     // rows, tested with IsZero(VecFloat, tolerance). The Matrix33 is built from the affine's rows (the PS3 line table gives
     // matrix44affine_type_inline.h:392..394 and matrix33_type_inline.h:75..77 for it; ARTIST Box::IsValid 0x825BEB80).
+    // The rows are read as members, as IsValid(Matrix44Affine) does: none of the twelve DWARF bodies that expand the two checks lists
+    // XAxis() (IsPointInsideBox lists YAxis() and ZAxis(), its own). Each accessor counts for the inliner: with them RenderRaceCar 0x822CF6A0 calls an assert stream's constructor (0x822D0DD8).
     __forceinline VecFloat GetNormalError3x3(Matrix44Affine::InParam matrix)
     {
-        return GetNormalError(Matrix33(matrix.XAxis(), matrix.YAxis(), matrix.ZAxis()));
+        return GetNormalError(Matrix33(matrix.xAxis, matrix.yAxis, matrix.zAxis));
     }
 
     // DecFIGS matrix44affine_operation_inline.h:911; always_inline in the SDK, ARTIST keeps no out-of-line copy
@@ -117,7 +119,7 @@ namespace vpu
     // DecFIGS matrix44affine_operation_inline.h:916; always_inline in the SDK, ARTIST keeps no out-of-line copy.
     __forceinline VecFloat GetOrthogonalError3x3(Matrix44Affine::InParam matrix)
     {
-        return GetOrthogonalError(Matrix33(matrix.XAxis(), matrix.YAxis(), matrix.ZAxis()));
+        return GetOrthogonalError(Matrix33(matrix.xAxis, matrix.yAxis, matrix.zAxis));
     }
 
     // DecFIGS matrix44affine_operation_inline.h:931; always_inline in the SDK, ARTIST keeps no out-of-line copy.

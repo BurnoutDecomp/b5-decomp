@@ -14968,10 +14968,11 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
             Vector3 lvWorldNormal = lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.GetVector3();
             VecFloat lfHeightOffGround = lpPhysicsInfo->mvRoadTestNormal_HeightAboveRoad.GetPlus();
 
-            lShadowTransform.YAxis() = lvWorldNormal;
-            lShadowTransform.XAxis() = rw::math::vpu::Cross(lBodyTransform.zAxis, lvWorldNormal);
-            lShadowTransform.ZAxis() = rw::math::vpu::Cross(lvWorldNormal, lShadowTransform.xAxis);
-            lShadowTransform.WAxis() = lBodyTransform.wAxis - rw::math::vpu::GetVector3_YAxis() * lfHeightOffGround;
+            // The rows as members: DWARF lists no XAxis() to WAxis() in this block (:14982), where it lists them they stand with the wheels.
+            lShadowTransform.yAxis = lvWorldNormal;
+            lShadowTransform.xAxis = rw::math::vpu::Cross(lBodyTransform.zAxis, lvWorldNormal);
+            lShadowTransform.zAxis = rw::math::vpu::Cross(lvWorldNormal, lShadowTransform.xAxis);
+            lShadowTransform.wAxis = lBodyTransform.wAxis - rw::math::vpu::GetVector3_YAxis() * lfHeightOffGround;
 
             lpBlobbyShadowRenderer->AddShadow(lShadowTransform, lvFwdLength_RearLength_BackAxle_FrontAxle,
                                               lpVehicleTypeRuntime->GetBBoxHalfSize().X(), lfHeightOffGround);
@@ -15179,7 +15180,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
 
             lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfFrontWheelRotation);
             lRotationMatrix *= lSteeringMatrix;
-            lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
+            lRotationMatrix.WAxis() += lHandlingSpaceToModelSpaceOffset;
             lRotationMatrix *= lBodyTransform;
             laWheelTransforms[1] = lRotationMatrix;
             lRotationMatrix.xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();
@@ -15187,7 +15188,7 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
             laWheelTransforms[0] = lRotationMatrix;
             lvfWheelRotation = lvPitch_Roll_Steering_WheelRot[3];
             lRotationMatrix = rw::math::vpu::Matrix44AffineFromXRotationAngle(lvfWheelRotation);
-            lRotationMatrix.wAxis += lHandlingSpaceToModelSpaceOffset;
+            lRotationMatrix.WAxis() += lHandlingSpaceToModelSpaceOffset;
             lRotationMatrix *= lBodyTransform;
             laWheelTransforms[3] = lRotationMatrix;
             lRotationMatrix.xAxis *= rw::math::vpu::GetVecFloat_NegativeOne();

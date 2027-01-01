@@ -209,6 +209,7 @@ __forceinline VecFloat GetNormalError(Matrix33::InParam matrix)
 // error :63; _compile/BrnMathUnity.cpp:392): the squared error of matrix * transpose(matrix) against the identity.
 // always_inline in the SDK. ARTIST UpdateWheels 0x82625E40..0x82625F30: the transpose merges, the three-row product
 // (vmulfp / vmaddfp), vsubfp against the identity rows, three vmsum3fp128 and one more over the packed result.
+// The rows of the result are read as members: the DWARF bodies that expand this list no XAxis() (see IsOrthogonal3x3's block comment).
 __forceinline VecFloat GetOrthogonalError(Matrix33::InParam matrix)
 {
     Matrix33 identity;
@@ -217,9 +218,9 @@ __forceinline VecFloat GetOrthogonalError(Matrix33::InParam matrix)
     Matrix33 result = Mult(matrix, Transpose(matrix));
     SelfSubtract(result, identity);
 
-    Vector3 errorVec(MagnitudeSquared(result.XAxis()),
-                     MagnitudeSquared(result.YAxis()),
-                     MagnitudeSquared(result.ZAxis()));
+    Vector3 errorVec(MagnitudeSquared(result.xAxis),
+                     MagnitudeSquared(result.yAxis),
+                     MagnitudeSquared(result.zAxis));
 
     VecFloat error = MagnitudeSquared(errorVec);
     return error;
