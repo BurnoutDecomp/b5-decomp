@@ -773,7 +773,7 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer) const
                 if ((lpLayerKeyFrame->mxEnabledTextFields & lxTextFieldMask) != 0)
                 {
                     lpRenderer->PushTransform(lpTransforms[luBaseTransform + luTextField]);
-                    lpRenderer->RenderTextField(&lpTextFieldInstances[luTextField].GetTextObject());
+                    lpRenderer->RenderTextField(lpTextFieldInstances[luTextField].GetTextObject());
                     lpRenderer->PopTransform();
                 }
                 lxTextFieldMask <<= 1;

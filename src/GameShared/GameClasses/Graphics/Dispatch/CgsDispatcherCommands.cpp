@@ -927,10 +927,12 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* pInterprete
                     lpMaterial->GetVertexShaderConstantsHandles(), lbForceVertexShaderConstants, pVertexProgramBuffer);
             }
 
-            const ShaderConstantsCPU* lpVertexShaderConstantsCPU = lpMaterialAssembly->GetCPUParameters();
-            if (lpVertexShaderConstantsCPU != 0)
-            {
-                lpVertexShaderConstantsCPU->Dispatch(lfTime, lpMaterialAssembly, lpMaterial);
+            {   // DWARF :2295 has the local in a block of its own
+                const ShaderConstantsCPU* lpVertexShaderConstantsCPU = lpMaterialAssembly->GetCPUParameters();
+                if (lpVertexShaderConstantsCPU != 0)
+                {
+                    lpVertexShaderConstantsCPU->Dispatch(lfTime, lpMaterialAssembly, lpMaterial);
+                }
             }
 
             CGS_ASSERT_AT(pPixelProgramBuffer, "pPixelProgramBuffer", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2306);

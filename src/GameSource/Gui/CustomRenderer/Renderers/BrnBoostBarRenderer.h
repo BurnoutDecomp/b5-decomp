@@ -218,6 +218,9 @@ namespace BrnGui
         // them dynamically -- every VALUE below is the PS3 unity static-init literal, with the
         // four multiplier UV windows additionally verified against the X360 BSS-initialiser
         // emulation; definitions at the top of the .cpp) --------------------------------------
+        // DWARF h:242, a static of the class (PS3 _ZN6BrnGui16BoostBarRenderer21KV4_FPU_BOOSTBAR_RECTE). As a file constant the XDK
+        // schedules CalculateShardVertices' loads another way (ARTIST 0x8244B260..0x8244B318).
+        static const rw::math::fpu::Vector4Template<f32> KV4_FPU_BOOSTBAR_RECT;
         static const VecFloat KF_BOOSTING_FLAME_X_SCALE;       // 0.1
         static const VecFloat KF_BOOSTING_FLAME_Y_SCALE;       // 3.0
         static const VecFloat KF_BOOSTING_FLAME_X_OFFSET;      // 0.04

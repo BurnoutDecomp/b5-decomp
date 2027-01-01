@@ -265,9 +265,9 @@ void TextFieldRef::SetColour(Vector4 lv4Colour)
 
     // The alpha byte stays. ARTIST reloads the instance pointer for each channel (lwz r?,0(r31) at 0x8246E18C /
     // 0x8246E250 / 0x8246E26C), so the colour is reached through the field's instance at each store.
-    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject().mTextColour.SetRed(luNewR);
-    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject().mTextColour.SetGreen(luNewG);
-    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject().mTextColour.SetBlue(luNewB);
+    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject()->mTextColour.SetRed(luNewR);
+    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject()->mTextColour.SetGreen(luNewG);
+    static_cast<TextFieldInstance*>(mpTextFieldInst)->GetTextObject()->mTextColour.SetBlue(luNewB);
 }
 
 // ---- GetText @ 0x8246E0C0 ---------------------------------------------------

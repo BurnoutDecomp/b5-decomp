@@ -704,8 +704,8 @@ void cParticleBehaviour::Lerp(const cParticleBehaviour* apBeh0,
     // ParticleBehaviour.cpp:521 -- the weight splat the 30 vector lerps all multiply by. The
     // console builds it once on the stack (four `stfs f1` at 0x8290B230..0x8290B23C) and loads
     // it into v0 at 0x8290B25C; v0 then survives to the last vector op at 0x8290C3D0.
-    cVector lvWeight;
-    lvWeight.Set(aWeight, aWeight, aWeight, aWeight);
+    // DWARF's list has a constructor and no Set; the PS3 stores the four lanes through the setters (0xD40038, vector_ps3.inl:31 .. :104).
+    cVector lvWeight(aWeight, aWeight, aWeight, aWeight);
 
     // --- 0x8290B204 .. 0x8290B37C -------------------------------------------------------
     mAccBase.Lerp(apBeh0->mAccBase, apBeh1->mAccBase, lvWeight);

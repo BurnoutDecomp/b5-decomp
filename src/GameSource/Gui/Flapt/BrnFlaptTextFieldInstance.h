@@ -60,8 +60,7 @@ namespace BrnFlapt
                        const RGBA* lpAlternateTextColours, s32 liNumAlternateColours);
 
         // The embedded apt string's laid-out text object (the glyph run the renderer submits).
-        CgsGraphics::TextObject& GetTextObject() { return mAptString.mTextObject; }
-        const CgsGraphics::TextObject& GetTextObject() const { return mAptString.mTextObject; }
+        CgsGraphics::TextObject* GetTextObject() { return &mAptString.mTextObject; }   // DWARF h:62
 
         // ChangeText -- header-inline (body below): assert the text, then re-point and
         // re-measure the embedded apt string into this instance's own persistent buffer

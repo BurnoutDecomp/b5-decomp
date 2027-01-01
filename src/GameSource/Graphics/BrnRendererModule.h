@@ -791,6 +791,7 @@ private:
     s32                                 miFrameStallCountdown;
     // The menu-visible flags are attested; PC GPU resources are created lazily by
     // EnsureOcclusionCullManagerPC after the device exists.
+    static bool mbIsRenderingAtFullFrameRate;   // DWARF BrnRendererModule.cpp:234; ARTIST 0x82FAEDD0
     CgsGraphics::OcclusionCullManager   mOcclusionCullManager;
     BrnGame::LoadingScreenRenderer      mLoadingScreenRenderer;
     CgsResource::ResourceHandle         mCalibrationTextureHandle;   // +0xC920

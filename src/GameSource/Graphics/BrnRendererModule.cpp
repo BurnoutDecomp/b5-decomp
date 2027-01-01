@@ -50,9 +50,9 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp"
 #define CGS_ARTIST_BRNRENDERERMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp"
 
-// ARTIST byte_82FAEDD0: shared with Render's present-interval change check.
-// The original data image initializes this byte to zero.
-static bool gRendererPresentInterval82FAEDD0;
+// ARTIST 0x82FAEDD0, zero in the image: DWARF's class static (cpp:234, PS3 _ZN17BrnRendererModule28mbIsRenderingAtFullFrameRateE),
+// shared with Render's present-interval change check.
+bool BrnRendererModule::mbIsRenderingAtFullFrameRate;
 
 // ARTIST 0x8203BA70..0x8203D26F: four ramps of three 256-entry channels in one run (0x1800 bytes, no reference between them).
 // Construct sets the first (0x8240BEC4). No build names the table.
@@ -681,7 +681,7 @@ void BrnRendererModule::DeviceInitialise()
     lParameters.primaryRingBufferSize = 0x8000;
     lParameters.secondaryRingBufferSize = 0x800000;
     lParameters.numVsyncs = 1;
-    gRendererPresentInterval82FAEDD0 = true;
+    mbIsRenderingAtFullFrameRate = true;
     lParameters.depthStencilAutoCreate = false;
     if (!renderengine::Device::Start(lParameters))
     {
@@ -1317,9 +1317,9 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* lpEffectsModule,
         {
             lbRenderAtFullFrameRate = true;
         }
-        if (lbRenderAtFullFrameRate != gRendererPresentInterval82FAEDD0)
+        if (lbRenderAtFullFrameRate != mbIsRenderingAtFullFrameRate)
         {
-            gRendererPresentInterval82FAEDD0 = lbRenderAtFullFrameRate;
+            mbIsRenderingAtFullFrameRate = lbRenderAtFullFrameRate;
             if (lbRenderAtFullFrameRate)
             {
                 renderengine::Device::SetNumVSyncToWait(1);

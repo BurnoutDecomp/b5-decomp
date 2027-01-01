@@ -58,7 +58,7 @@ namespace BrnGui
 // cpp:25/26 -- the bar's screen rectangle in 0..1 screen proportions {x, y, z=width-ish, w}:
 // {0.082, 0.86, 0.5, 0.925} (PS3 static-init literals 0x3DA7EF9E/0x3F5C28F6/0x3F000000/0x3F6CCCCD).
 static const Vector4 KV4_BOOSTBAR_RECT( 0.082f, 0.86f, 0.5f, 0.925f );
-static const rw::math::fpu::Vector4Template<f32> KV4_FPU_BOOSTBAR_RECT(0.082f, 0.86f, 0.5f, 0.925f);
+const rw::math::fpu::Vector4Template<f32> BoostBarRenderer::KV4_FPU_BOOSTBAR_RECT(0.082f, 0.86f, 0.5f, 0.925f);
 
 // cpp:28-33 -- the per-boost-type inner/outer bar colours (HDR RGB; X360 BSS-map verified:
 // danger inner 0x82FB3290, danger outer 0x82FB33E0, aggression inner 0x82FB2F90, aggression

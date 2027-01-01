@@ -73,10 +73,17 @@ struct CGS_ALIGN(16) cVector
     //
     // CONSTRUCTORS. DWARF (vector.h:59 / :64 / :65 / :66) declares cVector(), (FP32, FP32, FP32),
     // (FP32, FP32, FP32, FP32) and (FP32). The default one sets nothing, but it is there: without it a cVector is a
-    // plain aggregate whose copies are scheduled another way (cParticleEmitter::Emit, ARTIST 0x82914D38). The others
-    // have no caller here yet; `Set` (Vector.h:85) does the four stores of the splat.
+    // plain aggregate whose copies are scheduled another way (cParticleEmitter::Emit, ARTIST 0x82914D38). The four-lane one
+    // builds cParticleBehaviour::Lerp's weight; the other two have no caller here yet.
     // ------------------------------------------------------------------------------------
     cVector() {}                                    // vector.h:59
+    cVector(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)   // vector.h:65, cParticleBehaviour::Lerp 0x8290B230..0x8290B23C
+    {
+        SetX(afX);
+        SetY(afY);
+        SetZ(afZ);
+        SetW(afW);
+    }
     f32  GetX() const { return x; }                 // Vector.h:68
     void SetX(const f32 afX) { x = afX; }           // Vector.h:69
     f32  GetY() const { return y; }                 // Vector.h:71
