@@ -5,13 +5,12 @@
 //
 // Reconstructed
 // from the X360 ARTIST.XEX
-// pseudocode for the two out-of-line virtual BODIES this TU owns:
-//     AptValue::DeleteThis    @ 0x824ED4B8
-//     AptValue::ForceDelete   @ 0x824ED4D8
+// pseudocode for the two virtual bodies below.
 //
 // DeleteThis()/ForceDelete() are inline virtuals (`delete this`
-// and PreDestroy()/DestroyGCPointers()/`delete this`). The X360 compiler
-// emitted them out-of-line; the pseudocode confirms the bodies verbatim:
+// and PreDestroy()/DestroyGCPointers()/`delete this`): the PS3 line table puts them at AptValue.h:512 and :538.
+// ARTIST holds two copies: 0x82AD4DD8 / 0x82AD4DF8 in Apt's code and 0x824ED4B8 / 0x824ED4D8 in the GUI unit's,
+// the latter for the vtables of CgsGui::ObjectController and its neighbour (0x82070748, 0x820E0A40).
 //   DeleteThis : if(this) <scalar deleting destructor>(this, /*delete*/1)
 //                (the codegen of `delete this`; vtbl slot +0x38)
 //   ForceDelete: PreDestroy() [vtbl +0x24]; DestroyGCPointers() [vtbl +0x28];
@@ -119,8 +118,10 @@ public:
     virtual AptValue*      objectMemberLookup(AptValue* const, const AptNativeString* const) const { return 0; }
     virtual bool           objectMemberSet(AptValue* const, const AptNativeString* const, AptValue* const) { return false; }
 
-    // ---- out-of-line owned bodies (this TU; defined in AptValue.cpp) -----
-    virtual void DeleteThis();
+    virtual void DeleteThis()      // PS3 0xBB3C28, AptValue.h:512
+    {
+        delete this;
+    }
 
     virtual void PreDestroy()
     {
@@ -130,7 +131,12 @@ public:
     {
     }
 
-    virtual void ForceDelete();
+    virtual void ForceDelete()     // PS3 0xBB3C70, AptValue.h:538
+    {
+        PreDestroy();
+        DestroyGCPointers();
+        delete this;
+    }
 
     // ---- GC mark / deferred-release flag mutators (under the Apt GC lock) -
     // setGCMark @0x82AD8020 -- set the register-reference mark
