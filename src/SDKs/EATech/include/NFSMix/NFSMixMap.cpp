@@ -233,7 +233,9 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
     st3DMixCtlProc* lpProcs = m_p3DMixCtlProc;
     for (int li = 0; li < m_3DMixCtlsAdded; ++li)
     {
-        // Only the test reads through this copy: ARTIST loads pInputs again behind it (0x82B4BD28). The name is ours.
+        // Two reads go through this copy, the test and the compare of the distances: ARTIST loads pInputs again behind the test
+        // (0x82B4BD28) and fPrevDist again behind the compare (0x82B4C13C, 0x82B4C140), which it does for two paths to one record. The
+        // name is ours.
         st3DMixCtlUniqueData* lpUnique = lpProcs[li].p3DMixCtlData_U;
         if (lpUnique->pInputs[15] & 1)
         {
@@ -391,7 +393,7 @@ RestartLoop:   // label in the audio library's symbols; the camera state is sear
                     if (lpProcs[li].p3DMixCtlData_U->fPrevDeltaDist == 0.0f)
                         lpProcs[li].p3DMixCtlData_U->fPrevDeltaDist = 1.0f;
                     float lfDelta;
-                    if (lfDist > lpProcs[li].p3DMixCtlData_U->fPrevDist)
+                    if (lfDist > lpUnique->fPrevDist)
                         lfDelta = lfDist - lpProcs[li].p3DMixCtlData_U->fPrevDist;
                     else
                         lfDelta = lpProcs[li].p3DMixCtlData_U->fPrevDist - lfDist;
