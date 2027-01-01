@@ -151,6 +151,9 @@ void MugshotManager::CameraStatusData::Clear()
 void MugshotManager::Construct(GameStateModule* lpGameStateModule)
 {
     mpGameStateModule = lpGameStateModule;
+    // The condition and the wording of this assert are ours. DWARF has a block here that left no code, and ARTIST expands the function's
+    // callees as behind an assert that builds a message and always holds (GameStateModule::Construct 0x82380388 calls this function).
+    CGS_ASSERT_STREAM(mpGameStateModule == lpGameStateModule, "Mugshot manager has the wrong game state module " << lpGameStateModule);
     ResetState();
 }
 

@@ -212,9 +212,31 @@ public:
     // (AchievementPopupComponent::Display- NewAchievementNotification folds it into a single
     // ld/or/std over the one 64-bit field); header-inline here, matching that inlined per-field OR.
     // Zero-risk additive (no layout change, no behaviour change to existing users).
+    //
+    // The first loop is our reading, not proven: no array that is combined has sixteen fields, so no build holds its code. See ANDArrays.
     void ORArrays(const BitArray* lpArrayA, const BitArray* lpArrayB)
     {
-        for (s32 liField = 0; static_cast<u32>(liField) < kuNumberOfBitFields; liField++)   // liField: DWARF CgsBitArray.h:493
+        s32 liField;   // DWARF CgsBitArray.h:493
+        for (liField = 0; liField + 16 <= static_cast<s32>(kuNumberOfBitFields); liField += 16)
+        {
+            maxBits[liField] = lpArrayA->maxBits[liField] | lpArrayB->maxBits[liField];
+            maxBits[liField + 1] = lpArrayA->maxBits[liField + 1] | lpArrayB->maxBits[liField + 1];
+            maxBits[liField + 2] = lpArrayA->maxBits[liField + 2] | lpArrayB->maxBits[liField + 2];
+            maxBits[liField + 3] = lpArrayA->maxBits[liField + 3] | lpArrayB->maxBits[liField + 3];
+            maxBits[liField + 4] = lpArrayA->maxBits[liField + 4] | lpArrayB->maxBits[liField + 4];
+            maxBits[liField + 5] = lpArrayA->maxBits[liField + 5] | lpArrayB->maxBits[liField + 5];
+            maxBits[liField + 6] = lpArrayA->maxBits[liField + 6] | lpArrayB->maxBits[liField + 6];
+            maxBits[liField + 7] = lpArrayA->maxBits[liField + 7] | lpArrayB->maxBits[liField + 7];
+            maxBits[liField + 8] = lpArrayA->maxBits[liField + 8] | lpArrayB->maxBits[liField + 8];
+            maxBits[liField + 9] = lpArrayA->maxBits[liField + 9] | lpArrayB->maxBits[liField + 9];
+            maxBits[liField + 10] = lpArrayA->maxBits[liField + 10] | lpArrayB->maxBits[liField + 10];
+            maxBits[liField + 11] = lpArrayA->maxBits[liField + 11] | lpArrayB->maxBits[liField + 11];
+            maxBits[liField + 12] = lpArrayA->maxBits[liField + 12] | lpArrayB->maxBits[liField + 12];
+            maxBits[liField + 13] = lpArrayA->maxBits[liField + 13] | lpArrayB->maxBits[liField + 13];
+            maxBits[liField + 14] = lpArrayA->maxBits[liField + 14] | lpArrayB->maxBits[liField + 14];
+            maxBits[liField + 15] = lpArrayA->maxBits[liField + 15] | lpArrayB->maxBits[liField + 15];
+        }
+        for (; liField < static_cast<s32>(kuNumberOfBitFields); liField++)
         {
             maxBits[liField] = lpArrayA->maxBits[liField] | lpArrayB->maxBits[liField];
         }
@@ -225,9 +247,35 @@ public:
     // for <60u>). ARTIST has no out-of-line copy and inlines it at its caller as one ld/and/std
     // over the single 64-bit field (BrnDirector::Camera::ValidityAccount::ClearNonFailFlags,
     // inlined in MomentController::UpdateAllMoments 0x82239F78..0x82239F94).
+    //
+    // Two loops, as in ORArrays above. PS3 gives the only statement a one-field array compiles to line :471 (ORArrays :517),
+    // 24 lines below liField (DWARF :447 / :493), and ARTIST loads the second array first (0x82220C44 / 0x82220C48; ORArrays
+    // 0x8242C37C / 0x8242C380): the order the XDK gives when a loop that never runs for one field stands before the
+    // statement. No caller has more than one field, so no build shows the first loop's code: its sixteen fields a step are
+    // read from those line numbers (:451..:466 between its braces, then the loop of :469..:472) and are our reading.
     void ANDArrays(const BitArray* lpArrayA, const BitArray* lpArrayB)
     {
-        for (s32 liField = 0; static_cast<u32>(liField) < kuNumberOfBitFields; liField++)
+        s32 liField;
+        for (liField = 0; liField + 16 <= static_cast<s32>(kuNumberOfBitFields); liField += 16)
+        {
+            maxBits[liField] = lpArrayA->maxBits[liField] & lpArrayB->maxBits[liField];
+            maxBits[liField + 1] = lpArrayA->maxBits[liField + 1] & lpArrayB->maxBits[liField + 1];
+            maxBits[liField + 2] = lpArrayA->maxBits[liField + 2] & lpArrayB->maxBits[liField + 2];
+            maxBits[liField + 3] = lpArrayA->maxBits[liField + 3] & lpArrayB->maxBits[liField + 3];
+            maxBits[liField + 4] = lpArrayA->maxBits[liField + 4] & lpArrayB->maxBits[liField + 4];
+            maxBits[liField + 5] = lpArrayA->maxBits[liField + 5] & lpArrayB->maxBits[liField + 5];
+            maxBits[liField + 6] = lpArrayA->maxBits[liField + 6] & lpArrayB->maxBits[liField + 6];
+            maxBits[liField + 7] = lpArrayA->maxBits[liField + 7] & lpArrayB->maxBits[liField + 7];
+            maxBits[liField + 8] = lpArrayA->maxBits[liField + 8] & lpArrayB->maxBits[liField + 8];
+            maxBits[liField + 9] = lpArrayA->maxBits[liField + 9] & lpArrayB->maxBits[liField + 9];
+            maxBits[liField + 10] = lpArrayA->maxBits[liField + 10] & lpArrayB->maxBits[liField + 10];
+            maxBits[liField + 11] = lpArrayA->maxBits[liField + 11] & lpArrayB->maxBits[liField + 11];
+            maxBits[liField + 12] = lpArrayA->maxBits[liField + 12] & lpArrayB->maxBits[liField + 12];
+            maxBits[liField + 13] = lpArrayA->maxBits[liField + 13] & lpArrayB->maxBits[liField + 13];
+            maxBits[liField + 14] = lpArrayA->maxBits[liField + 14] & lpArrayB->maxBits[liField + 14];
+            maxBits[liField + 15] = lpArrayA->maxBits[liField + 15] & lpArrayB->maxBits[liField + 15];
+        }
+        for (; liField < static_cast<s32>(kuNumberOfBitFields); liField++)
         {
             maxBits[liField] = lpArrayA->maxBits[liField] & lpArrayB->maxBits[liField];
         }
