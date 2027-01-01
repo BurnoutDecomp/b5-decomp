@@ -43,11 +43,17 @@ namespace
     // The loc-string id type every lookup here uses.
     const s32 KI_STRINGID_TYPE = 9;
 
-    // Values below this show as "no value" (XEX flt @0x82004014).
-    const f32 KF_ZERO_FLOAT_TOLERANCE = 0.1f;
 }
 
-const f32 PlayerPositionSingleComponent::KAF_CHALLENGE_WOW_LIMITS[24] =
+// DWARF BrnPlayerPositionSingle.h:203..:214.
+const char PlayerPositionSingleComponent::macValueName[] = "DistanceText_mc";    // 0x8204BD5C
+const char PlayerPositionSingleComponent::macPlayerName[] = "PlayerText_mc";     // 0x8204BD6C
+const f32  PlayerPositionSingleComponent::KF_ZERO_FLOAT_TOLERANCE = 0.1f;   // 0x8204BD7C: values below this show as "no value"
+const char PlayerPositionSingleComponent::KAC_PLAYER_COLOUR_ANIMATOR_NAME[] = "PlayerColour_anim"; // 0x8204BD80
+const char PlayerPositionSingleComponent::KAC_PLAYER_TEXT_COLOUR_ANIMATOR_NAME[] = "TextColour_anim"; // 0x8204BD94
+
+// Both limit tables are plain f32 arrays in DWARF; ARTIST keeps them in .data (0x82F25680 / 0x82F2564C).
+f32 PlayerPositionSingleComponent::KAF_CHALLENGE_WOW_LIMITS[24] =
 {
     100.0f, 1000.0f, 205920.0f, 88000.0f, 3600.0f, 109120.0f, 1000.0f, 36000.0f,
     100.0f, FLT_MAX, FLT_MAX, 1000.0f, 1000.0f, FLT_MAX,
@@ -55,7 +61,7 @@ const f32 PlayerPositionSingleComponent::KAF_CHALLENGE_WOW_LIMITS[24] =
     FLT_MAX, 1000.0f,
 };
 
-const f32 PlayerPositionSingleComponent::KAF_TODAYS_BEST_WOW_LIMITS[12] =
+f32 PlayerPositionSingleComponent::KAF_TODAYS_BEST_WOW_LIMITS[12] =
 {
     3600.0f, 1000.0f, 1000.0f, 88000.0f, 36000.0f, 109120.0f, 1000.0f, 205920.0f,
     FLT_MAX, FLT_MAX, FLT_MAX, FLT_MAX,
@@ -118,11 +124,11 @@ void PlayerPositionSingleComponent::Prepare(const char* lacName, const BrnFlapt:
     // The two colour animators live under "<row>_PlayerColour_anim" /
     // "<row>_TextColour_anim" (127-char scratch, hard NUL at the end).
     char lacChildName[128];
-    CgsCore::SnPrintf(lacChildName, 127, "%s_%s", lacName, "PlayerColour_anim");
+    CgsCore::SnPrintf(lacChildName, 127, "%s_%s", lacName, KAC_PLAYER_COLOUR_ANIMATOR_NAME);
     lacChildName[127] = 0;
     mPlayerColourAnimator.Prepare(lacChildName, lFile, NULL);
 
-    CgsCore::SnPrintf(lacChildName, 127, "%s_%s", lacName, "TextColour_anim");
+    CgsCore::SnPrintf(lacChildName, 127, "%s_%s", lacName, KAC_PLAYER_TEXT_COLOUR_ANIMATOR_NAME);
     lacChildName[127] = 0;
     mPlayerTextColourAnimator.Prepare(lacChildName, lFile, NULL);
 
@@ -131,9 +137,9 @@ void PlayerPositionSingleComponent::Prepare(const char* lacName, const BrnFlapt:
     mAudio   = mAptRef.FindChildMovieClipOnFrame("AudioIcon_mc");
 
     // The two text fields (each resolved through its "_mc" wrapper).
-    mName  = AttachToTextFieldComponent("PlayerText_txt", "PlayerText_mc",
+    mName  = AttachToTextFieldComponent("PlayerText_txt", macPlayerName,
                                          lacName, lFile);
-    mValue = AttachToTextFieldComponent("DistanceText_txt", "DistanceText_mc",
+    mValue = AttachToTextFieldComponent("DistanceText_txt", macValueName,
                                          lacName, lFile);
 }
 

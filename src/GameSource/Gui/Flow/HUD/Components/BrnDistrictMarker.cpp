@@ -19,44 +19,11 @@
 
 namespace BrnGui
 {
-    // County / district icon-label tables -- contents RECOVERED from the image 2026-08-25
-    // (headless idat read @0x82F2C90C x6 / @0x820A7600 x19; scratch h1_dump.txt). The old
-    // "values not recovered -> empty placeholders" note hid a real hazard: `= {}` fills the
-    // arrays with NULL, and every SetState(KAPC_...[id]) call would have handed the hasher a
-    // null name. Both INVALID sentinels are real authored frames ("Anywhere" /
-    // "DistrictInvalid"), which is what lets the boot-seed refresh (district 18) run the
-    // marker without a special case.
-    const char* const KAPC_COUNTY_ICON_NAMES[BrnWorld::E_COUNTY_COUNT] =
-    {
-        "PalmBayHeights",     // 0
-        "SilverLake",         // 1
-        "HarborTown",         // 2
-        "WhiteMountain",      // 3
-        "DowntownParadise",   // 4
-        "Anywhere",           // 5 E_COUNTY_INVALID
-    };
-    const char* const KAPC_DISTRICT_ICON_NAMES[BrnWorld::E_DISTRICT_COUNT] =
-    {
-        "OceanView",          // 0
-        "WestAcres",          // 1
-        "TwinBridges",        // 2
-        "BigSurfBeach",       // 3
-        "EasternShore",       // 4
-        "HillsidePass",       // 5
-        "HeartbreakHills",    // 6
-        "RockridgeCliffs",    // 7
-        "SouthBay",           // 8
-        "ParkVale",           // 9
-        "ParadiseWharf",      // 10
-        "CristalSummit",      // 11
-        "LonePeaks",          // 12
-        "SunsetValley",       // 13
-        "Downtown",           // 14
-        "RiverCity",          // 15
-        "MotorCity",          // 16
-        "Waterfront",         // 17
-        "DistrictInvalid",    // 18 E_DISTRICT_INVALID
-    };
+    // DWARF BrnDistrictMarker.h:168..:172.
+    const char DistrictMarkerComponent::KAC_COUNTY_MOVIE_NAME[] = "CountyMovie_mc";  // 0x8204BB28
+    const char DistrictMarkerComponent::KAC_DISTRICT_MOVIE_NAME[] = "DistrictMovie_mc"; // 0x8204BB38
+    const char DistrictMarkerComponent::KAC_COUNTY_ICON[] = "CountyIcons_mc";        // 0x8204BB4C
+    const char DistrictMarkerComponent::KAC_DISTRICT_ICON[] = "DistrictIcons_mc";    // 0x8204BB5C
 
     // Temp-string capacity for the composite icon-clip names (X360 hard-NULs [63]).
     static const s32 KI_TEMP_STRING_LENGTH = 64;
@@ -106,8 +73,8 @@ namespace BrnGui
         BrnFlaptComponent::Prepare(lacName, lFile, NULL);
 
         // Prepare the two container movies (the marker name is their parent prefix).
-        mCountyContainerMovie.Prepare("CountyMovie_mc", lFile, lacName);
-        mDistrictContainerMovie.Prepare("DistrictMovie_mc", lFile, lacName);
+        mCountyContainerMovie.Prepare(KAC_COUNTY_MOVIE_NAME, lFile, lacName);
+        mDistrictContainerMovie.Prepare(KAC_DISTRICT_MOVIE_NAME, lFile, lacName);
 
         // Install the per-frame transition-complete callbacks on the container clips
         // (via each container's clip-ref accessor).
@@ -120,11 +87,11 @@ namespace BrnGui
 
         // Prepare the icon clips; their names are the composite "<lacName>_<containerMovie>_<iconSet>".
         CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%s_%s_%s",
-                          lacName, "CountyMovie_mc", "CountyIcons_mc");
+                          lacName, KAC_COUNTY_MOVIE_NAME, KAC_COUNTY_ICON);
         mCountyIcon.Prepare(lacTempString, lFile, 0);
 
         CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%s_%s_%s",
-                          lacName, "DistrictMovie_mc", "DistrictIcons_mc");
+                          lacName, KAC_DISTRICT_MOVIE_NAME, KAC_DISTRICT_ICON);
         mDistrictIcon.Prepare(lacTempString, lFile, 0);
     }
 
@@ -142,7 +109,7 @@ namespace BrnGui
         const BrnWorld::ECounty leCounty = mePendingCounty;
         mbCountyChangePending = false;
         meCurrentCounty       = leCounty;
-        mCountyIcon.SetState(KAPC_COUNTY_ICON_NAMES[leCounty]);
+        mCountyIcon.SetState(BrnWorld::KAPC_COUNTY_NAMES[leCounty]);
 
         meCurrentCountyState = E_MARKERSTATE_SHOWING;
     }
@@ -160,7 +127,7 @@ namespace BrnGui
         const BrnWorld::EDistrict leDistrict = mePendingDistrict;
         mbDistrictChangePending = false;
         meCurrentDistrict       = leDistrict;
-        mDistrictIcon.SetState(KAPC_DISTRICT_ICON_NAMES[leDistrict]);
+        mDistrictIcon.SetState(BrnWorld::KAPC_DISTRICT_NAMES[leDistrict]);
 
         meCurrentDistrictState = E_MARKERSTATE_SHOWING;
     }
@@ -194,7 +161,7 @@ namespace BrnGui
             mCountyContainerMovie.SetState("transin");
             mbCountyChangePending = false;
             meCurrentCounty       = mePendingCounty;
-            mCountyIcon.SetState(KAPC_COUNTY_ICON_NAMES[meCurrentCounty]);
+            mCountyIcon.SetState(BrnWorld::KAPC_COUNTY_NAMES[meCurrentCounty]);
             meCurrentCountyState  = E_MARKERSTATE_SHOWING;
             break;
 
@@ -206,7 +173,7 @@ namespace BrnGui
         case E_MARKERSTATE_HIDING:
             mbCountyChangePending = false;
             meCurrentCounty       = leCountyID;
-            mCountyIcon.SetState(KAPC_COUNTY_ICON_NAMES[leCountyID]);
+            mCountyIcon.SetState(BrnWorld::KAPC_COUNTY_NAMES[leCountyID]);
             break;
 
         default:
@@ -243,7 +210,7 @@ namespace BrnGui
             mDistrictContainerMovie.SetState("transin");
             mbDistrictChangePending = false;
             meCurrentDistrict       = mePendingDistrict;
-            mDistrictIcon.SetState(KAPC_DISTRICT_ICON_NAMES[meCurrentDistrict]);
+            mDistrictIcon.SetState(BrnWorld::KAPC_DISTRICT_NAMES[meCurrentDistrict]);
             meCurrentDistrictState  = E_MARKERSTATE_SHOWING;
             break;
 

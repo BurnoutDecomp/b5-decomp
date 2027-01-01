@@ -75,8 +75,12 @@ namespace BrnGui
     private:
         // The transition frames (@0x82F24988) and the backing's boost-type frames
         // (@0x82F24994); definitions in the .cpp.
-        static const char* const KAPC_TRANSITION_FRAMES[3];
-        static const char* const KAPC_BOOST_TYPE_FRAMES[3];
+        static const char* KAPC_TRANSITION_FRAMES[3];
+        static const char* KAPC_BOOST_TYPE_FRAMES[3];
+        static const char macBoostTextFieldName[];   // h:124
+        static const char macBoostTransitionIdent[];   // h:125
+        static const char macBoostTransitionType[];   // h:126
+        static const char macBoostBackingType[];   // h:129
 
         BrnFlapt::TextFieldRef mMessageText;   // X360 +0x0C ("BoostMessage_text")
         BrnFlapt::MovieClipRef mBackingRef;         // X360 +0x18 ("backing_mc")

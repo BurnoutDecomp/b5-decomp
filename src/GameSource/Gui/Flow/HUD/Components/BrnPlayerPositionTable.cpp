@@ -29,6 +29,13 @@
 
 namespace BrnGui
 {
+
+// DWARF BrnPlayerPositionTable.h:151..:167.
+const char PlayerPositionTableComponent::KAC_TITLE_TEXT_NAME[] = "titleText_mc"; // 0x8204BD18
+const char PlayerPositionTableComponent::KAC_SKILLZ_TEXT_NAME[] = "skillz_mc";   // 0x8204BD28
+const char PlayerPositionTableComponent::KAC_TITLE_TEXT_FIELD_NAME[] = "titleText_txt"; // 0x8204BD34
+const char PlayerPositionTableComponent::KAC_SKILLZ_TEXT_FIELD_NAME[] = "skillz_txt"; // 0x8204BD44
+const char PlayerPositionTableComponent::KAC_PAGE_ICON_NAME[] = "pageIcon_mc";   // 0x8204BD50
     // ------------------------------------------------ AddInvisibleTeamLine @ 0x82413BC8
     // Find the first free slot in maPlayerSingleData (mePlayerType still
     // E_PLAYERTYPES_INVISIBLE) and park an invisible "Invisible" blue-team line there
@@ -197,7 +204,7 @@ namespace BrnGui
         BrnFlapt::MovieClipRef lTextFieldParent;                                         // cpp:1284
         lTextFieldParent = mTitleBarMCR.FindChildMovieClipOnFrame("TitleText");
 
-        mTitleText = lTextFieldParent.FindChildTextField("titleText_txt");
+        mTitleText = lTextFieldParent.FindChildTextField(KAC_TITLE_TEXT_FIELD_NAME);
 
         GuiAudioTriggerEvent lAudioTrigger;                                              // cpp:1290
         lAudioTrigger.Construct(7, "", "CodeTodaysBestFlips", "");
@@ -214,7 +221,7 @@ namespace BrnGui
         BrnFlapt::MovieClipRef lTextFieldParent;                                         // cpp:1314
         lTextFieldParent = mTitleBarMCR.FindChildMovieClipOnFrame("SkillzText");
 
-        mSkillzText = lTextFieldParent.FindChildTextField("skillz_txt");
+        mSkillzText = lTextFieldParent.FindChildTextField(KAC_SKILLZ_TEXT_FIELD_NAME);
 
         mSkillzText.SetText(lpcText, false);
     }
@@ -271,7 +278,7 @@ namespace BrnGui
             maPlayerComponents[liBar].Prepare(lacRowName, lFile);
         }
 
-        mPageIconMCR = mAptRef.FindChildMovieClip("pageIcon_mc");
+        mPageIconMCR = mAptRef.FindChildMovieClip(KAC_PAGE_ICON_NAME);
         mTitleBarMCR = mAptRef.FindChildMovieClip("TitleBar_mc");
     }
 }

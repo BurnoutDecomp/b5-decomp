@@ -65,6 +65,9 @@ namespace BrnGui
     // real (ShowPositionOnCompass calls it), so an empty label would have been a live
     // lookup miss on every off-course frame.
     // --------------------------------------------------------------------------
+    const char CompassComponent::KAC_PLAYER_MARKER_ANIMATOR_VARNAME[] = "playerIcon_anim";   // 0x8204B88C
+    const f32  CompassComponent::KF_CORRECT_BEARING_LEEWAY = 22.5f;                          // 0x8204B89C
+
     const char* CompassComponent::KAPC_PLAYER_ROUTE_STATES[E_PLAYER_ROUTE_COUNT] =
     {
         "onTrack",    // [0] E_PLAYER_ROUTE_ON_COURSE
@@ -190,7 +193,7 @@ namespace BrnGui
         lfMarkerPos = FindAngleInRange(lfBearing - lfDestinationBearing, -180.0f, 180.0f);
 
         EPlayerRouteState lePlayerRouteState;
-        if (fabsf(lfMarkerPos) < 22.5f)
+        if (fabsf(lfMarkerPos) < KF_CORRECT_BEARING_LEEWAY)
             lePlayerRouteState = E_PLAYER_ROUTE_ON_COURSE;
         else if (fabsf(lfMarkerPos) > 157.5f)
             lePlayerRouteState = E_PLAYER_ROUTE_OFF_COURSE;
@@ -416,7 +419,7 @@ namespace BrnGui
                                   lCompassViewFrontCentre.GetPosition().GetX().GetFloat();
         mv2InitialDestMarkerPos = mDestMarkerMovie.GetPosition();
 
-        CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%s_%s", lacName, "playerIcon_anim");
+        CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%s_%s", lacName, KAC_PLAYER_MARKER_ANIMATOR_VARNAME);
         lacTempString[KI_TEMP_STRING_LENGTH - 1] = '\0';
         mPlayerMarkerAnimator.Prepare(lacTempString, lFile, NULL);
 

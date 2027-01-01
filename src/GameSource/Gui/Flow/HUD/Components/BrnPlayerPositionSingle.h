@@ -171,6 +171,11 @@ namespace BrnGui
 
         // DWARF h:208-210, h:215. ARTIST tables at 0x82F24C78, 0x82F24C98,
         // 0x82F24CA8 and 0x82F24CC8, read by Update at 0x82437F5C-0x82438044.
+        static const f32 KF_ZERO_FLOAT_TOLERANCE;   // h:203
+        static const char macValueName[];   // h:206
+        static const char macPlayerName[];   // h:207
+        static const char KAC_PLAYER_COLOUR_ANIMATOR_NAME[];   // h:213
+        static const char KAC_PLAYER_TEXT_COLOUR_ANIMATOR_NAME[];   // h:214
         static const char* mpacPlayerTypeAnims[E_PLAYERTYPES_COUNT];
         static const char* mpacHeadsetStatusAnims[E_HEADSETSTATUS_COUNT];
         static const char* mpacRevengeStatusAnims[E_REVENGESTATUS_COUNT];
@@ -178,8 +183,8 @@ namespace BrnGui
 
         // DWARF h:252/h:253 -- the per-type "wow" limits (XEX .rodata
         // @0x82F25680 / @0x82F2564C).
-        static const f32 KAF_CHALLENGE_WOW_LIMITS[24];
-        static const f32 KAF_TODAYS_BEST_WOW_LIMITS[12];
+        static f32 KAF_CHALLENGE_WOW_LIMITS[24];
+        static f32 KAF_TODAYS_BEST_WOW_LIMITS[12];
 
         FlaptAnimatorComponent mPlayerColourAnimator;      // [3]  (DWARF h:228)
         FlaptAnimatorComponent mPlayerTextColourAnimator;  // [17] (DWARF h:229)

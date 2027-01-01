@@ -1,3 +1,18 @@
+// The order is that of ARTIST's constant block (0x82029B50..0x82029EE7); this module's own headers follow with 0x82029EE8.
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                                    // 0x82029B50
+#include "GameSource/World/BrnWorldSharedConstants.h"                                           // KI_MAX_RIVALS_IN_MODE, 0x82029BA8
+#include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"                              // 0x82029BAC
+#include "GameSource/Network/Parameters/BrnNetworkCarDeformAmount.h"                            // 0x82029BB8
+#include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"   // 0x82029BBC
+#include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"                               // reads 0x82029BB8
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"                        // 0x82029DA0
+#include "GameSource/PhysicsConstants.h"                                                        // KF_GRAVITY, 0x82029DB0
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"        // 0x82029DB4
+#include "GameSource/Director/Camera/Camera.h"                                                  // 0x82029DC0
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"                      // 0x82029DC8
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"        // 0x82029DD0
+#include "SDKs/Packages/ICE/ICEMath.hpp"                                                        // 0x82029DF0
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"                                        // 0x82029E08
 #include "GameSource/GameState/BrnGameStateModule.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -1608,9 +1623,10 @@ void GameStateModule::OnPlayerCarChange(CgsID lPlayerCarModelId, CgsID lWheelMod
     {
         s32 liOpponentIndex;
         // rw::math::vpu::Min<int> (DWARF call list): the operands are references, so the count member is
-        // re-read after the compare (ARTIST 0x82396C54..0x82396C64).
+        // re-read after the compare (ARTIST 0x82396C54..0x82396C64), and the constant keeps a word (0x82029BA8).
+        // DWARF lists KI_MAX_RIVALS_IN_MODE without a value in this unit alone: its address is taken.
         s32 liOpponentCount = rw::math::vpu::Min(lpOpponentSet->GetOpponentCount(),
-                                                 static_cast<s32>(CgsContainers::Array<s64, 7>::KU_SIZE));
+                                                 BrnWorld::KI_MAX_RIVALS_IN_MODE);
         for (liOpponentIndex = 0; liOpponentIndex < liOpponentCount; ++liOpponentIndex)
         {
             lSetPlayerOpponentsAction.maOpponents.Append(

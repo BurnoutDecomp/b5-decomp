@@ -28,11 +28,6 @@
 
 namespace BrnGui
 {
-    // County / district icon-label tables (X360 off_82F2C90C / off_820A7600). Contents not
-    // recovered in this slice; declared extern here, defined (placeholder) in the .cpp.
-    extern const char* const KAPC_COUNTY_ICON_NAMES[BrnWorld::E_COUNTY_COUNT];
-    extern const char* const KAPC_DISTRICT_ICON_NAMES[BrnWorld::E_DISTRICT_COUNT];
-
     class DistrictMarkerComponent : public BrnFlaptComponent
     {
     public:
@@ -88,6 +83,11 @@ namespace BrnGui
         void SetHideCountyIcon(bool lbHide);                              // @0x824733B8 (bodied; re-homed from the retired View slice)
 
     private:
+        static const char KAC_COUNTY_MOVIE_NAME[];   // h:168
+        static const char KAC_DISTRICT_MOVIE_NAME[];   // h:169
+        static const char KAC_COUNTY_ICON[];   // h:171
+        static const char KAC_DISTRICT_ICON[];   // h:172
+
         // FBurnMainHudState::OnLeave @0x82480B88 pokes the two container movies inline
         // (`this+0x840 / this+0x854` vcall slot 3 == FlaptIconComponent::SetState
         // "transout") -- the X360 state reaches the embedded members directly, with no

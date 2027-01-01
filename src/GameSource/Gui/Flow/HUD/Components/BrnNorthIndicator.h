@@ -41,5 +41,9 @@ namespace BrnGui
         // @ 0x82411430 -- map the active game mode to a compass style and publish it as the
         // "_style" view state. An unknown mode asserts and falls back to E_STYLE_RACE.
         void SetEventType(BrnGameState::GameStateModuleIO::EGameModeType leGameMode);
+
+    private:
+        static const char macAngleVar[];   // h:72
+        static const char macStyleVar[];   // h:73
     };
 }

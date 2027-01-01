@@ -104,21 +104,21 @@ void EventInfoComponent::Construct(const char* lacName,
 
     // The thirteen animators, in X360 construction order (each a vtbl[0] virtual call
     // with the literal DEBUG name, the component's own state channel and a NULL parent).
-    mAddScoreAnimator.Construct("AddScore_anim", mpStateInterface, 0);
-    mScoreBackgroundAnimator.Construct("ScoreBacking_anim", mpStateInterface, 0);
-    mTextStateAnimatorRace.Construct("raceTextState_anim", mpStateInterface, 0);
-    mTextStateAnimatorRRage.Construct("rRageTextState_anim", mpStateInterface, 0);
-    mTakedownNumbersAnimator.Construct("TakedownNumbersAnimator", mpStateInterface, 0);
-    mDistanceAnimatorRace.Construct("raceDistance_anim", mpStateInterface, 0);
-    mTimeAnimatorRRage.Construct("CurrentTimeAnimRRage_cpt", mpStateInterface, 0);
-    mTimeAnimatorBRoute.Construct("CurrentTimeAnimBRoute_cpt", mpStateInterface, 0);
-    mTimeAnimatorStuntRun.Construct("CurrentTimeAnimStuntRun_cpt", mpStateInterface, 0);
-    mScoreAnimator.Construct("Score_anim", mpStateInterface, 0);
-    mBankingAnimator.Construct("Banking_anim", mpStateInterface, 0);
-    mStuntAnimator.Construct("StuntBar_anim", mpStateInterface, 0);
-    mMultiplierAnimator.Construct("Multiplier_anim", mpStateInterface, 0);
+    mAddScoreAnimator.Construct(KAC_ADDSCORE_ANIMATOR_NAME, mpStateInterface, 0);
+    mScoreBackgroundAnimator.Construct(KAC_SCOREBACKING_ANIMATOR_NAME, mpStateInterface, 0);
+    mTextStateAnimatorRace.Construct(KAC_POS_ANIMATOR_NAME_RACE, mpStateInterface, 0);
+    mTextStateAnimatorRRage.Construct(KAC_POS_ANIMATOR_NAME_RRAGE, mpStateInterface, 0);
+    mTakedownNumbersAnimator.Construct(KAC_TAKEDOWN_NUMBERS_ANIMATOR_NAME, mpStateInterface, 0);
+    mDistanceAnimatorRace.Construct(KAC_DISTANCE_ANIMATOR_NAME_RACE, mpStateInterface, 0);
+    mTimeAnimatorRRage.Construct(KAC_TIME_ANIMATOR_NAME_RRAGE, mpStateInterface, 0);
+    mTimeAnimatorBRoute.Construct(KAC_TIME_ANIMATOR_NAME_BROUTE, mpStateInterface, 0);
+    mTimeAnimatorStuntRun.Construct(KAC_TIME_ANIMATOR_NAME_STUNTRUN, mpStateInterface, 0);
+    mScoreAnimator.Construct(KAC_SCORE_ANIMATOR_NAME, mpStateInterface, 0);
+    mBankingAnimator.Construct(KAC_BANKING_ANIMATOR_NAME, mpStateInterface, 0);
+    mStuntAnimator.Construct(KAC_STUNT_ANIMATOR_NAME, mpStateInterface, 0);
+    mMultiplierAnimator.Construct(KAC_MULTIPLIER_ANIMATOR_NAME, mpStateInterface, 0);
 
-    mDistanceInterpolator.Construct("distanceInter_cpt", mpStateInterface, 0);
+    mDistanceInterpolator.Construct(KAC_DISTANCE_INTERPOLATOR_NAME, mpStateInterface, 0);
 
     ClearEventSpecificData();
 
@@ -329,6 +329,36 @@ const char* EventInfoComponent::KAC_MODE_FRAME_NAMES[EventInfoComponent::KI_MODE
 // off_82F24B4C [7] -- the generic text-field slots PrepareComponentsForGameMode binds
 // out of mEventMovieClip on EVERY mode. The 7th entry is the X360-only slot the
 // DWARF/PS3 build lacks (UpdateStuntAttack's online add-score delta lives in it).
+// DWARF BrnEventInfo.h:142..:192: the component names, ARTIST 0x8204BB70..0x8204BD00.
+const char EventInfoComponent::KAC_TEXTBOX_NAME[] = "TextField_txt";             // 0x8204BB70
+const char EventInfoComponent::KAC_BANKSCORE_TEXTBOX_NAME[] = "BankTextField_txt"; // 0x8204BB80
+const char EventInfoComponent::KAC_ADDSCORE_TEXTFIELD_NAME[] = "textField_addScore_mc"; // 0x8204BB94
+const char EventInfoComponent::KAC_BANKSCORE_TEXTFIELD_NAME[] = "textField_bankScore_mc"; // 0x8204BBAC
+const char EventInfoComponent::KAC_ADDSCORE_ANIMATOR_NAME[] = "AddScore_anim";   // 0x8204BBC4
+const char EventInfoComponent::KAC_SCOREBACKING_ANIMATOR_NAME[] = "ScoreBacking_anim"; // 0x8204BBD4
+const char EventInfoComponent::KAC_POS_ANIMATOR_NAME_RACE[] = "raceTextState_anim"; // 0x8204BBE8
+const char EventInfoComponent::KAC_POS_ANIMATOR_NAME_RRAGE[] = "rRageTextState_anim"; // 0x8204BBFC
+const char EventInfoComponent::KAC_TAKEDOWN_NUMBERS_ANIMATOR_NAME[] = "TakedownNumbersAnimator"; // 0x8204BC10
+const char EventInfoComponent::KAC_DISTANCE_ANIMATOR_NAME_RACE[] = "raceDistance_anim"; // 0x8204BC28
+const char EventInfoComponent::KAC_TIME_ANIMATOR_NAME_RRAGE[] = "CurrentTimeAnimRRage_cpt"; // 0x8204BC3C
+const char EventInfoComponent::KAC_TIME_ANIMATOR_NAME_BROUTE[] = "CurrentTimeAnimBRoute_cpt"; // 0x8204BC58
+const char EventInfoComponent::KAC_TIME_ANIMATOR_NAME_STUNTRUN[] = "CurrentTimeAnimStuntRun_cpt"; // 0x8204BC74
+const char EventInfoComponent::KAC_SCORE_ANIMATOR_NAME[] = "Score_anim";         // 0x8204BC90
+const char EventInfoComponent::KAC_BANKING_ANIMATOR_NAME[] = "Banking_anim";     // 0x8204BC9C
+const char EventInfoComponent::KAC_STUNT_ANIMATOR_NAME[] = "StuntBar_anim";      // 0x8204BCAC
+const char EventInfoComponent::KAC_MULTIPLIER_ANIMATOR_NAME[] = "Multiplier_anim"; // 0x8204BCBC
+const char EventInfoComponent::KAC_DISTANCE_INTERPOLATOR_NAME[] = "distanceInter_cpt"; // 0x8204BCCC
+const char EventInfoComponent::KAC_DISTANCE_INTERPOLATOR_CONTROLLED_NAME[] = "raceDistance_txt"; // 0x8204BCE0
+const char EventInfoComponent::KAC_MEDAL_ICON_NAME[] = "medalIcon_mc";           // 0x8204BCF4
+
+const f32 EventInfoComponent::KF_DISTANCE_WARNING_THRESHOLD = 1.0f;    // h:198, 0x8204BD04
+// A third 1.0 stands among the class's constants. Nothing reads it and no build names it.
+extern const f32 KF_UNREAD_8204BD08;
+const f32 KF_UNREAD_8204BD08 = 1.0f;
+const f32 EventInfoComponent::KF_TOTUP_DURATION             = 1.0f;    // h:254, 0x8204BD0C
+const f32 EventInfoComponent::KF_DANGERTIME_START           = 10.0f;   // h:201, 0x8204BD10
+const s32 EventInfoComponent::KI_NUM_TIMEOUT_WEDGE_FRAMES   = 5;       // h:258, 0x8204BD14
+
 const char* EventInfoComponent::KAPC_TEXTFIELD_NAMES[EventInfoComponent::KI_TEXTFIELD_COUNT] =
 {
     "textField_1_mc",
@@ -342,46 +372,7 @@ const char* EventInfoComponent::KAPC_TEXTFIELD_NAMES[EventInfoComponent::KI_TEXT
 
 namespace
 {
-    // The apt child-component / text-box names the assert strings at
-    // BrnEventInfo.cpp:380 and :383 spell out by name.
-    const char* const KAC_TEXTBOX_NAME             = "TextField_txt";
-    const char* const KAC_ADDSCORE_TEXTFIELD_NAME  = "textField_addScore_mc";
-    const char* const KAC_BANKSCORE_TEXTFIELD_NAME = "textField_bankScore_mc";
-    const char* const KAC_BANKSCORE_TEXTBOX_NAME   = "BankTextField_txt";
 
-    // unk_820046A7 -- the image holds a bare NUL there, i.e. the empty string. Every
-    // "blank this field" store in PrepareComponentsForGameMode passes it.
-
-    // unk_820046A7 -- the image holds a bare NUL there, i.e. the empty string. Every
-    // "blank this field" store in PrepareComponentsForGameMode passes it. No DWARF name: kept as this file-local
-    // constant because spelling the three uses as the plain literal moves PrepareComponentsForGameMode
-    // 0x82429150 off exact (the two string anchors load in the other register order).
-    // UpdateStuntAttack 0x82429C08 loads its anchor before "increase" and "transin" (0x8242A280), which only this form gives.
-    const char* const KAC_EMPTY_STRING_EventInfo = "";
-
-    // The child clip MoveAnimation re-binds out of the mode frame every time.
-    const char* const KAC_EVENT_MOVIECLIP_NAME = "Event_mc";
-
-    // The two mode-15 frame labels MoveAnimation picks between instead of
-    // KAC_MODE_FRAME_NAMES[15].
-    const char* const KAC_FREEBURN_LOBBY_FRAME_NAME       = "FreeBurnLobby";
-    const char* const KAC_FREEBURN_LOBBY_EVENT_FRAME_NAME = "FreeBurnLobbyEvent";
-
-    // The event-state label SetEventType moves to. It is KAPC_EVENT_STATE_NAMES[0]
-    // (off_82F24B68[0]); the X360 loads the bare string pointer here rather than
-    // indexing the table, so the literal is reproduced rather than the table read --
-    // which also keeps that table's single definition with UpdateStuntAttack.
-    const char* const KAC_PREWAIT_STATE_NAME = "prewait";
-
-    // The interpolator child text field the race arm tweens (aRacedistanceTx).
-    const char* const KAC_RACE_DISTANCE_TEXTFIELD_NAME = "raceDistance_txt";
-
-    // SetTextFieldDangerColour's ramp window. The X360 folds the reciprocal into
-    // flt_82004014 (0x3DCCCCCD == 0.1f exactly), so the divide never appears in the
-    // asm; both halves are spelled here so the 10-second window is legible. The same
-    // 10.0f gates the timer-flash switch in UpdateStuntAttack.
-    const f32 KF_DANGERTIME_START             = 10.0f;
-    const f32 KF_ONE_OVER_DANGERTIME_START    = 1.0f / KF_DANGERTIME_START;   // flt_82004014 == 0x3DCCCCCD
 
 
     // ------------------------------------------------------------------------
@@ -420,7 +411,7 @@ void EventInfoComponent::SetEventType(BrnGameState::GameStateModuleIO::EGameMode
 
     meCurrentEventType = leCurrentGameMode;                  // stw r30, 0x3D4(r31)
 
-    MoveAnimation(KAC_PREWAIT_STATE_NAME);
+    MoveAnimation("prewait");
     ClearEventSpecificData();
 }
 
@@ -466,17 +457,17 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
     }
     else if (mFreeburnChallengeID != 0)   // PS3 :479
     {
-        SetEventType(KAC_FREEBURN_LOBBY_FRAME_NAME);
+        SetEventType("FreeBurnLobby");
     }
     else if (mbFreeBurnInfoShowing)       // PS3 :483, an arm of its own: ARTIST joins the two equal calls (this in r30, the clip in r31)
     {
-        SetEventType(KAC_FREEBURN_LOBBY_EVENT_FRAME_NAME);
+        SetEventType("FreeBurnLobbyEvent");
     }
     else
     {
-        SetEventType(KAC_FREEBURN_LOBBY_FRAME_NAME);
+        SetEventType("FreeBurnLobby");
     }
-    mEventMovieClip = mAptRef.FindChildMovieClipOnFrame(KAC_EVENT_MOVIECLIP_NAME);
+    mEventMovieClip = mAptRef.FindChildMovieClipOnFrame("Event_mc");
 
     mEventMovieClip.ResetTimeline();   // BrnFlaptMovieClipRef.h:272 tripwire + MovieClipInstance::ResetTimeline
 
@@ -516,7 +507,7 @@ void EventInfoComponent::PrepareComponentsForGameMode()
         // written -- a missing field is skipped without an assert here.
         if (maTextField[liTextField].IsValid())
         {
-            maTextField[liTextField].SetText(KAC_EMPTY_STRING_EventInfo, false);
+            maTextField[liTextField].SetText("", false);
         }
     }
 
@@ -524,31 +515,31 @@ void EventInfoComponent::PrepareComponentsForGameMode()
     {
     // ---- race ----------------------------------------------------------
     case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
-        mDistanceInterpolator.Prepare("distanceInter_cpt", mHUDFileRef, mpEventInfoComponentName);
+        mDistanceInterpolator.Prepare(KAC_DISTANCE_INTERPOLATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
 
         // Four vector arguments in v1..v4 -- start colour, end colour, start scale,
         // end scale. See the [FLAG placeholder constants] block: all four are
         // dynamically-initialised objects the image cannot supply.
-        mDistanceInterpolator.SetInterpValues(KAC_RACE_DISTANCE_TEXTFIELD_NAME,
+        mDistanceInterpolator.SetInterpValues(KAC_DISTANCE_INTERPOLATOR_CONTROLLED_NAME,
                                               KV4_RACE_DISTANCE_START_COLOUR,
                                               KV4_RACE_DISTANCE_END_COLOUR,
                                               KV2_RACE_DISTANCE_START_SCALE,
                                               KV2_RACE_DISTANCE_END_SCALE);
 
-        mTextStateAnimatorRace.Prepare("raceTextState_anim", mHUDFileRef, mpEventInfoComponentName);
-        mDistanceAnimatorRace.Prepare("raceDistance_anim", mHUDFileRef, mpEventInfoComponentName);
+        mTextStateAnimatorRace.Prepare(KAC_POS_ANIMATOR_NAME_RACE, mHUDFileRef, mpEventInfoComponentName);
+        mDistanceAnimatorRace.Prepare(KAC_DISTANCE_ANIMATOR_NAME_RACE, mHUDFileRef, mpEventInfoComponentName);
         break;
 
     // ---- road rage -----------------------------------------------------
     case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
-        mTextStateAnimatorRRage.Prepare("rRageTextState_anim", mHUDFileRef, mpEventInfoComponentName);
+        mTextStateAnimatorRRage.Prepare(KAC_POS_ANIMATOR_NAME_RRAGE, mHUDFileRef, mpEventInfoComponentName);
 
         // `stb r9(1), 0x494(r31)` @0x82429328 -- issued between the two Prepare calls,
         // before the takedown-numbers animator's virtual dispatch. Kept in place.
         mbRoadRageComponentsPrepared = true;
 
-        mTakedownNumbersAnimator.Prepare("TakedownNumbersAnimator", mHUDFileRef, mpEventInfoComponentName);
-        mTimeAnimatorRRage.Prepare("CurrentTimeAnimRRage_cpt", mHUDFileRef, mpEventInfoComponentName);
+        mTakedownNumbersAnimator.Prepare(KAC_TAKEDOWN_NUMBERS_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
+        mTimeAnimatorRRage.Prepare(KAC_TIME_ANIMATOR_NAME_RRAGE, mHUDFileRef, mpEventInfoComponentName);
 
         // `addi r3, r31, 0x34` -> (0x34 - 0x1C) / 0x0C == slot 2.
         maTextField[2].SetAutoSize(true);
@@ -556,7 +547,7 @@ void EventInfoComponent::PrepareComponentsForGameMode()
 
     // ---- burning route -------------------------------------------------
     case BrnGameState::GameStateModuleIO::E_MODE_BURNING_ROUTE:
-        mTimeAnimatorBRoute.Prepare("CurrentTimeAnimBRoute_cpt", mHUDFileRef, mpEventInfoComponentName);
+        mTimeAnimatorBRoute.Prepare(KAC_TIME_ANIMATOR_NAME_BROUTE, mHUDFileRef, mpEventInfoComponentName);
         break;
 
     // ---- stunt attack / stunt run (offline + the three online flavours) --
@@ -577,7 +568,7 @@ void EventInfoComponent::PrepareComponentsForGameMode()
                        380);  // ARTIST 0x824293D0
 
 
-        mAddScoreTextField.SetText(KAC_EMPTY_STRING_EventInfo, false);
+        mAddScoreTextField.SetText("", false);
 
         // The bank field lives in its own text box ("BankTextField_txt"), not the
         // generic "TextField_txt" -- the one asymmetry in this arm.
@@ -591,12 +582,12 @@ void EventInfoComponent::PrepareComponentsForGameMode()
                        383);  // ARTIST 0x82429428
 
 
-        mBankScoreTextField.SetText(KAC_EMPTY_STRING_EventInfo, false);
+        mBankScoreTextField.SetText("", false);
 
-        mAddScoreAnimator.Prepare("AddScore_anim", mHUDFileRef, mpEventInfoComponentName);
-        mScoreBackgroundAnimator.Prepare("ScoreBacking_anim", mHUDFileRef, mpEventInfoComponentName);
-        mScoreAnimator.Prepare("Score_anim", mHUDFileRef, mpEventInfoComponentName);
-        mBankingAnimator.Prepare("Banking_anim", mHUDFileRef, mpEventInfoComponentName);
+        mAddScoreAnimator.Prepare(KAC_ADDSCORE_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
+        mScoreBackgroundAnimator.Prepare(KAC_SCOREBACKING_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
+        mScoreAnimator.Prepare(KAC_SCORE_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
+        mBankingAnimator.Prepare(KAC_BANKING_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
 
         // THE un-latch wire. Registered on the OUTER clip (this+4), not on
         // mEventMovieClip: the banking transition's end-frame trigger lives on the
@@ -605,9 +596,9 @@ void EventInfoComponent::PrepareComponentsForGameMode()
             reinterpret_cast<void*>(&EventInfoComponent::BankingTransitionCompleteCallback),
             this);
 
-        mStuntAnimator.Prepare("StuntBar_anim", mHUDFileRef, mpEventInfoComponentName);
-        mMultiplierAnimator.Prepare("Multiplier_anim", mHUDFileRef, mpEventInfoComponentName);
-        mTimeAnimatorStuntRun.Prepare("CurrentTimeAnimStuntRun_cpt", mHUDFileRef, mpEventInfoComponentName);
+        mStuntAnimator.Prepare(KAC_STUNT_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
+        mMultiplierAnimator.Prepare(KAC_MULTIPLIER_ANIMATOR_NAME, mHUDFileRef, mpEventInfoComponentName);
+        mTimeAnimatorStuntRun.Prepare(KAC_TIME_ANIMATOR_NAME_STUNTRUN, mHUDFileRef, mpEventInfoComponentName);
 
         // `stw r11(0), 0x468(r31)` -- drop the cached event-state index so
         // UpdateStuntAttack's first tick after a re-bind always re-issues its
@@ -761,7 +752,7 @@ namespace BrnGui
 // off_82F24B68 [6] -- the event-state animation names UpdateStuntAttack's mode-frame
 // latch drives through MoveAnimation. Index 0 ("prewait") is what SetEventType uses;
 // the readout only ever picks 1..5. The DecFIGS DWARF has no symbol for this table.
-const char* const EventInfoComponent::KAPC_EVENT_STATE_NAMES[6] =
+const char* EventInfoComponent::KAPC_EVENT_STATE_NAMES[6] =
 {
     "prewait",          // 0  (SetEventType @0x8242FC78; never selected by the readout)
     "idle",             // 1  offline stunt run, and the online default
@@ -842,13 +833,6 @@ namespace
 
     // The clock split. flt_820139F8 is the reciprocal the console multiplies by;
     // flt_82004C6C is the minute it subtracts back out (`fnmsubs` @0x82429F10).
-    const f32 KF_SECONDS_PER_MINUTE          = 60.0f;         // 0x42700000
-
-    // DWARF BrnEventInfo.h:89. The banking tot-up ramp length. The X360 folded the
-    // divide away entirely: the clamp ceiling is the bare literal 1.0f (flt_82001C98,
-    // @0x8242A2D8) and there is no fdivs and no reciprocal multiply anywhere in the
-    // tot-up block -- which is only possible if the constant is exactly 1.0f.
-    const f32 KF_TOTUP_DURATION = 1.0f;                       // 0x3F800000
 
     // CgsCore::SPrintf's stack buffer (v96[128], `li r4, 0x80`) and the stunt-score
     // SnPrintf's (v97[64], capped at `li r4, 0x3F` == 63).
@@ -867,11 +851,6 @@ namespace
     // build/game/LANGUAGE/000*.bundle -- FindString hashes them (CgsHash ->
     // FindStringByHash), and an unknown id falls back to echoing the id text rather
     // than crashing, so a missing entry shows up as raw ids on the HUD.
-    const char* const KPC_STUNTRUN_SCORE_FORMAT      = "STUNTRUN_SCORE_FORMAT";
-    const char* const KPC_STUNTRUN_MULT_FORMAT       = "STUNTRUN_MULT_FORMAT";
-    const char* const KPC_STUNTRUN_TRICK_FORMAT      = "STUNTRUN_TRICK_FORMAT";
-    const char* const KPC_STUNTRUN_BOOSTTRICK_FORMAT = "STUNTRUN_BOOSTTRICK_FORMAT";
-    const char* const KPC_ONLINE_SR_HUD_ELIMINATED   = "$ONLINE_SR_HUD_ELIMINATED";
 
     // The stunt bits the readout tests out of GuiCache's id-428 stunt masks. Bit N of
     // muCurrentStunts / muAllStunts is stunt type N, so the two literals the console
@@ -978,6 +957,11 @@ void EventInfoComponent::Update(GuiCache* lpCache)
 // ---------------------------------------------------------------------------
 void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 {
+    // The empty string (0x820046A7) the blank fields get. ARTIST loads it ahead of "increase" and "transin" (0x8242A280), which
+    // a plain literal does not give; its unit's block holds no such pointer, so the constant is the function's own (the
+    // compiler keeps those out of the block). The name is ours: no build shows one.
+    static const char* const KAC_EMPTY_STRING = "";
+
     // Locals and scopes are DWARF's (BrnEventInfo.cpp:1235..:1545). The online team states, the add-score field and the
     // eliminated banner exist only in ARTIST (0x82429C38..0x82429CA0, 0x82429E1C, 0x82429F9C), and so does liEventState.
     bool lbScoreIncreasedFromZero    = false;
@@ -1016,7 +1000,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         miTargetScoreInEvent = lpCache->GetTargetScoreInEvent();
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miTargetScoreInEvent);
-        maTextField[0].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
+        maTextField[0].SetLocalisedText("STUNTRUN_SCORE_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                         1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 
@@ -1026,7 +1010,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         miCurrentScoreInEvent = lpCache->GetCurrentScoreInEvent();
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miCurrentScoreInEvent);
-        maTextField[1].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
+        maTextField[1].SetLocalisedText("STUNTRUN_SCORE_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                         1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
     }
 
@@ -1040,7 +1024,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
             char lacNewText[KI_TEXT_BUFFER_SIZE];
 
             CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liAddScore);
-            maTextField[6].SetLocalisedText(KPC_STUNTRUN_SCORE_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
+            maTextField[6].SetLocalisedText("STUNTRUN_SCORE_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                             1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             miAddScoreDisplayed = liAddScore;
         }
@@ -1054,7 +1038,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         mfTimeLeft = lpCache->GetCurrentTimeInEvent();
         lnMinutes  = static_cast<s32>(mfTimeLeft * 0.016666668f);
-        lnSeconds  = static_cast<s32>(mfTimeLeft - static_cast<f32>(lnMinutes) * KF_SECONDS_PER_MINUTE);
+        lnSeconds  = static_cast<s32>(mfTimeLeft - static_cast<f32>(lnMinutes) * 60.0f);   // 0x82004C6C
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%dm%02ds", lnMinutes, lnSeconds);
         maTextField[2].SetText(lacNewText, false);
 
@@ -1084,7 +1068,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
         if (lpCache->IsOnlinePlayerEliminated(static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex())) == true
             || lpCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpCache->GetPlayerActiveRaceCarIndex()))->mbIsEliminated)
         {
-            maTextField[2].SetText(KPC_ONLINE_SR_HUD_ELIMINATED, false);
+            maTextField[2].SetText("$ONLINE_SR_HUD_ELIMINATED", false);
         }
     }
 
@@ -1165,12 +1149,12 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
             char lacNewText[KI_TEXT_BUFFER_SIZE];
 
             CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", liCurrentTotupMultiplier);
-            maTextField[4].SetLocalisedText(KPC_STUNTRUN_MULT_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
+            maTextField[4].SetLocalisedText("STUNTRUN_MULT_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                             1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
         else
         {
-            maTextField[4].SetText(KAC_EMPTY_STRING_EventInfo, false);
+            maTextField[4].SetText(KAC_EMPTY_STRING, false);
             mMultiplierAnimator.Run("default");
         }
     }
@@ -1224,18 +1208,18 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                 char lacNewText[KI_TEXT_BUFFER_SIZE];
 
                 CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%d", miMultiplierInEvent);
-                maTextField[4].SetLocalisedText(KPC_STUNTRUN_MULT_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP,
+                maTextField[4].SetLocalisedText("STUNTRUN_MULT_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP,
                                                 1, lacNewText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
             else
             {
-                maTextField[4].SetText(KAC_EMPTY_STRING_EventInfo, false);
+                maTextField[4].SetText(KAC_EMPTY_STRING, false);
             }
         }
         else
         {
-            maTextField[3].SetText(KAC_EMPTY_STRING_EventInfo, false);
-            maTextField[4].SetText(KAC_EMPTY_STRING_EventInfo, false);
+            maTextField[3].SetText(KAC_EMPTY_STRING, false);
+            maTextField[4].SetText(KAC_EMPTY_STRING, false);
         }
     }
 
@@ -1268,7 +1252,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
             && leStuntType != BrnGameState::E_STUNT_TYPE_BOOST)
         {
             maTextField[liTextFieldIndex].SetLocalisedText(
-                KPC_STUNTRUN_BOOSTTRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
+                "STUNTRUN_BOOSTTRICK_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
                 KAC_STUNT_TYPE_STRING_IDS[BrnGameState::E_STUNT_TYPE_BOOST], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType],                      KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 lacBuffer,                                                   CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
@@ -1280,7 +1264,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                      || leStuntType == BrnGameState::E_STUNT_TYPE_BARREL_ROLL))
         {
             maTextField[liTextFieldIndex].SetLocalisedText(
-                KPC_STUNTRUN_BOOSTTRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
+                "STUNTRUN_BOOSTTRICK_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP, 3,
                 KAC_STUNT_TYPE_STRING_IDS[BrnGameState::E_STUNT_TYPE_REVERSE_TAKEOFF], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType],                                KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 lacBuffer,                                                             CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
@@ -1289,7 +1273,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
         else
         {
             maTextField[liTextFieldIndex].SetLocalisedText(
-                KPC_STUNTRUN_TRICK_FORMAT, KI_FORMAT_TEXT_DATABASE_LOOKUP, 2,
+                "STUNTRUN_TRICK_FORMAT", KI_FORMAT_TEXT_DATABASE_LOOKUP, 2,
                 KAC_STUNT_TYPE_STRING_IDS[leStuntType], KI_FORMAT_TEXT_DATABASE_LOOKUP,
                 lacBuffer,                              CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             mStuntAnimator.Run("displaythenfade");
@@ -1315,7 +1299,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
                 }
             }
         }
-        maTextField[liTextFieldIndex].SetText(KAC_EMPTY_STRING_EventInfo, false);
+        maTextField[liTextFieldIndex].SetText(KAC_EMPTY_STRING, false);
     }
 }
 
@@ -1402,7 +1386,7 @@ namespace
 {
     // The next online event's mode caption, indexed by the params' game mode (the online
     // modes only; the other slots are empty).
-    const char* const KAPC_ONLINE_GAME_MODE_STRINGS[18] =
+    const char* KAPC_ONLINE_GAME_MODE_STRINGS[18] =
     {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         "$ONLINE_GAME_OPTION_MODE_RACE",
@@ -1416,7 +1400,7 @@ namespace
 
     // The game-security suffix of the lobby title, indexed by the params' security
     // (public / friends only / invite only).
-    const char* const KAPC_ONLINE_GAME_SECURITY_STRINGS[3] =
+    const char* KAPC_ONLINE_GAME_SECURITY_STRINGS[3] =
     {
         "ONLINE_EASY_DRIVE_SHORTCUTS_AL",
         "ONLINE_EASY_DRIVE_SHORTCUTS_FO",
@@ -1845,12 +1829,8 @@ namespace
 
     // The takedown-counter text state SetTakedownsTextState drives on
     // mTextStateAnimatorRRage.
-    const char* const KPC_TAKEDOWNS_STATE_NORMAL  = "Normal";
-    const char* const KPC_TAKEDOWNS_STATE_WARNING = "Warning";
 
     // The clock's flashing states.
-    const char* const KPC_TIME_FLASHING     = "flashing";
-    const char* const KPC_TIME_NOT_FLASHING = "notFlashing";
 }
 
 // ---------------------------------------------------------------------------
@@ -1873,7 +1853,7 @@ void EventInfoComponent::UpdateRoadRage(GuiCache* lpCache)
 
         const s32 liMinutes = static_cast<s32>(mfTimeLeft * 0.016666668f);
         const s32 liSeconds = static_cast<s32>(mfTimeLeft
-                                             - static_cast<f32>(liMinutes) * KF_SECONDS_PER_MINUTE);
+                                             - static_cast<f32>(liMinutes) * 60.0f);   // 0x82004C6C
 
         CgsCore::SPrintf(lacNewText, KI_TEXT_BUFFER_SIZE, "%dm%02ds", liMinutes, liSeconds);
         maTextField[0].SetText(lacNewText, false);
@@ -1885,14 +1865,14 @@ void EventInfoComponent::UpdateRoadRage(GuiCache* lpCache)
         {
             if (!mbTimeRemainingFlashing)
             {
-                mTimeAnimatorRRage.Run(KPC_TIME_FLASHING);                   // +0x1D8
+                mTimeAnimatorRRage.Run("flashing");                   // +0x1D8
                 mbTimeRemainingFlashing = true;
             }
         }
         else if (mbTimeRemainingFlashing)
         {
             // +0x210 -- the burning-route animator, as the binary has it (see banner).
-            mTimeAnimatorBRoute.Run(KPC_TIME_NOT_FLASHING);
+            mTimeAnimatorBRoute.Run("notFlashing");
             mbTimeRemainingFlashing = false;
         }
     }
@@ -1939,11 +1919,11 @@ void EventInfoComponent::SetTakedownsTextState()
 
     if (miCurrentTakedowns < miTargetTakedowns)
     {
-        mTextStateAnimatorRRage.Run(KPC_TAKEDOWNS_STATE_WARNING);
+        mTextStateAnimatorRRage.Run("Warning");
     }
     else
     {
-        mTextStateAnimatorRRage.Run(KPC_TAKEDOWNS_STATE_NORMAL);
+        mTextStateAnimatorRRage.Run("Normal");
     }
 }
 

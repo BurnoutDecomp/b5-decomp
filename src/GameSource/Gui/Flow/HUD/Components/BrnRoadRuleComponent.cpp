@@ -143,9 +143,6 @@ namespace
     // (flt_8204B630).
     const f32 KF_EPSILON = 1.1920928955078125e-07f;
 
-    // DWARF BrnRoadRuleComponent.cpp:221 / :222.
-    const f32 KF_CRASH_SCORE_SLIDE_SPEED         = 0.04f;   // 0x8204C034
-    const f32 KF_CRASH_SCORE_SLIDE_SPEED_MINIMUM = 10.0f;   // 0x82004A20
 
     // The EXIT road's CgsID (the X360 builds the literal inline in GetRoadSignColour
     // @0x82422A80; same constant as the road-sign component's special case).
@@ -156,6 +153,9 @@ namespace
 // DWARF BrnRoadRuleComponent.h:276-289: private static members of RoadRuleComponent,
 // defined here; each is loaded through its own symbol (SetCurrentSignState @0x82410640,
 // SetUpcomingRoadAnimation @0x82438598). Contents read off the image.
+
+// The miRoadIndex bound the asserts test (cmpwi 0x42).
+const s32 RoadRuleComponent::KI_MAX_ROAD_INDEX = 66;
 
 // .rdata @0x8204BDA8 (66 words): the size class of each road sign.
 const RoadRuleComponent::ERoadSignSizes RoadRuleComponent::KAE_ROAD_SIGN_SIZES[] =
@@ -173,8 +173,36 @@ const RoadRuleComponent::ERoadSignSizes RoadRuleComponent::KAE_ROAD_SIGN_SIZES[]
     E_ROAD_SIGN_MEDIUM2, E_ROAD_SIGN_LARGE, E_ROAD_SIGN_MEDIUM2, E_ROAD_SIGN_MEDIUM2, E_ROAD_SIGN_MEDIUM2, E_ROAD_SIGN_MEDIUM2,   // [60..65]
 };
 
-// The miRoadIndex bound the asserts test (cmpwi 0x42).
-const s32 RoadRuleComponent::KI_MAX_ROAD_INDEX = 66;
+// DWARF h:329 / :330. Nothing in ARTIST reads the two tables (0x8204BEB0..0x8204BEC4, six times the same string).
+const char* const RoadRuleComponent::maTimeIconIdentifiers[3]  = { "invisible", "invisible", "invisible" };
+const char* const RoadRuleComponent::maCrashIconIdentifiers[3] = { "invisible", "invisible", "invisible" };
+const f32 RoadRuleComponent::KF_WARNING_TIME = 3.0f;   // 0x8204BEC8
+// DWARF h:292..:344: the component names.
+const char RoadRuleComponent::KAC_RR_CPT_AS_NAME[] = "B5RoadRuleComponent";      // 0x8204BECC
+const char RoadRuleComponent::KAC_ROADSIGNCPTNAME[] = "roadSign_mc";             // 0x8204BEE0
+const char RoadRuleComponent::KAC_CENTRALARROWANIMCPTNAME[] = "arrowAnim_cpt";   // 0x8204BEEC
+const char RoadRuleComponent::KAC_LEFTROADSIGNCPTNAME[] = "roadSignLeft_mc";     // 0x8204BEFC
+const char RoadRuleComponent::KAC_RIGHTROADSIGNCPTNAME[] = "roadSignRight_mc";   // 0x8204BF0C
+const char RoadRuleComponent::KAC_LEFTROADANIMCPTNAME[] = "leftyAnim_mc";        // 0x8204BF20
+const char RoadRuleComponent::KAC_RIGHTROADANIMCPTNAME[] = "rightyAnim_mc";      // 0x8204BF30
+const char RoadRuleComponent::KAC_BESTCRASHLABELTEXTFIELDNAME[] = "targetCrashText_cpt"; // 0x8204BF40
+const char RoadRuleComponent::KAC_BESTCRASHNAMETEXTFIELDNAME[] = "CrashNameTxt_mc"; // 0x8204BF54
+const char RoadRuleComponent::KAC_BESTCRASHVALUETEXTFIELDNAME[] = "CrashValueTxt_mc"; // 0x8204BF64
+const char RoadRuleComponent::KAC_BESTTIMELABELTEXTFIELDNAME[] = "targetTimeText_cpt"; // 0x8204BF78
+const char RoadRuleComponent::KAC_BESTTIMENAMETEXTFIELDNAME[] = "TimeNameTxt_mc"; // 0x8204BF8C
+const char RoadRuleComponent::KAC_BESTTIMEVALUETEXTFIELDNAME[] = "TimeValueTxt_mc"; // 0x8204BF9C
+const char RoadRuleComponent::KAC_TIMEANIMATORNAME[] = "TimeTarget_anim";        // 0x8204BFAC
+const char RoadRuleComponent::KAC_CRASHANIMATORNAME[] = "CrashTarget_anim";      // 0x8204BFBC
+const char RoadRuleComponent::KAC_TIMEICONNAME[] = "timeIcon_mc";                // 0x8204BFD0
+const char RoadRuleComponent::KAC_CRASHICONNAME[] = "crashIcon_mc";              // 0x8204BFDC
+const char RoadRuleComponent::KAC_CURRENTTIMERFIELDNAME[] = "CurrentTime_mc";    // 0x8204BFEC
+const char RoadRuleComponent::KAC_CURRENTTIMERANIMATORNAME[] = "CurrentTime_anim"; // 0x8204BFFC
+const char RoadRuleComponent::KAC_CURRENTCRASHTEXTFIELDNAME[] = "CrashText_mc";  // 0x8204C010
+const char RoadRuleComponent::KAC_CURRENTCRASHANIMATORNAME[] = "CurrentCrash_anim"; // 0x8204C020
+
+// DWARF BrnRoadRuleComponent.cpp:221 / :222.
+const f32 KF_CRASH_SCORE_SLIDE_SPEED         = 0.04f;   // 0x8204C034
+const f32 KF_CRASH_SCORE_SLIDE_SPEED_MINIMUM = 10.0f;   // 0x8204C038
 
 // .data @0x82F24CF8, indexed by ERoadSignSizes.
 const char* RoadRuleComponent::KAAC_ROADSIGN_SIZE_FRAME_LABELS[] =
@@ -253,12 +281,12 @@ void RoadRuleComponent::Construct(const char* lpacName, CgsGui::StateInterface* 
     mRightSignAlignmentsMC.SetInvalid();
 
     // The sign / animator sub-components, in the X360 construction order.
-    mRoadSign.Construct("roadSign_mc", lpStateInterface, 0);
-    mCentralArrowAnimator.Construct("arrowAnim_cpt", lpStateInterface, 0);
-    mRoadSignLefty.Construct("roadSignLeft_mc", lpStateInterface, 0);
-    mRoadSignRighty.Construct("roadSignRight_mc", lpStateInterface, 0);
-    mLeftRoadAnimator.Construct("leftyAnim_mc", lpStateInterface, 0);
-    mRightRoadAnimator.Construct("rightyAnim_mc", lpStateInterface, 0);
+    mRoadSign.Construct(KAC_ROADSIGNCPTNAME, lpStateInterface, 0);
+    mCentralArrowAnimator.Construct(KAC_CENTRALARROWANIMCPTNAME, lpStateInterface, 0);
+    mRoadSignLefty.Construct(KAC_LEFTROADSIGNCPTNAME, lpStateInterface, 0);
+    mRoadSignRighty.Construct(KAC_RIGHTROADSIGNCPTNAME, lpStateInterface, 0);
+    mLeftRoadAnimator.Construct(KAC_LEFTROADANIMCPTNAME, lpStateInterface, 0);
+    mRightRoadAnimator.Construct(KAC_RIGHTROADANIMCPTNAME, lpStateInterface, 0);
 
     // meCurrentSignState + the six best-data text fields (X360 zero run +0x1F0..+0x23B).
     meCurrentSignState = E_ANIMATION_STATE_INVISIBLE;
@@ -269,19 +297,19 @@ void RoadRuleComponent::Construct(const char* lpacName, CgsGui::StateInterface* 
     mBestTimeNameTextField.SetInvalid();
     mBestTimeValueTextField.SetInvalid();
 
-    mTimeLeaderIcon.Construct("timeIcon_mc", lpStateInterface, 0);
-    mCrashLeaderIcon.Construct("crashIcon_mc", lpStateInterface, 0);
-    mTimeAnimator.Construct("TimeTarget_anim", mpStateInterface, 0);
-    mCrashAnimator.Construct("CrashTarget_anim", mpStateInterface, 0);
+    mTimeLeaderIcon.Construct(KAC_TIMEICONNAME, lpStateInterface, 0);
+    mCrashLeaderIcon.Construct(KAC_CRASHICONNAME, lpStateInterface, 0);
+    mTimeAnimator.Construct(KAC_TIMEANIMATORNAME, mpStateInterface, 0);
+    mCrashAnimator.Construct(KAC_CRASHANIMATORNAME, mpStateInterface, 0);
 
     // The running-timer field: counting UP, then the X360 pokes its colour pair --
     // safe {1.0, 0.8, 0.0} (255,204,0 amber) and danger {0.6, 16/255, 16/255} (dark
     // red), leaving the w lanes alone.
-    mCurrentTimerField.Construct("CurrentTime_mc", mpStateInterface,
+    mCurrentTimerField.Construct(KAC_CURRENTTIMERFIELDNAME, mpStateInterface,
                                  FlaptTimerFieldComponent::E_TIMER_MODE_COUNTING_UP, 0);
     mCurrentCrashTextField.SetInvalid();
-    mCurrentTimeAnimator.Construct("CurrentTime_anim", mpStateInterface, 0);
-    mCurrentCrashAnimator.Construct("CurrentCrash_anim", mpStateInterface, 0);
+    mCurrentTimeAnimator.Construct(KAC_CURRENTTIMERANIMATORNAME, mpStateInterface, 0);
+    mCurrentCrashAnimator.Construct(KAC_CURRENTCRASHANIMATORNAME, mpStateInterface, 0);
     meCurrentTimerAnimState = E_ANIMATION_STATE_INVISIBLE;   // X360 +0x3DC (stored ahead of the colours, 0x8242AE80)
     meCurrentCrashAnimState = E_ANIMATION_STATE_INVISIBLE;   // X360 +0x3E0
     mCurrentTimerField.SetSafeColours(255, 204, 0);
@@ -342,32 +370,32 @@ void RoadRuleComponent::Prepare(const char* lpacName, const BrnFlapt::FileRef& l
     #define BRN_RR_CHILD(lpcChild)                                              \
         CgsCore::SnPrintf(lacChildName, 128, "%s_%s", lpacName, (lpcChild))
 
-    BRN_RR_CHILD("roadSign_mc");        mRoadSign.Prepare(lacChildName, lrFile);
-    BRN_RR_CHILD("arrowAnim_cpt");      mCentralArrowAnimator.Prepare(lacChildName, lrFile, 0);
-    BRN_RR_CHILD("roadSignLeft_mc");    mRoadSignLefty.Prepare(lacChildName, lrFile);
-    BRN_RR_CHILD("roadSignRight_mc");   mRoadSignRighty.Prepare(lacChildName, lrFile);
-    BRN_RR_CHILD("leftyAnim_mc");       mLeftRoadAnimator.Prepare(lacChildName, lrFile, 0);
-    BRN_RR_CHILD("rightyAnim_mc");      mRightRoadAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_ROADSIGNCPTNAME);        mRoadSign.Prepare(lacChildName, lrFile);
+    BRN_RR_CHILD(KAC_CENTRALARROWANIMCPTNAME);      mCentralArrowAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_LEFTROADSIGNCPTNAME);    mRoadSignLefty.Prepare(lacChildName, lrFile);
+    BRN_RR_CHILD(KAC_RIGHTROADSIGNCPTNAME);   mRoadSignRighty.Prepare(lacChildName, lrFile);
+    BRN_RR_CHILD(KAC_LEFTROADANIMCPTNAME);       mLeftRoadAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_RIGHTROADANIMCPTNAME);      mRightRoadAnimator.Prepare(lacChildName, lrFile, 0);
 
-    mBestCrashLabelTextField = AttachToTextFieldComponent("targetCrashText_txt", "targetCrashText_cpt", lpacName, lrFile);
-    mBestCrashNameTextField = AttachToTextFieldComponent( "CrashName_txt",       "CrashNameTxt_mc",     lpacName, lrFile);
-    mBestCrashValueTextField = AttachToTextFieldComponent("CrashValue_txt",      "CrashValueTxt_mc",    lpacName, lrFile);
-    mBestTimeLabelTextField = AttachToTextFieldComponent( "targetTimeText_txt",  "targetTimeText_cpt",  lpacName, lrFile);
-    mBestTimeNameTextField = AttachToTextFieldComponent(  "TimeName_txt",        "TimeNameTxt_mc",      lpacName, lrFile);
-    mBestTimeValueTextField = AttachToTextFieldComponent( "TimeValue_txt",       "TimeValueTxt_mc",     lpacName, lrFile);
+    mBestCrashLabelTextField = AttachToTextFieldComponent("targetCrashText_txt", KAC_BESTCRASHLABELTEXTFIELDNAME, lpacName, lrFile);
+    mBestCrashNameTextField = AttachToTextFieldComponent( "CrashName_txt",       KAC_BESTCRASHNAMETEXTFIELDNAME,     lpacName, lrFile);
+    mBestCrashValueTextField = AttachToTextFieldComponent("CrashValue_txt",      KAC_BESTCRASHVALUETEXTFIELDNAME,    lpacName, lrFile);
+    mBestTimeLabelTextField = AttachToTextFieldComponent( "targetTimeText_txt",  KAC_BESTTIMELABELTEXTFIELDNAME,  lpacName, lrFile);
+    mBestTimeNameTextField = AttachToTextFieldComponent(  "TimeName_txt",        KAC_BESTTIMENAMETEXTFIELDNAME,      lpacName, lrFile);
+    mBestTimeValueTextField = AttachToTextFieldComponent( "TimeValue_txt",       KAC_BESTTIMEVALUETEXTFIELDNAME,     lpacName, lrFile);
 
-    BRN_RR_CHILD("TimeTarget_anim");    mTimeAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_TIMEANIMATORNAME);    mTimeAnimator.Prepare(lacChildName, lrFile, 0);
     mTimeAnimator.Run("invisible");
-    BRN_RR_CHILD("CrashTarget_anim");   mCrashAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_CRASHANIMATORNAME);   mCrashAnimator.Prepare(lacChildName, lrFile, 0);
     mCrashAnimator.Run("invisible");
-    BRN_RR_CHILD("timeIcon_mc");        mTimeLeaderIcon.Prepare(lacChildName, lrFile, 0);
-    BRN_RR_CHILD("crashIcon_mc");       mCrashLeaderIcon.Prepare(lacChildName, lrFile, 0);
-    BRN_RR_CHILD("CurrentTime_mc");     mCurrentTimerField.Prepare("TimerText_txt", lacChildName, lrFile);
+    BRN_RR_CHILD(KAC_TIMEICONNAME);        mTimeLeaderIcon.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_CRASHICONNAME);       mCrashLeaderIcon.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_CURRENTTIMERFIELDNAME);     mCurrentTimerField.Prepare("TimerText_txt", lacChildName, lrFile);
 
-    mCurrentCrashTextField = AttachToTextFieldComponent("CrashText_txt", "CrashText_mc", lpacName, lrFile);
+    mCurrentCrashTextField = AttachToTextFieldComponent("CrashText_txt", KAC_CURRENTCRASHTEXTFIELDNAME, lpacName, lrFile);
 
-    BRN_RR_CHILD("CurrentTime_anim");   mCurrentTimeAnimator.Prepare(lacChildName, lrFile, 0);
-    BRN_RR_CHILD("CurrentCrash_anim");  mCurrentCrashAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_CURRENTTIMERANIMATORNAME);   mCurrentTimeAnimator.Prepare(lacChildName, lrFile, 0);
+    BRN_RR_CHILD(KAC_CURRENTCRASHANIMATORNAME);  mCurrentCrashAnimator.Prepare(lacChildName, lrFile, 0);
     #undef BRN_RR_CHILD
 
     mTargetTimeMC = mSubComponentPositionsMC.FindChildMovieClip("TimeTarget_mc");
@@ -465,7 +493,7 @@ void RoadRuleComponent::UpdateCurrentTime(f32 lfCurrentTime)
             CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 1357);
 
             CgsGui::GuiEventSoundTrigger lAudioEvent;
-            CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
+            CgsCore::StrnCpy(lAudioEvent.macTypeName, KAC_RR_CPT_AS_NAME, sizeof(lAudioEvent.macTypeName));
             CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[7 /* ON_CHANGE: ARTIST 0x8243F63C lwz 0x1c */], sizeof(lAudioEvent.macActionName));
             CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
             lAudioEvent.miLayer = miParentAptLayerIndex;
@@ -813,7 +841,7 @@ void RoadRuleComponent::EndTimers()
         CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 1550);
 
         CgsGui::GuiEventSoundTrigger lAudioEvent;
-        CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
+        CgsCore::StrnCpy(lAudioEvent.macTypeName, KAC_RR_CPT_AS_NAME, sizeof(lAudioEvent.macTypeName));
         CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[1 /* ON_LEAVE: ARTIST 0x8243816C lwz 4 */], sizeof(lAudioEvent.macActionName));
         CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
         lAudioEvent.miLayer = miParentAptLayerIndex;
@@ -1060,7 +1088,7 @@ void RoadRuleComponent::RefreshBestData()
     // ---- the best-time row ------------------------------------------------
     const s32 liBestTimeMs = mTransitionData.maiBestValues[BrnStreetData::E_SCORE_TYPE_TIME];
     const f32 lfBestTime   = static_cast<f32>(liBestTimeMs) * 0.001f;   // flt_82013F90
-    const f32 lfSafeBoundary = (lfBestTime - 3.0f >= 0.0f) ? (lfBestTime - 3.0f) : 0.0f;   // fsel
+    const f32 lfSafeBoundary = (lfBestTime - KF_WARNING_TIME >= 0.0f) ? (lfBestTime - KF_WARNING_TIME) : 0.0f;   // fsel
 
     if (liBestTimeMs != 0)
     {
@@ -1197,7 +1225,7 @@ void RoadRuleComponent::AnimateCurrentTime(EAnimationState leNewState)
         CGS_ASSERT_STREAM_AT(miParentAptLayerIndex != -1, "Cannot send audio event - no valid flash layer supplied when constructed", CGS_ARTIST_FILE, 2018);
 
         CgsGui::GuiEventSoundTrigger lAudioEvent;
-        CgsCore::StrnCpy(lAudioEvent.macTypeName, "B5RoadRuleComponent", sizeof(lAudioEvent.macTypeName));
+        CgsCore::StrnCpy(lAudioEvent.macTypeName, KAC_RR_CPT_AS_NAME, sizeof(lAudioEvent.macTypeName));
         CgsCore::StrnCpy(lAudioEvent.macActionName, KAPC_AUDIO_ACTIONS[1 /* ON_LEAVE */], sizeof(lAudioEvent.macActionName));
         CgsCore::StrnCpy(lAudioEvent.macLabel, "uninitialised", sizeof(lAudioEvent.macLabel));
         lAudioEvent.miLayer = miParentAptLayerIndex;

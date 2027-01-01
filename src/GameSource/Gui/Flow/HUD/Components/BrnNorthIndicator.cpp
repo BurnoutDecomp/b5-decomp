@@ -18,6 +18,10 @@
 namespace BrnGui
 {
 
+// DWARF BrnNorthIndicator.cpp:24 / :25: the two apt variables.
+const char NorthIndicatorComponent::macAngleVar[] = "_rotation";                 // 0x8204B878
+const char NorthIndicatorComponent::macStyleVar[] = "_style";                    // 0x8204B884
+
 
 // The "_style" apt view-state strings, indexed by the style id SetEventType resolves
 // (off_82F24890[v3]). off_82F24890[0] == "Race" is asm-attested; the remaining ids carry
@@ -49,7 +53,7 @@ void NorthIndicatorComponent::Update(f32 lrAngle)
     CgsCore::SPrintf(lacAngle, KI_MAX_ROTATION, "%f", lrDegreeAngle);
     lacAngle[KI_MAX_ROTATION] = 0;
 
-    AddOutputAptViewState("_rotation", lacAngle, true);
+    AddOutputAptViewState(macAngleVar, lacAngle, true);
 }
 
 // @ 0x82411430
@@ -102,7 +106,7 @@ void NorthIndicatorComponent::SetEventType(BrnGameState::GameStateModuleIO::EGam
             break;
     }
 
-    AddOutputAptViewState("_style", mpacStyleAptStrings[leStyle], false);
+    AddOutputAptViewState(macStyleVar, mpacStyleAptStrings[leStyle], false);
 }
 
 } // namespace BrnGui

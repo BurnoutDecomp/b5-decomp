@@ -31,8 +31,7 @@ namespace
     // The slot clip's shuffle-settle frames and the item clip's transition-settle
     // frames. ONE-BASED: the X360 inlines GetCurrentFrameOneBased as the ZERO-based
     // MovieClipInstance +0x28 halfword plus one, then compares these immediates.
-    const s32 KAI_SLOT_SETTLE_FRAMES[4] = { 10, 19, 27, 34 };   // cmpwi 0xA/0x13/0x1B/0x22 @0x82420F10..2C
-    const s32 KAI_ITEM_SETTLE_FRAMES[3] = { 13, 45, 66 };       // cmpwi 0xD/0x2D/0x42      @0x82420F7C..90
+    // ARTIST holds none of the seven as data: cmpwi 0xA/0x13/0x1B/0x22 @0x82420F10..2C, 0xD/0x2D/0x42 @0x82420F7C..90.
 
     // The :266 tripwire's ceiling -- a shuffle must have settled by the last settle
     // frame (the assert TEXT bakes the same 34).
@@ -47,6 +46,14 @@ namespace
     // The shuffle label buffer ("<from>-<to>"): SPrintf capped at 0x20.
     const s32 KI_SHUFFLE_LABEL_LENGTH = 32;                     // li r4, 0x20 @0x824120A8 / @0x82412250
 }
+
+// DWARF BrnBoostMessageSlot.h:145..:150.
+const char BoostMessageSlot::mpacMessageItemName[] = "MessageItem";              // 0x8204BAA0
+const char BoostMessageSlot::mpacAptTriggerTrans[] = "apt_Transition";           // 0x8204BAAC
+const char BoostMessageSlot::mpacAptTriggerType[] = "apt_TransitionType";        // 0x8204BABC
+const char BoostMessageSlot::mpacAptSnapPos[] = "apt_SnapPos";                   // 0x8204BAD0
+const char BoostMessageSlot::mpacAptSnapToPos[] = "apt_SnapToPos";               // 0x8204BADC
+const char BoostMessageSlot::mpacAptStartPosName[] = "Position0";                // 0x8204BAEC
 
 // ===================================================================================
 // Construct  @ 0x82411D30 -- cpp:52
@@ -89,7 +96,7 @@ void BoostMessageSlot::Prepare(const char* lpacName, const BrnFlapt::FileRef& lr
     BrnFlaptComponent::Prepare(lpacName, lrFile, 0);
 
     char lacComponentName[KI_COMPONENT_PATH_LENGTH];
-    CgsCore::SPrintf(lacComponentName, KI_COMPONENT_PATH_LENGTH, "%s_%s", lpacName, "MessageItem");
+    CgsCore::SPrintf(lacComponentName, KI_COMPONENT_PATH_LENGTH, "%s_%s", lpacName, mpacMessageItemName);
     lacComponentName[KI_COMPONENT_PATH_LENGTH - 1] = '\0';
 
     mMessageItem.Prepare(lacComponentName, lrFile);   // @0x82420D50
@@ -204,7 +211,7 @@ void BoostMessageSlot::ResetSlotPosition()
     CGS_ASSERT_STREAM_AT(!mbInTransition, "Please wait for all transitions to complete before changing slot position", CGS_ARTIST_FILE, 343);
    // :343 (streamed; folded)
 
-    mAptRef.GotoAndStopLabel("Position0");   // @0x82412330
+    mAptRef.GotoAndStopLabel(mpacAptStartPosName);   // @0x82412330
     miSlotPosition = 0;
 }
 
@@ -261,10 +268,10 @@ void BoostMessageSlot::Update(f32 lfTimeStep)
     // ---- the slot clip's shuffle latch ---------------------------------------
     // The frame is MovieClipRef::GetCurrentFrameOneBased (DWARF BrnFlaptMovieClipRef.h:99), expanded at each
     // use (ARTIST 0x82420F04 / 0x82420F40 / 0x82420F70 reload the clip pointer and the half-word).
-    if (mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[0]
-        || mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[1]
-        || mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[2]
-        || mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[3])
+    if (mAptRef.GetCurrentFrameOneBased() == 10
+        || mAptRef.GetCurrentFrameOneBased() == 19
+        || mAptRef.GetCurrentFrameOneBased() == 27
+        || mAptRef.GetCurrentFrameOneBased() == 34)
     {
         mbInTransition = false;
     }
@@ -275,9 +282,9 @@ void BoostMessageSlot::Update(f32 lfTimeStep)
                "!mbInTransition || mMovieClipRef.GetCurrentFrameOneBased()<=34", CGS_ARTIST_FILE, 266);   // :266
 
     // ---- the item clip's transition latch ------------------------------------
-    if (mMessageItem.GetAptRef().GetCurrentFrameOneBased() == KAI_ITEM_SETTLE_FRAMES[0]
-        || mMessageItem.GetAptRef().GetCurrentFrameOneBased() == KAI_ITEM_SETTLE_FRAMES[1]
-        || mMessageItem.GetAptRef().GetCurrentFrameOneBased() == KAI_ITEM_SETTLE_FRAMES[2])
+    if (mMessageItem.GetAptRef().GetCurrentFrameOneBased() == 13
+        || mMessageItem.GetAptRef().GetCurrentFrameOneBased() == 45
+        || mMessageItem.GetAptRef().GetCurrentFrameOneBased() == 66)
     {
         mMessageItem.ClearInTransition();
     }

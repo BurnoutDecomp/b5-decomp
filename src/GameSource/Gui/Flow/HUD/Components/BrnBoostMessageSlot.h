@@ -73,6 +73,13 @@ namespace BrnGui
         s32  GetMessageId() const                { return miMessageId; }
 
     private:
+        static const char mpacMessageItemName[];   // h:145
+        static const char mpacAptTriggerTrans[];   // h:146
+        static const char mpacAptTriggerType[];   // h:147
+        static const char mpacAptSnapPos[];   // h:148
+        static const char mpacAptSnapToPos[];   // h:149
+        static const char mpacAptStartPosName[];   // h:150
+
         BoostMessageItem mMessageItem;   // X360 +0x0C ("<name>_MessageItem")
         bool mbInUse;                    // X360 +0x34
         bool mbInTransition;             // X360 +0x35 (the slot clip's shuffle latch; assert-named)

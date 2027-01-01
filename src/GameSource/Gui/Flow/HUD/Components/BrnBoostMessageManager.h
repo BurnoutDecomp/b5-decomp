@@ -248,7 +248,7 @@ private:
     // DWARF h:258 / h:259: private class statics (`extern char[]` and `extern const char *[39]`). The
     // string table is an array of non-const pointers that ARTIST reloads from .data at each use
     // (`lwz r4, 0x1c(r11)` off 0x82F249D0); a const-pointer table folds to the literal addresses.
-    static char macMessageSlotNameBase[];
+    static const char macMessageSlotNameBase[];
     static const char* mpacMessageTypeStrings[E_MESSAGETYPE_MAX];
 };
 

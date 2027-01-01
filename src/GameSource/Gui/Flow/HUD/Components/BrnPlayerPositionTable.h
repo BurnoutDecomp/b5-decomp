@@ -63,6 +63,12 @@ namespace BrnGui
         void SetCache(GuiCache* lpCache);   // @0x82473458 (this TU)
 
     private:
+        static const char KAC_TITLE_TEXT_NAME[];   // h:154
+        static const char KAC_SKILLZ_TEXT_NAME[];   // h:155
+        static const char KAC_TITLE_TEXT_FIELD_NAME[];   // h:166
+        static const char KAC_SKILLZ_TEXT_FIELD_NAME[];   // h:167
+        static const char KAC_PAGE_ICON_NAME[];   // h:151
+
         // Private surface.
         void ClearStoredData();                                    // @0x8241EEF0 (this TU)
         void FillOutInActiveRaceCarOrder(const GuiEventRaceDistanceRemaining* lpDistanceEvent);

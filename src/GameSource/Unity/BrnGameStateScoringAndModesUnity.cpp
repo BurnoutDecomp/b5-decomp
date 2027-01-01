@@ -9,8 +9,6 @@
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 // BrnOnlineRaceMode.cpp reads BrnModeManager.cpp's static KF_ONLINE_RACE_TIME_LIMIT_SECONDS by name (member 0 precedes it here).
 #define BRN_GAMESTATE_SCORING_AND_MODES_UNITY
-// ARTIST's block of this unit does not hold the replay stream's "REPLAY " (KAC_STREAM_MAGIC_NUMBER): 0x82020C80, 0x82020C84.
-#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../GameState/ModeManager/BrnModeManager.cpp"
 #include "../GameState/ModeManager/BrnModeManager_Release.cpp"  // holds functions of BrnModeManager.cpp (x360 tree split)
 #include "../GameState/ModeManager/BrnModeManager_Destruct.cpp"  // holds functions of BrnModeManager.cpp (x360 tree split)

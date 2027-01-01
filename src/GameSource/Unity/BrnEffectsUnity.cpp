@@ -11,8 +11,6 @@
 // PropCollisions::BuildPropToMaterialTable 0x82288640) loads the GameShared-relative CgsResourcePtr.h spelling
 // (string 0x82007258), so the unit reads the header with the relative selector.
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
-// ARTIST's block of this unit does not hold the replay stream's "REPLAY " (KAC_STREAM_MAGIC_NUMBER).
-#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../Effects/BrnEffectsDebugComponent.cpp"
 #include "../Effects/BrnEffectsUtils.cpp"
 #include "../Effects/ActiveRaceCarData.cpp"

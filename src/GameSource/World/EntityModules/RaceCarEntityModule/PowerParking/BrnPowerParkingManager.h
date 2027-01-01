@@ -27,9 +27,7 @@ namespace BrnWorld
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"
 #include "rw/audio/core/plugins/LowPassFir64.h"
 #include "rw/audio/core/util.h"
-#ifndef BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER   // the sound unit: its block goes from 0x820AA268 straight to 0x820AA26C
-#include "GameSource/Replays/Stream/BrnReplayStreamHeader.h"
-#endif
+#include "GameSource/Replays/BrnReplayShared.h"   // declares "REPLAY "; only a unit that also parses StreamHeader keeps it
 #include "GameSource/GameState/BrnGameStateSharedIO.h"  // BrnGameState::GameStateModuleIO::EGameModeType (Update's by-value param)
 
 #include <xtl.h>

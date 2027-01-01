@@ -107,7 +107,7 @@ namespace BrnGui
 
     private:
         static const char* KAPC_AWARD_STRINGS[4];   // DWARF BrnPaybackComponent.cpp:29
-        static const BrnGui::PaybackComponent::EAwardTypes KAE_PAYBACKS_TO_AWARD_TYPE[4];   // DWARF BrnPaybackComponent.cpp:41
+        static const BrnGui::PaybackComponent::EAwardTypes KAE_PAYBACKS_TO_AWARD_TYPE[3];   // DWARF BrnPaybackComponent.cpp:41 (the PS3 has 4; ARTIST 0x8204B8A4..0x8204B8AC)
         static const char* msacHelpItemInstanceName;   // DWARF BrnPaybackComponent.cpp:54
     };
 }

@@ -14,6 +14,13 @@
 #include "GameSource/Gui/BrnGuiCache.h"                       // GuiCache::GetPlayerActiveRaceCarIndex
 #include "SharedClasses/Progression/BrnTrainingTypes.h"       // E_TRAINING_TYPE_TRY_A_FLAT_SPIN
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"    // CgsContainers::BitArray<3u> (Update's ScreenPosUseage)
+// The header constants ARTIST's block holds between this file's neighbours: 0x8204B960..0x8204BA97.
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"
+#include "GameSource/Director/Camera/BrnCameraEffects.h"
+#include "GameSource/Physics/DeformationManager/BrnDeformationConstants.h"
+#include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"
+#include "SDKs/Packages/ICE/ICEMath.hpp"
+#include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"
 
 // ===================================================================================
 // BrnGui::BoostMessageManager -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -49,19 +56,17 @@ namespace
 {
     // X360 rodata constants (values read from the decrypted image at the cited addresses).
     // PROVISIONAL NAMES (no DWARF/PS3/SDK name found; ARTIST 0x8242EDC0.. / 0x824378C8 / 0x8242F828 / 0x8242F958):
-    // KF_MESSAGE_TTL_STANDARD, KF_MESSAGE_TTL_CHECKING and KF_MESSAGE_TTL_NEAR_MISS only seed the function-static
-    // time-to-live locals of Update{Oncoming,Drift,Tailgating,Air,Checking,NearMiss}. The XDK emits ARTIST's first-call
-    // guard and .bss slot (flt_82FB2DE0..82FB2E0C) only for an initialiser that is a const variable (a literal folds to
-    // rdata with no guard: toy compiles with the tree's flags), and DWARF lists no seed for those locals.
-    const f32 KF_ZERO                           = 0.0f;                    // flt_82001CC0
-    const f32 KF_MESSAGE_TTL_STANDARD           = 2.0f;                    // flt_82001D9C
+    // KI_MESSAGE_TTL_STANDARD, KI_MESSAGE_TTL_CHECKING and KI_MESSAGE_TTL_NEAR_MISS only seed the function-static
+    // time-to-live locals of Update{Oncoming,Drift,Tailgating,Air,Checking,NearMiss}. ARTIST fills those under a first-call
+    // guard (.bss slots flt_82FB2DE0..82FB2E0C) from the pooled literals and its block holds no float constant of these
+    // values here: a float literal folds without a guard, a float constant would stand in the block, an integer constant
+    // gives both (toy compiles with the tree's flags). DWARF lists no seed for those locals.
+    const s32 KI_MESSAGE_TTL_STANDARD             = 2;                      // flt_82001D9C
     const f32 KF_MESSAGE_TTL_SHORT              = 0.5f;                    // flt_82001DA0
-    const f32 KF_MESSAGE_TTL_CHECKING           = 1.0f;                    // flt_82001C98
+    const s32 KI_MESSAGE_TTL_CHECKING             = 1;                      // flt_82001C98
 
-    const f32 KF_MESSAGE_TTL_CLEANLANDING       = 2.5f;                    // flt_82005548
-    const f32 KF_MESSAGE_TTL_BARREL_ROLL        = 5.0f;                    // flt_8204C54C
     const f32 KF_MESSAGE_TTL_CRASH_ESCAPE       = 4.0f;                    // flt_82052E64
-    const f32 KF_MESSAGE_TTL_NEAR_MISS          = 5.0f;                    // flt_82014A4C
+    const s32 KI_MESSAGE_TTL_NEAR_MISS            = 5;                      // flt_82014A4C
     const f32 KF_AIR_MINIMUM_TIME               = 0.25f;                   // flt_82003F40
     const f32 KF_ONCOMING_DISPLAY_THRESHOLD_M   = 50.0f;                   // flt_820138DC
     const f32 KF_TAILGATING_DISPLAY_THRESHOLD_M = 10.0f;                   // flt_82004A20
@@ -79,7 +84,7 @@ namespace BrnGui
 const f32 KF_SHOWTIME_MESSAGE_TIME_TO_LIVE = 3.0f;
 
 // macMessageSlotNameBase (DWARF h:258) -- the "%s%d"/"%s_%s%d" slot-name base.
-char BoostMessageManager::macMessageSlotNameBase[] = "Slot";
+const char BoostMessageManager::macMessageSlotNameBase[] = "Slot";   // 0x8204BA98
 
 // mpacMessageTypeStrings (DWARF h:259) @X360 0x82F249D0 -- one string id per
 // MessageType; the table was dumped verbatim from the decrypted image. These are
@@ -190,20 +195,20 @@ void BoostMessageManager::Construct(const char* lacName, CgsGui::StateInterface*
     miStuntChain                  = 0;
     mSignatureStuntId             = K_SIGNATURE_STUNT_INVALID;
     mShortcutId                   = 0;
-    mfDriftingDist                = KF_ZERO;
-    mfPrevDriftDist               = KF_ZERO;
-    mfSpinAngle                   = KF_ZERO;
-    mfPrevSpinAngle               = KF_ZERO;
-    mfOncomingDist               = KF_ZERO;
-    mfPrevOncomingDist            = KF_ZERO;
-    mfTailDist                    = KF_ZERO;
-    mfPrevTailDist                = KF_ZERO;
+    mfDriftingDist                = 0.0f;
+    mfPrevDriftDist               = 0.0f;
+    mfSpinAngle                   = 0.0f;
+    mfPrevSpinAngle               = 0.0f;
+    mfOncomingDist               = 0.0f;
+    mfPrevOncomingDist            = 0.0f;
+    mfTailDist                    = 0.0f;
+    mfPrevTailDist                = 0.0f;
     mbBarrelRollCompleted         = false;
     miNumberOfCompletedBarrelRolls= 0;
-    mfCompletedBarrelRollAngle    = KF_ZERO;
+    mfCompletedBarrelRollAngle    = 0.0f;
     mbHandBreakTurnCompleted      = false;
-    mfHandBrakeTurnAngle          = KF_ZERO;
-    mfPrevHandBrakeTurnAngle      = KF_ZERO;
+    mfHandBrakeTurnAngle          = 0.0f;
+    mfPrevHandBrakeTurnAngle      = 0.0f;
     mbCleanLandingComplete        = false;
     mbSuccessfulLandingComplete   = false;
     meHitVehicleCategory          = 8;
@@ -213,8 +218,8 @@ void BoostMessageManager::Construct(const char* lacName, CgsGui::StateInterface*
     mbImpactEventRecorded         = false;
     mbPlayerDoesTakedown          = false;
     mbAirSpinInProgress           = false;
-    mfInProgressAirSpinAngle      = KF_ZERO;
-    mfPrevAirSpinAngle            = KF_ZERO;
+    mfInProgressAirSpinAngle      = 0.0f;
+    mfPrevAirSpinAngle            = 0.0f;
     mbJumpMessagePending          = false;
     miJumpCurrentCount            = -1;
     miJumpTotalCount              = -1;
@@ -677,49 +682,49 @@ void BoostMessageManager::UpdateVehicleImpacts()
             if (FindMessageSlot(E_MESSAGETYPE_TRADING_PAINT) == 0)
                 AddMessage(E_MESSAGETYPE_TRADING_PAINT,
                            mpacMessageTypeStrings[E_MESSAGETYPE_TRADING_PAINT],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 2:     // E_IMPACT_NUDGE
             if (FindMessageSlot(E_MESSAGETYPE_NUDGE) == 0)
                 AddMessage(E_MESSAGETYPE_NUDGE,
                            mpacMessageTypeStrings[E_MESSAGETYPE_NUDGE],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 3:     // E_IMPACT_SLAM
             if (FindMessageSlot(E_MESSAGETYPE_SLAM) == 0)
                 AddMessage(E_MESSAGETYPE_SLAM,
                            mpacMessageTypeStrings[E_MESSAGETYPE_SLAM],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 4:     // E_IMPACT_SHUNT
             if (FindMessageSlot(E_MESSAGETYPE_SHUNT) == 0)
                 AddMessage(E_MESSAGETYPE_SHUNT,
                            mpacMessageTypeStrings[E_MESSAGETYPE_SHUNT],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 5:     // E_IMPACT_BOOST_SLAM
             if (FindMessageSlot(E_MESSAGETYPE_BOOST_SLAM) == 0)
                 AddMessage(E_MESSAGETYPE_BOOST_SLAM,
                            mpacMessageTypeStrings[E_MESSAGETYPE_BOOST_SLAM],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 6:     // E_IMPACT_BOOST_SHUNT -- pre-checks 31, posts 26 (console truth)
             if (FindMessageSlot(E_MESSAGETYPE_BARREL_ROLL) == 0)
                 AddMessage(E_MESSAGETYPE_BOOST_SHUNT,
                            mpacMessageTypeStrings[E_MESSAGETYPE_BOOST_SHUNT],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 7:     // E_IMPACT_GRINDING
             if (FindMessageSlot(E_MESSAGETYPE_GRINDING) == 0)
                 AddMessage(E_MESSAGETYPE_GRINDING,
                            mpacMessageTypeStrings[E_MESSAGETYPE_GRINDING],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         case 8:     // E_IMPACT_RUBBING
             if (FindMessageSlot(E_MESSAGETYPE_RUBBING) == 0)
                 AddMessage(E_MESSAGETYPE_RUBBING,
                            mpacMessageTypeStrings[E_MESSAGETYPE_RUBBING],
-                           KF_MESSAGE_TTL_STANDARD, -1);
+                           2.0f, -1);
             break;
         default:
             break;
@@ -742,17 +747,17 @@ void BoostMessageManager::UpdateBarrelRolls()
             CgsCore::SPrintf(lacRolls, 128, "%s_X",
                              mpacMessageTypeStrings[E_MESSAGETYPE_BARREL_ROLL]);
             AddMessage(E_MESSAGETYPE_BARREL_ROLL, lacRolls,
-                       KF_MESSAGE_TTL_BARREL_ROLL, miNumberOfCompletedBarrelRolls);
+                       5.0f, miNumberOfCompletedBarrelRolls);
         }
         else
         {
             AddMessage(E_MESSAGETYPE_BARREL_ROLL,
                        mpacMessageTypeStrings[E_MESSAGETYPE_BARREL_ROLL],
-                       KF_MESSAGE_TTL_BARREL_ROLL, -1);
+                       5.0f, -1);
         }
     }
 
-    mfCompletedBarrelRollAngle     = KF_ZERO;                                    // @0x8242ECAC
+    mfCompletedBarrelRollAngle     = 0.0f;                                    // @0x8242ECAC
     mbBarrelRollCompleted          = false;
     miNumberOfCompletedBarrelRolls = 0;
 }
@@ -849,7 +854,7 @@ void BoostMessageManager::UpdateSpin()
 //   growing past the threshold       -> rebuild "<ONCOMING> <metres>" text, refresh at
 //                                       the function-static STANDARD floor, latch+reset
 // The console lazily initialises a per-flavour static TTL pair (@flt_82FB2DE0/dword_82FB2DE4,
-// guard bit 0) to KF_MESSAGE_TTL_STANDARD on first call -- modelled as a C++ local static.
+// guard bit 0) to KI_MESSAGE_TTL_STANDARD on first call -- modelled as a C++ local static.
 // ===================================================================================
 void BoostMessageManager::UpdateOncoming()
 {
@@ -857,7 +862,7 @@ void BoostMessageManager::UpdateOncoming()
     // function-static slot under a first-call guard (flt_82FB2DE0 / guard 82FB2DE4 bit 0, seeded from flt_82001D9C),
     // reads the table entry once before the first test (`lwz r29,4(r28)`, used by AddMessage) and again for the
     // format call, and zeroes the value text's last byte after SPrintf (`stb 0,0x8f(r1)`).
-    static const float lfOncomingMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;    // flt_82001D9C
+    static const float lfOncomingMessageTimeToLive = static_cast<float>(KI_MESSAGE_TTL_STANDARD);    // flt_82001D9C
     const float lfMinOncomingAmountToYdsDisplay = 50.0f;                         // flt_820138DC
     const float lfExtraOncomingMessageTimeToLive = 0.5f;                         // flt_82001DA0
     const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_ONCOMING];
@@ -927,7 +932,7 @@ void BoostMessageManager::UpdateDrift()
 {
     // DWARF locals (cpp:1249..:1252, :1257, :1267..:1273): the Oncoming shape over the drift distance pair, the
     // message text read from table entry 3 (`lwz r29,0xc(r28)`); the static is flt_82FB2DE8 / guard 82FB2DEC bit 0.
-    static const float lfDriftMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;       // flt_82001D9C
+    static const float lfDriftMessageTimeToLive = static_cast<float>(KI_MESSAGE_TTL_STANDARD);       // flt_82001D9C
     const float lfMinDriftAmountToYdsDisplay = 50.0f;                            // flt_820138DC
     const float lfExtraDriftMessageTimeToLive = 0.5f;                            // flt_82001DA0
     const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_DRIFT];
@@ -993,7 +998,7 @@ void BoostMessageManager::UpdateTailgating()
 {
     // DWARF locals (cpp:1382..:1385, :1390, :1400..:1406): the Oncoming shape over the tailgating distance pair
     // (threshold flt_82004A20 = 10.0, table entry 6); the static is flt_82FB2DF0 / guard 82FB2DF4 bit 0.
-    static const float lfTailgatingMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;  // flt_82001D9C
+    static const float lfTailgatingMessageTimeToLive = static_cast<float>(KI_MESSAGE_TTL_STANDARD);  // flt_82001D9C
     const float lfMinTailgatingAmountToYdsDisplay = 10.0f;                       // flt_82004A20
     const float lfExtraTailgatingMessageTimeToLive = 0.5f;                       // flt_82001DA0
     const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_TAILGATING];
@@ -1061,9 +1066,10 @@ void BoostMessageManager::UpdateChecking()
 {
     // DWARF locals (cpp:1613 / :1614 time-to-live constants, :1618 lpSlot, :1624 lacText). ARTIST 0x8242F828 keeps the
     // first in a guarded function-static (flt_82FB2DF8, guard 82FB2DFC bit 0, seeded from flt_82001C98) and reads the
-    // second as the literal 1.0 (`lfs f1,0x1c98(r30)`).
-    static const float lfTrafficCheckMessageTimeToLive = KF_MESSAGE_TTL_CHECKING;   // flt_82001C98
-    const float lfExtraTrafficCheckMessageTimeToLive = 1.0f;                        // flt_82001C98
+    // second again for each use (`lfs f1,0x1c98(r30)`): a static constant, whose word the linker folds with the pooled 1.0
+    // (the compiler puts a function's static constant in a COMDAT section of its own); a literal would be held in f31.
+    static const float lfTrafficCheckMessageTimeToLive = static_cast<float>(KI_MESSAGE_TTL_CHECKING);   // flt_82001C98
+    static const float lfExtraTrafficCheckMessageTimeToLive = 1.0f;                        // flt_82001C98
 
     if (mbChecking)                                                              // @0x8242F864
     {
@@ -1110,7 +1116,7 @@ void BoostMessageManager::UpdateNearMiss()
     // guarded function-static (flt_82FB2E04, guard 82FB2E08 bit 0, seeded from flt_82014A4C) and the extra one in a
     // second (flt_82FB2E00, bit 1) initialised from the first (`stfs f0,0x2e00(r29)` with f0 = the first static's
     // value); the crash-escape time-to-live is the literal flt_82052E64 at its one use.
-    static const float lfNearMissMessageTimeToLive = KF_MESSAGE_TTL_NEAR_MISS;   // flt_82014A4C
+    static const float lfNearMissMessageTimeToLive = static_cast<float>(KI_MESSAGE_TTL_NEAR_MISS);   // flt_82014A4C
     static const float lfExtraNearMissMessageTimeToLive = lfNearMissMessageTimeToLive;
 
     if (mbNearMiss)                                                              // @0x8242F9B8
@@ -1156,7 +1162,7 @@ void BoostMessageManager::UpdateNearMiss()
 // UpdateStuntsJumpsAndSmashes  @ 0x8242F4C8 -- the three collectible tallies. Each block:
 // compose "HUD_BOOST_COLLECTABLE" with the family string + current/total counts, post or
 // live-update it, and drop the pending latch only on success. All three use
-// KF_MESSAGE_TTL_STANDARD. The composed form is FormatTextV(out,128,"HUD_BOOST_COLLECTABLE",
+// KI_MESSAGE_TTL_STANDARD. The composed form is FormatTextV(out,128,"HUD_BOOST_COLLECTABLE",
 // ID_LOOKUP, 3, <family>, ID_LOOKUP, <cur str>, INTEGER, <total str>, INTEGER).
 // ===================================================================================
 void BoostMessageManager::UpdateStuntsJumpsAndSmashes()
@@ -1324,7 +1330,7 @@ void BoostMessageManager::UpdateShowtime()
 // the live seconds counter (updated only in whole-1.0s steps); when no slot is free it
 // falls back to posting training event 58 (the exact wrapper record the console builds:
 // {size=4, type=572, offset=12, payload 58}).
-// Console statics: flt_82FB2E0C (text-arm refresh ttl, seeded KF_MESSAGE_TTL_STANDARD
+// Console statics: flt_82FB2E0C (text-arm refresh ttl, seeded KI_MESSAGE_TTL_STANDARD
 // under guard dword_82FB2E10 bit 0).
 // ===================================================================================
 void BoostMessageManager::UpdateAir()
@@ -1332,7 +1338,7 @@ void BoostMessageManager::UpdateAir()
     // DWARF locals (cpp:1091..:1094, :1099, :1109..:1115, :1149). ARTIST 0x824378C8: the static is flt_82FB2E0C /
     // guard 82FB2E10 bit 0; 0.25 (flt_82003F40) is the minimum air time, 1.0 (flt_82001C98) the text step gate and
     // the extra time-to-live (f1 is loaded once before the slot test).
-    static const float lfAirMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;         // flt_82001D9C
+    static const float lfAirMessageTimeToLive = static_cast<float>(KI_MESSAGE_TTL_STANDARD);         // flt_82001D9C
     const float lfMinAirAmountSecondsToDisplay = 0.25f;                          // flt_82003F40
     const float lfExtraAirMessageTimeToLive = 1.0f;                              // flt_82001C98
     const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_AIR];
@@ -1460,7 +1466,7 @@ void BoostMessageManager::Update(f32 lfTimeStep, bool lbInShowtime)
                 const bool lbPosted =
                     AddMessage(E_MESSAGETYPE_TAKEDOWN,
                                mpacMessageTypeStrings[E_MESSAGETYPE_TAKEDOWN],
-                               KF_MESSAGE_TTL_STANDARD, -1);                    // @0x8243E57C
+                               2.0f, -1);                    // @0x8243E57C
                 mbPlayerDoesTakedown = !lbPosted;
             }
         }
@@ -1470,11 +1476,13 @@ void BoostMessageManager::Update(f32 lfTimeStep, bool lbInShowtime)
         {
             char lacStuntId[13];
             CgsIDConvertToString(mSignatureStuntId, lacStuntId);                // @0x8243E5A0
+            // DWARF UpdateSignatureStunts; static as in UpdateChecking: 2.0 is loaded again for each use (0x8243E574, 0x8243E5C8).
+            static const float lfDefaultSignatureStuntTime = 2.0f;              // flt_82001D9C
             char lacComposed[128];                                              // "%s %s"
             CgsCore::SPrintf(lacComposed, 128, "%s %s",
                              mpacMessageTypeStrings[E_MESSAGETYPE_SIGNATURE_STUNT], lacStuntId);
             if (AddMessage(E_MESSAGETYPE_SIGNATURE_STUNT, lacComposed,
-                           KF_MESSAGE_TTL_STANDARD, -1))                        // @0x8243E5D4
+                           lfDefaultSignatureStuntTime, -1))                        // @0x8243E5D4
             {
                 mSignatureStuntId = K_SIGNATURE_STUNT_INVALID;
             }
@@ -1518,7 +1526,7 @@ void BoostMessageManager::Update(f32 lfTimeStep, bool lbInShowtime)
         {
             AddMessage(E_MESSAGETYPE_CLEANLANDING,
                        mpacMessageTypeStrings[E_MESSAGETYPE_CLEANLANDING],
-                       KF_MESSAGE_TTL_CLEANLANDING, -1);                        // result ignored
+                       2.5f, -1);                        // result ignored
         }
         mbCleanLandingComplete       = false;                                   // @0x8243E6CC
         mbSuccessfulLandingComplete  = false;

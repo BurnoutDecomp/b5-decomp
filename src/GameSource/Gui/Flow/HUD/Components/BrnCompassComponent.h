@@ -142,6 +142,8 @@ namespace BrnGui
         // EPlayerRouteState. An attested class static; all three entries are recovered
         // in the .cpp (p0 wave 2026-09-08) -- "onTrack" / "offTrack" / "neither".
         static const char* KAPC_PLAYER_ROUTE_STATES[E_PLAYER_ROUTE_COUNT];
+        static const char KAC_PLAYER_MARKER_ANIMATOR_VARNAME[];   // h:111
+        static const f32 KF_CORRECT_BEARING_LEEWAY;                 // h:113
 
         // BrnCompassComponent.h:44
         typedef FlaptAnimatorComponent MarkerAnimatorType;

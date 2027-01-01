@@ -55,7 +55,7 @@ const char* PaybackComponent::KAPC_AWARD_STRINGS[4] = {
 
 // Payback-type -> award-icon map. Indexed by BrnNetwork::EPaybackType in
 // ShowAvailableInstantly (bounded to < 3). The image table reads {0, 1, 2}, the identity map.
-const BrnGui::PaybackComponent::EAwardTypes PaybackComponent::KAE_PAYBACKS_TO_AWARD_TYPE[4] = {
+const BrnGui::PaybackComponent::EAwardTypes PaybackComponent::KAE_PAYBACKS_TO_AWARD_TYPE[3] = {
     PaybackComponent::E_AT_SLASHDOWN,    // E_PAYBACK_TYPE_REVERSE_STEERING
     PaybackComponent::E_AT_LOCKDOWN,     // E_PAYBACK_TYPE_BOOST_LOCK
     PaybackComponent::E_AT_TAKEOVERDOWN, // E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM

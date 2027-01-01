@@ -199,6 +199,30 @@ namespace BrnGui
         static const char* KAPC_ANIMATION_FRAMES[E_ANIMATION_STATE_ADVANCED_COUNT];  // :287
         static const char* KAPC_UPCOMING_ROAD_ANIMATIONS[];                          // :288
         static const char* KAPC_UPCOMING_SUGGESTED_ROAD_ANIMATIONS[];                // :289
+        static const f32 KF_WARNING_TIME;                                            // :293
+        static const char KAC_RR_CPT_AS_NAME[];   // h:292
+        static const char KAC_ROADSIGNCPTNAME[];   // h:300
+        static const char KAC_CENTRALARROWANIMCPTNAME[];   // h:301
+        static const char KAC_LEFTROADSIGNCPTNAME[];   // h:302
+        static const char KAC_RIGHTROADSIGNCPTNAME[];   // h:303
+        static const char KAC_LEFTROADANIMCPTNAME[];   // h:304
+        static const char KAC_RIGHTROADANIMCPTNAME[];   // h:305
+        static const char KAC_BESTCRASHLABELTEXTFIELDNAME[];   // h:312
+        static const char KAC_BESTCRASHNAMETEXTFIELDNAME[];   // h:313
+        static const char KAC_BESTCRASHVALUETEXTFIELDNAME[];   // h:314
+        static const char KAC_BESTTIMELABELTEXTFIELDNAME[];   // h:319
+        static const char KAC_BESTTIMENAMETEXTFIELDNAME[];   // h:320
+        static const char KAC_BESTTIMEVALUETEXTFIELDNAME[];   // h:321
+        static const char KAC_TIMEANIMATORNAME[];   // h:323
+        static const char KAC_CRASHANIMATORNAME[];   // h:324
+        static const char KAC_TIMEICONNAME[];   // h:326
+        static const char KAC_CRASHICONNAME[];   // h:327
+        static const char KAC_CURRENTTIMERFIELDNAME[];   // h:337
+        static const char KAC_CURRENTTIMERANIMATORNAME[];   // h:338
+        static const char KAC_CURRENTCRASHTEXTFIELDNAME[];   // h:343
+        static const char KAC_CURRENTCRASHANIMATORNAME[];   // h:344
+        static const char* const maTimeIconIdentifiers[3];                           // :329
+        static const char* const maCrashIconIdentifiers[3];                          // :330
 
         // ---- private helpers (DWARF :464-:587) -- declared-only except EnterRoad.
         void GetNameOfRule(char* lpacBuffer, s32 liBufferSize,

@@ -57,5 +57,8 @@ namespace BrnReplays
     // this value.
     static const s32 KI_MAX_FRUNKS = 1800; // BrnReplayShared.h:138
 
+    // Every PS3 unit declares this name (DWARF, 34 compile units). ARTIST keeps the text only where a function that reads it is parsed
+    // (StreamHeader's Clear, which BrnGameModule.hpp brings in), at the place of this declaration: 0x820BA3E8 in the traffic unit, none in
+    // the second traffic unit.
     static const char KAC_STREAM_MAGIC_NUMBER[8] = "REPLAY "; // BrnReplayShared.h:148, ARTIST 0x8208F8A4
 }

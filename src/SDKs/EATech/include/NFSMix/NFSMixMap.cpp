@@ -871,7 +871,7 @@ void NFSMixMap::PreProcessMixMap()
             m_nStateMapCount += m_StateRefCount[liState];
             if (dmxdbgprintctl & 0x80)
                 mpMixerInterface->DMixPrintf(
-                    "NFSMixMap::PreProcessMixMap(): State: %d,State Instances: %d,m_nStateMapCount: %d \n",
+                    "NFSMixMap::PreProcessMixMap(): State: %d, State Instances: %d, m_nStateMapCount: %d \n",
                     liState, m_StateRefCount[liState], m_nStateMapCount);
 
             lpMixCtlHdr = 0;
@@ -1821,7 +1821,7 @@ void NFSMixMap::AllocateDMixIOArrays()
         if (lbUnique)
         {
             if (dmxdbgprintctl & 0x100)
-                mpMixerInterface->DMixPrintf("Unique Master: %d,ID: 0x%x \n", liNumObj, liOutputID);
+                mpMixerInterface->DMixPrintf("Unique Master: %d, ID: 0x%x \n", liNumObj, liOutputID);
             switch (luType)
             {
             case 0x40000000:
@@ -1887,7 +1887,7 @@ void NFSMixMap::AllocateDMixIOArrays()
                 if (luType == 0x60000000)
                     liIndex = liNumCtl - 1;
                 if (dmxdbgprintctl & 0x100)
-                    mpMixerInterface->DMixPrintf("Unique CurveProc: %d,ID: 0x%x \n", liIndex, liInputID);
+                    mpMixerInterface->DMixPrintf("Unique CurveProc: %d, ID: 0x%x \n", liIndex, liInputID);
             }
         }
     }
@@ -1964,7 +1964,7 @@ void NFSMixMap::AllocateDMixIOArrays()
                 lpcType = "SFXCTL";
             }
             if (dmxdbgprintctl & 0x100)
-                mpMixerInterface->DMixPrintf("Unique Scale ID : %d,ID: 0x%x type: %s\n", liIndex, liID, lpcType);
+                mpMixerInterface->DMixPrintf("Unique Scale ID : %d, ID: 0x%x type: %s\n", liIndex, liID, lpcType);
         }
     }
 
@@ -2025,7 +2025,7 @@ void NFSMixMap::AllocateDMixIOArrays()
         if (lbUnique)
         {
             if (dmxdbgprintctl & 0x100)
-                mpMixerInterface->DMixPrintf("Unique 3D ID : %d,ID: 0x%x \n", liNum3D, liInputID);
+                mpMixerInterface->DMixPrintf("Unique 3D ID : %d, ID: 0x%x \n", liNum3D, liInputID);
             ++liNum3D;
         }
     }
@@ -2119,7 +2119,7 @@ void NFSMixMap::AllocateDMixIOArrays()
                 else if (luType == 0x80000000)
                     liIndex = liNum3D - 1;
                 if (dmxdbgprintctl & 0x100)
-                    mpMixerInterface->DMixPrintf("Unique Event ID : %d,ID: 0x%x \n", liIndex, liTriggerID);
+                    mpMixerInterface->DMixPrintf("Unique Event ID : %d, ID: 0x%x \n", liIndex, liTriggerID);
             }
         }
     }

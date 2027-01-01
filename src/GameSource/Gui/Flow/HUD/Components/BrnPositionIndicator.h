@@ -51,6 +51,9 @@ namespace BrnGui
         // The clip frame labels this component drives (XEX .data table @0x82F249BC;
         // slots 1/3 are not consumed by this TU's bodies but belong to the same
         // 5-entry table) and the per-position localisation keys (@0x82F24A8C).
+        static const char KAC_TEXTFIELD_NAME[];   // h:95
+        static const char KAC_MOVIECLIP_NAME[];   // h:96
+        static const char KAC_APT_VAR_NAME[];   // h:98
         static const char* KAC_APTSTATE_NAMES[5];
         static const char* KAC_POSITION_NAMES[9];
 

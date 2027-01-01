@@ -161,7 +161,10 @@ namespace BrnGui
         // attestation in the banner). Component-local; nothing shared depends on it.
         static const s32 KI_TEXTFIELD_COUNT              = 7;    // :127 (X360 value)
         static const s32 KI_POSITION_WARNING_THRESHOLD   = 4;    // :197
-        static const s32 KI_NUM_TIMEOUT_WEDGE_FRAMES     = 5;    // :258 (cmpwi r29,5 @0x8242A080)
+        static const s32 KI_NUM_TIMEOUT_WEDGE_FRAMES;            // :258 (cmpwi r29,5 @0x8242A080)
+        static const f32 KF_DISTANCE_WARNING_THRESHOLD;          // :198
+        static const f32 KF_DANGERTIME_START;                    // :201
+        static const f32 KF_TOTUP_DURATION;                      // :254
 
         // X360 asserts leStuntType < 0x12 at BrnEventInfo.cpp:1677, i.e. EIGHTEEN string
         // ids, and indexes [8] (BOOST) / [14] (REVERSE_TAKEOFF) as the boost-trick
@@ -202,11 +205,31 @@ namespace BrnGui
         //   KAPC_TIMEOUT_WEDGE_FRAME_NAMES @0x82F24BD4 [5] =
         //     "startpulse","startpulse_wedge2","startpulse_wedge3","startpulse_wedge4",
         //     "startpulse_wedge5"
+        static const char KAC_TEXTBOX_NAME[];   // h:166
+        static const char KAC_BANKSCORE_TEXTBOX_NAME[];   // h:167
+        static const char KAC_ADDSCORE_TEXTFIELD_NAME[];   // h:142
+        static const char KAC_BANKSCORE_TEXTFIELD_NAME[];   // h:143
+        static const char KAC_ADDSCORE_ANIMATOR_NAME[];   // h:144
+        static const char KAC_SCOREBACKING_ANIMATOR_NAME[];   // h:170
+        static const char KAC_POS_ANIMATOR_NAME_RACE[];   // h:171
+        static const char KAC_POS_ANIMATOR_NAME_RRAGE[];   // h:172
+        static const char KAC_TAKEDOWN_NUMBERS_ANIMATOR_NAME[];   // X360 only, the name is ours
+        static const char KAC_DISTANCE_ANIMATOR_NAME_RACE[];   // h:173
+        static const char KAC_TIME_ANIMATOR_NAME_RRAGE[];   // h:174
+        static const char KAC_TIME_ANIMATOR_NAME_BROUTE[];   // h:175
+        static const char KAC_TIME_ANIMATOR_NAME_STUNTRUN[];   // h:176
+        static const char KAC_SCORE_ANIMATOR_NAME[];   // h:177
+        static const char KAC_BANKING_ANIMATOR_NAME[];   // h:178
+        static const char KAC_STUNT_ANIMATOR_NAME[];   // h:179
+        static const char KAC_MULTIPLIER_ANIMATOR_NAME[];   // h:180
+        static const char KAC_DISTANCE_INTERPOLATOR_NAME[];   // h:182
+        static const char KAC_DISTANCE_INTERPOLATOR_CONTROLLED_NAME[];   // h:185
+        static const char KAC_MEDAL_ICON_NAME[];   // h:192
         static const char* KAC_MODE_FRAME_NAMES[KI_MODE_FRAME_NAME_COUNT];        // :129
         static const char* KAPC_TEXTFIELD_NAMES[KI_TEXTFIELD_COUNT];              // :163
-        static const char* const KAPC_EVENT_STATE_NAMES[KI_EVENT_STATE_NAME_COUNT];     // (X360-only symbol, off_82F24B68)
+        static const char* KAPC_EVENT_STATE_NAMES[KI_EVENT_STATE_NAME_COUNT];     // (X360-only symbol, off_82F24B68)
         static const char* KAC_STUNT_TYPE_STRING_IDS[KI_STUNT_TYPE_STRING_ID_COUNT]; // :194 (DWARF says [15]; X360 is [18])
-        static const char* KAPC_TIMEOUT_WEDGE_FRAME_NAMES[KI_NUM_TIMEOUT_WEDGE_FRAMES]; // :257
+        static const char* KAPC_TIMEOUT_WEDGE_FRAME_NAMES[]; // :257
 
         // ---- methods (DWARF order) ------------------------------------------
         // @0x82412CA8 (DWARF :276) -- reset every per-event scalar. Zero callees; the

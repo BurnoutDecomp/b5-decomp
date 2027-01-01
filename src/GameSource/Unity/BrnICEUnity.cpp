@@ -7,8 +7,6 @@
 // level in definition order: 24/31 transitions forward);
 // first member: the one PS3's static constructor names (_GLOBAL__I_ of ICE::ICECamera::Construct).
 
-// ARTIST's block of this unit does not hold the replay stream's "REPLAY " (KAC_STREAM_MAGIC_NUMBER): 0x8207AB50..0x8207AB68.
-#define BRN_UNIT_WITHOUT_REPLAY_STREAM_HEADER
 #include "../../SDKs/Packages/ICE/ICECamera.cpp"
 #include "../../SDKs/Packages/ICE/ICECameraMover.cpp"
 #include "../../SDKs/Packages/ICE/ICECameraSpaceHandler.cpp"

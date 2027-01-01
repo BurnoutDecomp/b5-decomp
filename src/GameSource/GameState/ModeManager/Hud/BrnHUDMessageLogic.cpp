@@ -49,6 +49,7 @@ static const f32 KF_BLUE_TEAM_IS_ESCAPING_DISTANCE   = 400.0f;   // 0x82029EF8
 static const f32 KF_BLUE_TEAM_IS_ESCAPING_TIME       = 60.0f;   // 0x82029EFC
 static const f32 KF_BLUE_TEAM_IS_BEHIND_YOU_DISTANCE = 15.0f;   // 0x82029F00
 static const f32 KF_BLUE_TEAM_IS_BEHIND_YOU_TIME     = 8.0f;   // 0x82029F04
+static const f32 KF_TEMP_KM_TO_METRES                = 1000.0f;   // 0x82029F08
 static const f32 KF_TIME_TO_REGISTER_NEW_LEAD        = 1.5f;   // 0x82029F18
 static const f32 KF_TIME_TO_REGISTER_NEW_LAST        = 7.5f;   // 0x82029F1C
 #endif
@@ -1269,14 +1270,13 @@ void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
                 mfNextMileBoundaryForMessage -= 1.0f;
             }
 
-            // 1000.0f: ARTIST loads the pooled literal 0x82009E10 at 0x82395704. DWARF's KF_TEMP_KM_TO_METRES of BrnGameStateModule.cpp,
-            // an earlier member of the unit, may be what the original names here: its word stands at 0x82029F08.
-            if (lfBlueLeaderDistanceToFinish < mfNextKMBoundaryForMessage * 1000.0f)
+            // BrnGameStateModule.cpp's constant (DWARF cpp:132): its word stands at 0x82029F08 in the unit's block, the load is of the pooled 0x82009E10.
+            if (lfBlueLeaderDistanceToFinish < mfNextKMBoundaryForMessage * KF_TEMP_KM_TO_METRES)
             {
                 if (lbEventIsInProgress)
                 {
                     GameStateModuleIO::LeaderReachedBoundaryAction lBoundary;
-                    lBoundary.mfDistanceInMetres = mfNextKMBoundaryForMessage * 1000.0f;
+                    lBoundary.mfDistanceInMetres = mfNextKMBoundaryForMessage * KF_TEMP_KM_TO_METRES;
                     lBoundary.meRaceCarIndex = leBlueLeaderRaceCarIndex;
                     lBoundary.mbIsBoundaryInMiles = false;
                     mActionQueue.AddGameAction(lBoundary);

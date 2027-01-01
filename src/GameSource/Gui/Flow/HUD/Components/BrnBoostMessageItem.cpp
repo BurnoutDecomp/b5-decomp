@@ -24,11 +24,17 @@ namespace
     const s32 KI_STRING_ID_LOOKUP  = 9;    // the id-lookup StringIdType both SetText paths pass
 }
 
-const char* const BoostMessageItem::KAPC_TRANSITION_FRAMES[3] =
+// DWARF BrnBoostMessageItem.h:124..:129.
+const char BoostMessageItem::macBoostTextFieldName[] = "MessageTextField";       // 0x8204B918
+const char BoostMessageItem::macBoostTransitionIdent[] = "apt_Transition";       // 0x8204B92C
+const char BoostMessageItem::macBoostTransitionType[] = "apt_TransitionType";    // 0x8204B93C
+const char BoostMessageItem::macBoostBackingType[] = "apt_BackingType";          // 0x8204B950
+
+const char* BoostMessageItem::KAPC_TRANSITION_FRAMES[3] =
 {
     "TransitionIn", "TransitionOut", "Reset",             // XEX .data @0x82F24988
 };
-const char* const BoostMessageItem::KAPC_BOOST_TYPE_FRAMES[3] =
+const char* BoostMessageItem::KAPC_BOOST_TYPE_FRAMES[3] =
 {
     "danger", "aggression", "stunt",                      // XEX .data @0x82F24994
 };
@@ -104,7 +110,7 @@ void BoostMessageItem::Prepare(const char* lpacName, const BrnFlapt::FileRef& lr
     BrnFlaptComponent::Prepare(lpacName, lrFile, 0);   // inlined on the X360
 
     mMessageText = AttachToTextFieldComponent(
-        "BoostMessage_text", "MessageTextField", lpacName, lrFile);
+        "BoostMessage_text", macBoostTextFieldName, lpacName, lrFile);
 
     mBackingRef = mAptRef.FindChildMovieClip("backing_mc");
 }

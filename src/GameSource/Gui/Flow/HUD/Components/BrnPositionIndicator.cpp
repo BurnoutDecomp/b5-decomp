@@ -21,6 +21,10 @@ const char* PositionIndicator::KAC_APTSTATE_NAMES[5] =
 {
     "TransIn", "Showing", "ChangePosition", "TransOut", "Invisible",
 };
+// DWARF BrnPositionIndicator.cpp:26 / :27 / :29.
+const char PositionIndicator::KAC_TEXTFIELD_NAME[] = "Text_txt";                 // 0x8204BAF8
+const char PositionIndicator::KAC_MOVIECLIP_NAME[] = "PositionIndicator_mc";     // 0x8204BB04
+const char PositionIndicator::KAC_APT_VAR_NAME[] = "apt_state";                  // 0x8204BB1C
 const char* PositionIndicator::KAC_POSITION_NAMES[9] =
 {
     "EVENT_POSITION_INVALID",
@@ -37,7 +41,7 @@ void PositionIndicator::Construct(const char* lpacName, CgsGui::StateInterface* 
                                   const char* lpacParentName)
 {
     CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
-    mRacePositionTextField.Construct("Text_txt", lpStateInterface, "PositionIndicator_mc");
+    mRacePositionTextField.Construct(KAC_TEXTFIELD_NAME, lpStateInterface, KAC_MOVIECLIP_NAME);
     mbVisible        = false;
     mbLoaded         = false;
     mbFirstFrame = true;
@@ -48,9 +52,9 @@ void PositionIndicator::SetVisible(bool lbVisible)
 {
     mbVisible = lbVisible;
     if (lbVisible)
-        AddOutputAptViewState("apt_state", KAC_APTSTATE_NAMES[0], false);   // "TransIn"
+        AddOutputAptViewState(KAC_APT_VAR_NAME, KAC_APTSTATE_NAMES[0], false);   // "TransIn"
     else
-        AddOutputAptViewState("apt_state", KAC_APTSTATE_NAMES[4], false);   // "Invisible"
+        AddOutputAptViewState(KAC_APT_VAR_NAME, KAC_APTSTATE_NAMES[4], false);   // "Invisible"
 }
 
 // @ 0x824123F0 -- the load-complete latch.
@@ -78,11 +82,11 @@ void PositionIndicator::SetPosition(s32 liPosition)
     if (mbFirstFrame)
     {
         mbFirstFrame = false;
-        AddOutputAptViewState("apt_state", KAC_APTSTATE_NAMES[0], false);   // "TransIn"
+        AddOutputAptViewState(KAC_APT_VAR_NAME, KAC_APTSTATE_NAMES[0], false);   // "TransIn"
     }
     else
     {
-        AddOutputAptViewState("apt_state", KAC_APTSTATE_NAMES[2], false);   // "ChangePosition"
+        AddOutputAptViewState(KAC_APT_VAR_NAME, KAC_APTSTATE_NAMES[2], false);   // "ChangePosition"
     }
 }
 
