@@ -1,4 +1,4 @@
-#include "rw/rwcore_structs.h"
+#include "rw/rwcore_types.h"
 #include "SDKs/EATech/eathread/eathread_atomic.h"
 
 #include <cstdlib>

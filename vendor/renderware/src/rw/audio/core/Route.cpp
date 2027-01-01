@@ -23,12 +23,6 @@ namespace core
 // off_8217F524 -- the Route (derived) vtable. Modelled as a single file-static sentinel
 // slot; CreateInstance stores its address and this TU never dispatches through it.
 
-// off_820AA810 -- the PlugIn base vtable the scalar-deleting destructor reverts to during
-// teardown. Modelled as a separate file-static sentinel slot.
-// off_820AA810 is the SHARED gpBasePlugInVTableSentinel (PlugIn.h; wave 5 --
-// the file-local slot this TU used to hold gave the same console object a
-// second host address vs Send.cpp).
-
 // off_82F8FBC8 -- the complete mutable Route descriptor. RegisterPlugInRunTime threads
 // the record through mpNext and writes mbSeq, so this must be real writable descriptor
 // storage rather than the former single read-only name pointer.

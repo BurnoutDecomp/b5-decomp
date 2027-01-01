@@ -47,9 +47,6 @@ namespace core
 namespace
 {
 
-// flt_82011C14 == 0.70700002f -- the centre/mono fold-down gain scale.
-const f32 KF_CHANNEL_FOLD = 0.70700002f;
-
 // GAIN_DECLICK_FRAME_SIZE == 64 (rwaudiocore 2.11.00 base.h) -- the ramped head of the
 // *WithGainRamp kernels (asm: the first do-while runs to src + 0x100 bytes; the flat
 // gain is fmadds step * flt_8214AED8(64.0) + gain).
@@ -551,7 +548,7 @@ void ReOrderRwAudioCoreToWave(f32 *pDst, void *pSampleBuffer, u32 numChannels, u
 // -------------------------------------------------------------------------------------
 void ReChannelGainWrite1x4(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 {
-    const f32 scaled = gain * KF_CHANNEL_FOLD; // fmuls f1, f1, flt_82011C14
+    const f32 scaled = gain * 0.70700002f; // fmuls f1, f1, flt_82011C14
     CopyWithGain(ppDst[0], ppSrc[0], scaled, numSamples);
     CopyWithGain(ppDst[1], ppSrc[0], scaled, numSamples); // f1 unchanged across the call
     const u32 bytes = static_cast<u32>(numSamples) << 2;
@@ -658,7 +655,7 @@ void ReChannelGainWrite4x6(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 // -------------------------------------------------------------------------------------
 void ReChannelGainWrite6x2(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 {
-    const f32 foldGain = gain * KF_CHANNEL_FOLD; // fmuls f11, f12, flt_82011C14
+    const f32 foldGain = gain * 0.70700002f; // fmuls f11, f12, flt_82011C14
     f32 *dst0 = ppDst[0];
     CopyWithGain(dst0, ppSrc[1], foldGain, numSamples); // centre
     MixWithGain(dst0, ppSrc[0], gain, numSamples);      // FL
@@ -675,7 +672,7 @@ void ReChannelGainWrite6x2(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 // -------------------------------------------------------------------------------------
 void ReChannelGainWrite6x4(f32 *ppDst[], f32 *ppSrc[], f32 gain, u32 numSamples)
 {
-    const f32 foldGain = gain * KF_CHANNEL_FOLD;
+    const f32 foldGain = gain * 0.70700002f;
     CopyWithGain(ppDst[0], ppSrc[1], foldGain, numSamples);
     MixWithGain(ppDst[0], ppSrc[0], gain, numSamples);
     CopyWithGain(ppDst[1], ppSrc[1], foldGain, numSamples);
@@ -714,7 +711,7 @@ void ReChannelGainWrite(f32 *ppDst[], f32 *ppSrc[], f32 gain,
         else if (numDstChannels == 2)
         {
             // Mono -> stereo: both sides at gain * 0.707 (the second call reuses f1).
-            const f32 scaled = gain * KF_CHANNEL_FOLD; // fmuls f1, f1, flt_82011C14
+            const f32 scaled = gain * 0.70700002f; // fmuls f1, f1, flt_82011C14
             CopyWithGain(ppDst[0], ppSrc[0], scaled, numSamples);
             CopyWithGain(ppDst[1], ppSrc[0], scaled, numSamples);
         }

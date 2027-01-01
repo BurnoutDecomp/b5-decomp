@@ -54,6 +54,8 @@
 // =====================================================================================
 
 #include "types.hpp"                        // f32, f64, s16, u8, u32
+#include "rw/audio/core/TimerHandle.h"      // TimerHandle
+#include "coreallocator/icoreallocator_interface.h"
 #include "rw/audio/core/ITask.h"            // ListDNode (the registry link)
 
 namespace rw
@@ -72,6 +74,7 @@ namespace core
 {
 
 class System;
+struct Command;
 
 class StreamPool
 {
@@ -101,6 +104,9 @@ public:
     // the slot.
     void ReleaseStream(StreamHandle apStreamHandle);
 
+    // Queue the pool's teardown. No caller in ARTIST, and the linker dropped it; the PS3 build keeps it at 0xE2E28C.
+    void Release();
+
     // Vendor inline accessors (no ARTIST body of their own -- they are inlined at their
     // call sites). Kept because they are the vendor's public surface for the handle.
     void SetStreamPriority(StreamHandle apStreamHandle, f32 afPriority)
@@ -113,6 +119,12 @@ public:
     }
 
 private:
+    // The deferred half of Release (PS3 0xE2E344), and the timer that waits for the streams and frees the pool (PS3 0xE2E64C).
+    static int ReleaseHandler(Command *pCommand);
+    static void RwacTimerClient(void *pContext, f32 fTime);
+
+    static ListDStack sInstanceList; // ARTIST 0x83271C7C
+
     // ---- StreamDesc: one lendable stream slot. Console sizeof 0x20. -----------------
     // ⚠️ THAT 0x20 DOES NOT SURVIVE x64: the record holds two data pointers and a
     // function pointer. Every scan below indexes `mpStreamDesc[i]` as a typed array, so
@@ -144,12 +156,8 @@ public:
     // ---- layout (console offsets documentary; host widths, by-name access) ----------
     System *mpSystem;             // +0x00 (its mfSystemTime stamps every allocation)
     StreamDesc *mpStreamDesc;     // +0x04 the slot array
-    // FLAG [+0x08 .. +0x23 NOT ATTESTED]. No body this tree decodes touches these
-    // bytes. `TimerClient mTimerClient` and `rw::IResourceAllocator *mpAllocator` are the 2.11
-    // placement here against a 3.03 image and the OFFSETS ARE NOT ARTIST-CONFIRMED, so they are not
-    // declared as real members. This placeholder exists only to keep the declaration order honest;
-    // ⚠️ its SIZE is meaningless on the host and nothing may reach through it.
-    u8 mUnattested08[0x24 - 0x08];
+    TimerHandle mTimerHandle;     // +0x08 PS3 StreamPool::ReleaseHandler 0xE2E420 hands it to TimerManager::AddTimer
+    EA::Allocator::ICoreAllocator *mpAllocator; // +0x20 PS3 RwacTimerClient 0xE2E698 frees the pool through it
     u32 mGuid;                    // +0x24 matched by GetInstance (@0x82B6BA84)
     u8  mNumStreams;              // +0x28 the scan bound (@0x82B6BAD4)
     ListDNode mListNode;          // +0x2C the registry link.

@@ -47,9 +47,6 @@ class PlugIn;
 class PlugInDescRunTime;  // rwaudio PDB name (the header's former "PlugInInfo") -- registry RTTI record
 class PlugInRegistry;
 
-// off_820AA810 -- the SHARED base-PlugIn-vtable host sentinel (defined once in
-// PlugIn.cpp; see its note). Store-only.
-extern void* const gpBasePlugInVTableSentinel;
 class System;
 class Voice;              // rwaudio PDB: PlugIn::mpVoice (+0x08)
 
@@ -483,6 +480,10 @@ public:
     // active voice, then every voice on the expelled list. Returns its own record size --
     // host sizeof(Command) (X360: 8) per the ring contract. @0x82B6EA50.
     static int ReleaseHandler(Command *cmd);
+
+    // How many still need the System; Release waits until it is zero. Bodies: PS3 0xE15698, 0xE156AC.
+    void AddRef() { ++miRefCount; }
+    void DecRef() { --miRefCount; }
 
     // Remove the manager's timer (@+0x60). @0x82B6EB80.
     static void RemoveTimer(System *self, TimerHandle *handle);

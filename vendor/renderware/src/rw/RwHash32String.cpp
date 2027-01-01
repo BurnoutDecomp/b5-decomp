@@ -18,6 +18,10 @@ namespace rw
 
 const uint32_t KU_FNV_OFFSET_BASIS = 0x811C9DC5u;
 
+// The 64-bit FNV offset basis, behind the 32-bit one in ARTIST. The PS3 build has RwHash64Buffer and RwHash64String in this file
+// (0xDB0C58, 0xDB0CB0); ARTIST's linker dropped them and no function reads the word. The name is provisional.
+extern const u64 KU_UNREAD_82180F50 = 0xCBF29CE484222325ull;
+
 // --- rw::RwHash32String @ 0x82BBC458 ---------------------------------------
 // FNV-1 32-bit over a NUL-terminated string. The X360 loop:
 //     loc: lbz r10,0(r11); if r10==0 break;            ; byte = *p; stop at NUL

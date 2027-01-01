@@ -1,7 +1,7 @@
 #pragma once
 
 #include "types.hpp"
-#include "rw/rwcore_structs.h"
+#include "coreallocator/icoreallocator_interface.h" // EA::Allocator::ICoreAllocator
 #include "SDKs/EATech/rwcore/filesys/list.h"   // detail::ListSingle (the op list)
 #include "eathread/eathread.h"                  // EA::Thread::ThreadTime (GetStatus / Device::Wait timeout)
 
@@ -164,7 +164,7 @@ namespace rw
             // ARTIST uses the genuine EA core-allocator prefix of IResourceAllocator:
             // destructor, full Alloc, short Alloc, Free. A separate three-slot
             // interface dispatches Free through the wrong slot.
-            typedef ::rw::IResourceAllocator Allocator;
+            typedef ::EA::Allocator::ICoreAllocator Allocator; // DWARF manager.h:42
 
             // X360 off_8327F07C -- defined by the device-driver TU; null until installed.
             extern Allocator* gpFileSysAllocator;

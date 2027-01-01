@@ -3,7 +3,7 @@
 
 #include "types.hpp"
 
-#include "rw/rwcore_structs.h"  // rw::ResourceDescriptor (for the free operator-)
+#include "rw/rwcore_types.h"  // rw::ResourceDescriptor (for the free operator-)
 
 // ===========================================================================
 // rw:: free-function vocabulary (hand-maintained; not part of the generated

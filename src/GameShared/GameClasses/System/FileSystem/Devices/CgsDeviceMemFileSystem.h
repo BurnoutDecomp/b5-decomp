@@ -2,6 +2,7 @@
 
 #include <stdlib.h>   // free
 #include "types.hpp"
+#include "rw/rwcore_structs.h"                     // rw::IResourceAllocator (operator new)
 #include "SDKs/EATech/rwcore/filesys/device.h"
 
 namespace CgsFileSystem

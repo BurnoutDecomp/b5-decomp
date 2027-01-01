@@ -211,6 +211,15 @@ namespace rw
 
                 static Manager* GetInstance();
 
+                // DecFIGS manager.h:226 and :364. The PS3 expands Idle twice in Stream::Destroy (0xE4F274, 0xE4F304). ARTIST keeps
+                // no user of either.
+                static EA::Thread::IRunnable* sIdleFunction;
+                static void Idle()
+                {
+                    if (sIdleFunction)
+                        sIdleFunction->Run(0);
+                }
+
                 // @0x82BBF518 -- install the allocator from the config, allocate + construct
                 // the singleton, Init it, and publish it. Returns the singleton.
                 static Manager* CreateInstance(const Options& lrOptions);

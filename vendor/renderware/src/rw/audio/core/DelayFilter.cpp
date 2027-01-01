@@ -15,6 +15,8 @@
 
 #include <cmath> // std::fabs (the fabs the feedback clamp uses)
 
+const f32 MAX_FEEDBACK_MAGNITUDE = 0.99f; // ARTIST 0x8214AF4C
+
 namespace rw
 {
 namespace audio
@@ -100,13 +102,13 @@ void DelayFilter::DelayFilterResetFunc(IFilter *filter)
 // -------------------------------------------------------------------------------------
 void DelayFilter::SetFeedback(f32 feedback)
 {
-    // ARTIST loads the upper bound from 0x8214AF4C and the lower from 0x820CC338.
-    if (std::fabs(feedback) > 0.99f)
+    // ARTIST loads the upper bound from 0x8214AF4C (the constant) and the lower from 0x820CC338 (a folded literal).
+    if (std::fabs(feedback) > MAX_FEEDBACK_MAGNITUDE)
     {
         if (feedback > 0.0f)
-            feedback = 0.99f;
+            feedback = MAX_FEEDBACK_MAGNITUDE;
         else
-            feedback = -0.99f;
+            feedback = -MAX_FEEDBACK_MAGNITUDE;
     }
 
     mfPrevFeedback = mfFeedback;

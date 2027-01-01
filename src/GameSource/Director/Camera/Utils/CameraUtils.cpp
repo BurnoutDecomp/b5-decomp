@@ -379,17 +379,18 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition, Vecto
 }
 
 // ARTIST 0x82222180 (DWARF CameraUtils.cpp:455..:459). When the view is close to vertical and the caller has last frame's
-// angles, those are returned unchanged.
+// angles, those are returned unchanged. lMatrix starts as a copy (DWARF lists one Matrix44Affine constructor and no assignment; the
+// PS3 has its four rows at matrix44affine_type_inline.h:392..:395) and is clamped in place.
 Vector3 EulerAnglesZXYFromMatrix44Affine(const Matrix44Affine& lIn, Vector3* lpLastAngles, f32 lfVerticalComparisonEpsilon)
 {
     Vector3        lAngles;
-    Matrix44Affine lMatrix;
+    Matrix44Affine lMatrix = lIn;
     Vector3        lMinValue(-1.0f, -1.0f, -1.0f);
     Vector3        lMaxValue(1.0f, 1.0f, 1.0f);
 
-    lMatrix.xAxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.xAxis, lMinValue), lMaxValue);
-    lMatrix.yAxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.yAxis, lMinValue), lMaxValue);
-    lMatrix.zAxis = rw::math::vpu::Min(rw::math::vpu::Max(lIn.zAxis, lMinValue), lMaxValue);
+    lMatrix.xAxis = rw::math::vpu::Min(rw::math::vpu::Max(lMatrix.xAxis, lMinValue), lMaxValue);
+    lMatrix.yAxis = rw::math::vpu::Min(rw::math::vpu::Max(lMatrix.yAxis, lMinValue), lMaxValue);
+    lMatrix.zAxis = rw::math::vpu::Min(rw::math::vpu::Max(lMatrix.zAxis, lMinValue), lMaxValue);
 
     if (lpLastAngles != 0
         && rw::math::fpu::IsSimilar(rw::math::vpu::Abs(lMatrix.zAxis.Y()), 1.0f, lfVerticalComparisonEpsilon))

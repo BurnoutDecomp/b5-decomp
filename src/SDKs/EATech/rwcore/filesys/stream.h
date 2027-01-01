@@ -92,6 +92,9 @@ namespace rw
                     mChunk.muSize = luSize;
                 }
 
+                // The three list nodes' destructors: PS3 ~Stream 0xE49704 expands them. ARTIST has no user of them.
+                ~ChunkNode() { mpNext = 0; }
+
                 static void* operator new(size_t luSize);
             };
 
@@ -104,6 +107,8 @@ namespace rw
                 bool        (*mpfnFilter)(void*, void*); // +0x04
                 void*         mpFilterContext;          // +0x08
                 s32           miRegionIndex;  // +0x0C  1-based region ordinal on a match
+
+                ~FilterStruct() { mpFilterContext = 0; mpNext = 0; }
             };
 
             // A tap (DWARF stream.h:247 `ListSingle<TapStruct> tap`): one consumer of the
@@ -118,6 +123,8 @@ namespace rw
                 s32           miKey;           // +0x08  tap id (== Chunk::miKey)
                 s32           miUsage;         // +0x0C  buffered bytes left for this tap
                 ChunkNode*    mpCurrentChunk;  // +0x10  next chunk GetChunk hands out
+
+                ~TapStruct() { mpStream = 0; mpCurrentChunk = 0; mpNext = 0; }
             };
 
             // The shared streaming engine (DecFIGS stream.h:50).
@@ -207,6 +214,9 @@ namespace rw
                 u64    GetFileSize() const;
                 void   Kill();
 
+                // DWARF stream.h:166. PS3 0xE4F1A8; ARTIST's linker dropped it.
+                void   Destroy();
+
                 // stream.h:224 -- the engine behind a tap handle (inlined at every ARTIST use,
                 // e.g. QueueFile 0x82BC04AC `lwz r30,4(r3)`).
                 Stream* GetStreamHeaderFromHandle(const Stream* lpHandle) const
@@ -230,6 +240,9 @@ namespace rw
                 static void  filereadcallback(AsyncOp* lpOp);
 
             private:
+                // DWARF stream.h:208. PS3 0xE49704; ARTIST's linker dropped it with Destroy.
+                ~Stream();
+
                 void startnextrequest(s32 liPriority);
 
                 s32 QueueFile(const char* lpcPath, Handle* lpPreOpenHandle, s64 li64Size,

@@ -889,6 +889,83 @@ namespace rw
                     lpState->mLock.Unlock();
                 }
             }
+
+            // -----------------------------------------------------------------------------
+            // Stream::~Stream -- PS3 0xE49704, whole; ARTIST's linker dropped it. The library is not in the PS3's line table, so the
+            // statements are read from the code alone. The members' own destructors follow (operation, chunks, taps, filters, lock).
+            // -----------------------------------------------------------------------------
+            Stream::~Stream()
+            {
+                while (ChunkNode* lpChunk = mChunks.Pop())
+                {
+                    lpChunk->~ChunkNode();
+                    Manager::Free(lpChunk);
+                }
+
+                while (FilterStruct* lpFilter = mFilters.Pop())
+                {
+                    lpFilter->~FilterStruct();
+                    Manager::Free(lpFilter);
+                }
+
+                while (TapStruct* lpTap = mTaps.Pop())
+                {
+                    lpTap->~TapStruct();
+                    Manager::Free(lpTap);
+                }
+
+                Manager::Free(mpRequests);
+
+                mpHandle = 0;
+                mpRequests = 0;
+                mpBufferBase = 0;
+                mpWritePtr = 0;
+                mpBufferTop = 0;
+                mpFillPtr = 0;
+                mpParsePtr = 0;
+                mpDataEndPtr = 0;
+                mpReqHead = 0;
+                mpReqCurrent = 0;
+                mpReqTail = 0;
+                mpFreeRequest = 0;
+                mpDefaultParseContext = 0;
+            }
+
+            // -----------------------------------------------------------------------------
+            // Stream::Destroy -- PS3 0xE4F1A8, whole; ARTIST's linker dropped it, but its object still holds the constant that the
+            // waits below name, EAThread's kTimeoutImmediate (0x82181150), in front of kTimeoutNone. ThreadSleep takes the console's
+            // millisecond word, as in device.cpp: the PS3 sleeps for 1.0 in the second wait.
+            // -----------------------------------------------------------------------------
+            void Stream::Destroy()
+            {
+                Stream* lpState = GetStreamHeaderFromHandle(this);
+
+                Kill();
+
+                while (lpState->miState == STATE_RUNNING)
+                {
+                    Manager::Idle();
+                    EA::Thread::ThreadSleep(&EA::Thread::kTimeoutImmediate);
+                }
+
+                lpState->muReserved00 = 0;
+
+                // A handle that the stream opened itself is closed first (bit 0: a borrowed one).
+                if (lpState->mpHandle && !(lpState->muFlags & 1))
+                {
+                    lpState->mAsyncOp.Close(lpState->mpHandle, 0, 0, 0);
+
+                    while (lpState->mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate) == AsyncOp::OPSTATUS_PENDING)
+                    {
+                        Manager::Idle();
+                        const u32 luSleepMilliseconds = 1;
+                        EA::Thread::ThreadSleep(&luSleepMilliseconds);
+                    }
+                }
+
+                lpState->~Stream();
+                Manager::Free(lpState);
+            }
         }
     }
 }

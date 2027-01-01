@@ -38,6 +38,8 @@ namespace rw
             // The global filesys Manager (null until CreateInstance).
             Manager* gpFileSysManager = 0;
 
+            EA::Thread::IRunnable* Manager::sIdleFunction = 0; // DecFIGS manager.h:364
+
             // -----------------------------------------------------------------------------
             // Manager::Allocate @0x82BBD640
             //   return (*(*alloc + 4))(alloc, a1, "rw::core::filesystem::Manager::Allocate",

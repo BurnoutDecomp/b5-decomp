@@ -26,6 +26,8 @@
 #include "types.hpp" // f32, s32
 #include "rw/audio/core/IFilter.h"
 
+extern const f32 MAX_FEEDBACK_MAGNITUDE; // DWARF delayfilter.h:21, at file scope
+
 namespace rw
 {
 namespace audio

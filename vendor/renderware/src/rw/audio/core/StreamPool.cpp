@@ -21,18 +21,15 @@ namespace audio
 namespace core
 {
 
-namespace
-{
-    // The registry list head. ARTIST reads it at `addis r11,r0,0x8327` /
-    // `lwz r11,0x1C7C(r11)` (@0x82B6BA68..0x82B6BA6C).
-    //
-    // ⚠️ It is .bss on the console and NO INSTRUCTION IN THE IMAGE EVER WRITES IT, so it
-    // is zero for the life of the process. Reproduced here as a genuinely empty list --
-    // a zero-initialised head with no writer -- rather than as `GetInstance { return 0; }`,
-    // so that the lookup fails for the console's own reason and stays correct if a future
-    // slice ever does find the creation path. See the header banner.
-    ListDNode *gpStreamPoolListHead = 0;
-}
+// The registry list head. ARTIST reads it at `addis r11,r0,0x8327` /
+// `lwz r11,0x1C7C(r11)` (@0x82B6BA68..0x82B6BA6C).
+//
+// ⚠️ It is .bss on the console and NO INSTRUCTION IN THE IMAGE EVER WRITES IT, so it
+// is zero for the life of the process. Reproduced here as a genuinely empty list --
+// a zero-initialised head with no writer -- rather than as `GetInstance { return 0; }`,
+// so that the lookup fails for the console's own reason and stays correct if a future
+// slice ever does find the creation path. See the header banner.
+ListDStack StreamPool::sInstanceList;
 
 // -------------------------------------------------------------------------------------
 // StreamPool::GetInstance @0x82B6BA68
@@ -47,7 +44,7 @@ namespace
 // -------------------------------------------------------------------------------------
 StreamPool *StreamPool::GetInstance(u32 auGuid)
 {
-    ListDNode *lpNode = gpStreamPoolListHead;
+    ListDNode *lpNode = sInstanceList.GetHead();
     while (lpNode != 0)
     {
         StreamPool *lpPool = reinterpret_cast<StreamPool *>(
@@ -175,6 +172,54 @@ void StreamPool::ReleaseStream(StreamHandle apStreamHandle)
         lpStreamDesc->pRwCoreStream->Kill(); // lwz +0x14; bl Stream::Kill @0x82B6BC70..74
         lpStreamDesc->allocated = 0;           // @0x82B6BC7C
     }
+}
+
+// -------------------------------------------------------------------------------------
+// StreamPool::Release, StreamPool::ReleaseHandler -- PS3 0xE2E28C, 0xE2E344. ARTIST's linker dropped both; the timer's name is
+// still in its image (0x8214B054), between EAThread's kTimeoutNone and System.cpp's first text.
+// -------------------------------------------------------------------------------------
+void StreamPool::Release()
+{
+    mpSystem->SetHandler(&ReleaseHandler, this);
+}
+
+int StreamPool::ReleaseHandler(Command *pCommand)
+{
+    StreamPool *pThis = static_cast<StreamPool *>(pCommand->pObject);
+
+    sInstanceList.Remove(&pThis->mListNode);
+
+    for (int i = 0; i < pThis->mNumStreams; ++i)
+    {
+        StreamDesc *pStreamDesc = &pThis->mpStreamDesc[i];
+        if (pStreamDesc->allocated)
+            pStreamDesc->pStreamLostCallback(pStreamDesc->pStreamLostContext);
+    }
+
+    pThis->mpSystem->mTimerManager.AddTimer(&pThis->mTimerHandle, &RwacTimerClient, pThis, "StreamPool Release",
+                                            TIMERSTAGE_BEFOREMIXER, TIMERVISIBILITY_HIDDEN);
+    pThis->mpSystem->AddRef();
+
+    return sizeof(Command);
+}
+
+// PS3 0xE2E64C, dropped by ARTIST's linker like the two above: once every stream is idle the pool goes.
+void StreamPool::RwacTimerClient(void *pContext, f32)
+{
+    StreamPool *pThis = static_cast<StreamPool *>(pContext);
+
+    for (int i = 0; i < pThis->mNumStreams; ++i)
+    {
+        if (pThis->mpStreamDesc[i].pRwCoreStream->GetState() != rw::core::filesys::Stream::STATE_IDLE)
+            return;
+    }
+
+    for (int i = 0; i < pThis->mNumStreams; ++i)
+        pThis->mpStreamDesc[i].pRwCoreStream->Destroy();
+
+    System::RemoveTimer(pThis->mpSystem, &pThis->mTimerHandle);
+    pThis->mpSystem->DecRef();
+    pThis->mpSystem->Free(pThis, pThis->mpAllocator);
 }
 
 } // namespace core

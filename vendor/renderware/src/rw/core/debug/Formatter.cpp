@@ -30,7 +30,7 @@
 // 0x82180F30 is "%d".
 // =====================================================================================
 
-#include "rw/rwcore_structs.h"  // rw::core::debug::IFormatter, rw::IResourceAllocator, rw::ResourceDescriptor
+#include "rw/rwcore_types.h"  // rw::core::debug::IFormatter, rw::IResourceAllocator, rw::ResourceDescriptor
 #include <cstdio>
 #include <cstring>
 #include <ctime>

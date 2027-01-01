@@ -24,9 +24,6 @@ namespace core
 {
 
 // Shared platform cycle counter at 0x82B64558.
-// Numeric rodata immediates from the balancer's asm.
-static const f32 KF_CPU_CLOCK_RATE      = 3200000000.0f; // flt_820AA80C -- 3.2 GHz (Init seed)
-
 
 // -------------------------------------------------------------------------------------
 // Init @0x82B6C6F0 -- bind the balancer to its owning System, clear the frame accumulator
@@ -36,7 +33,7 @@ void CpuLoadBalancer::Init(System *system)
 {
     mpSystem = system;
     Reset();
-    mpSystem->mfCpuClockRate = KF_CPU_CLOCK_RATE;
+    mpSystem->mfCpuClockRate = 3200000000.0f; // 3.2 GHz, a literal (ARTIST 0x820AA80C)
 }
 
 // -------------------------------------------------------------------------------------

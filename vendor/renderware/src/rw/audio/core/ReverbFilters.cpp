@@ -22,6 +22,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/ReverbFilters.h"
+#include "rw/audio/core/private/pbase.h" // ARTIST 0x8214AED0: its constants stand first in this object
 
 #include <cmath>
 #include <cstring> // std::memset (the X360 memset the apply func tail-calls)
@@ -34,16 +35,13 @@ namespace core
 {
 
 // flt_82001CC0 == 0.0f (the float-zero immediate every ctor stores).
-// flt_8214B108 == 1e-18f, the engine's denormal-flush bias (round +1e-18 then -1e-18),
-// identical to the Iir2 kernel.
-static const f32 KF_DENORMAL_FLUSH = 1.0e-18f;
-
 // The audio PDB's PreventDenormalFloat (ibase.h:156); ARTIST inlines it four times in AllPassFilterFunc.
+// The bias is a literal: the object's constants hold 1e-18 once, far behind this file's place (0x8214B108, Iir2.cpp's).
 inline f32 PreventDenormalFloat(f32 &value)
 {
     f32 temp = value;
-    temp += KF_DENORMAL_FLUSH;
-    temp -= KF_DENORMAL_FLUSH;
+    temp += 1.0e-18f;
+    temp -= 1.0e-18f;
     value = temp;
     return value;
 }
