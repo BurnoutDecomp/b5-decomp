@@ -230,26 +230,26 @@ namespace BrnGame
                                   "!rw::math::IsZero(lVehicleInfo.mAABB.Max() - lVehicleInfo.mAABB.Min())", CGS_ARTIST_UNITY_GAMEBRIDGEWORLDTOX_CPP_FILE, 148);
 
                     // The car's hardest contact of the frame, by the squared length of its normal stress.
-                    const ContactSpyRunData* lpRunData;
+                    const ContactSpyRunData* lpRunData = NULL;
                     if (lpWorldOutput->GetContactSpyInterface()->IsValid())
                     {
                         lpRunData = lpWorldOutput->GetContactSpyInterface()->GetRaceCarContactRunList()->GetRunDataWithEntityID(lpState->mEntityId);
-                        if (lpRunData)
+                    }
+                    s32 liIndex;
+                    if (lpRunData)
+                    {
+                        VecFloat lvHardestImpactSq = rw::math::vpu::GetVecFloat_Zero();
+                        for (liIndex = 0; liIndex < lpRunData->GetRunLength(); liIndex++)
                         {
-                            s32 liIndex;
-                            VecFloat lvHardestImpactSq = rw::math::vpu::GetVecFloat_Zero();
-                            for (liIndex = 0; liIndex < lpRunData->GetRunLength(); liIndex++)
-                            {
-                                const BaseContact* lpContact = lpCarContacts->GetBaseContact(lpRunData->GetStartIndex() + liIndex);
-                                VecFloat lvImpactMagnitudeSq = rw::math::vpu::MagnitudeSquared(lpContact->mNormalStress);
-                                rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(lvImpactMagnitudeSq, lvHardestImpactSq);
+                            const BaseContact* lpContact = lpCarContacts->GetBaseContact(lpRunData->GetStartIndex() + liIndex);
+                            VecFloat lvImpactMagnitudeSq = rw::math::vpu::MagnitudeSquared(lpContact->mNormalStress);
+                            rw::math::vpu::MaskScalar lMask = rw::math::vpu::CompGreaterThan(lvImpactMagnitudeSq, lvHardestImpactSq);
 
-                                lVehicleInfo.mHardestNormalStressNormal = rw::math::vpu::Select(lMask, lpContact->mNormal, lVehicleInfo.mHardestNormalStressNormal);
-                                lVehicleInfo.mHardestNormalStress = rw::math::vpu::Select(lMask, lpContact->mNormalStress, lVehicleInfo.mHardestNormalStress);
-                                lvHardestImpactSq = rw::math::vpu::Select(lMask, lvImpactMagnitudeSq, lvHardestImpactSq);
-                            }
-                            lVehicleInfo.mfHardestImpact = lvHardestImpactSq;
+                            lVehicleInfo.mHardestNormalStressNormal = rw::math::vpu::Select(lMask, lpContact->mNormal, lVehicleInfo.mHardestNormalStressNormal);
+                            lVehicleInfo.mHardestNormalStress = rw::math::vpu::Select(lMask, lpContact->mNormalStress, lVehicleInfo.mHardestNormalStress);
+                            lvHardestImpactSq = rw::math::vpu::Select(lMask, lvImpactMagnitudeSq, lvHardestImpactSq);
                         }
+                        lVehicleInfo.mfHardestImpact = lvHardestImpactSq;
                     }
 
                     lVehicleInfo.mRaceCarState = *lpState;

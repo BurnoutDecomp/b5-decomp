@@ -2589,8 +2589,8 @@ void ProgressionManager::GetGameStats(GsmIO::GameStats*           lpGameStats,
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_CARS_COLLECTED, liCollectedCount);
 
     // ---- the wins, shown as the gold / silver / bronze medals ----
-    u32 luRankWin;
     u32 luNonRankWin;
+    u32 luRankWin;
     u32 luSpecialEventsWonBefore;
     lpProfile->GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
     lpGameStats->SetValue(GsmIO::GameStats::E_INT_VALUE_TYPE_MEDALS_GOLD,   static_cast<s32>(luRankWin));

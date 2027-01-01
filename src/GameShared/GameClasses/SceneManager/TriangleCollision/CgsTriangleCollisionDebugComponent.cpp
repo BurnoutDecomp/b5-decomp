@@ -676,7 +676,8 @@ namespace CgsSceneManager
         rw::math::vpu::Vector3 lTriNormal;
         rw::math::vpu::Vector3 lSphereNormal;
 
-        for (s32 liTri4Index = 0; liTri4Index < liTotal; ++liTri4Index)
+        s32 liTri4Index;
+        for (liTri4Index = 0; liTri4Index < liTotal; ++liTri4Index)
         {
             for (s32 liTriIndex = 0; liTriIndex < 4; ++liTriIndex)
             {

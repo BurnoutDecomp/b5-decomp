@@ -695,7 +695,8 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer) const
 
     const uintptr_t KU_CACHE_LOOK_AHEAD = 128;
 
-    for (u32 luLayer = 0; luLayer < lpMovieClip->muNumRenderLayers; ++luLayer)
+    u32 luLayer;
+    for (luLayer = 0; luLayer < lpMovieClip->muNumRenderLayers; ++luLayer)
     {
         const RenderLayer* __restrict lpRenderLayer = &lpMovieClip->mpaRenderLayers[luLayer];
         const RenderLayerKeyFrame* __restrict lpLayerKeyFrame =

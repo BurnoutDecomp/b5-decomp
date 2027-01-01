@@ -176,7 +176,8 @@ Handle<Voice> Environment::GetRwacVoiceByPlugin(
         {
             Handle<GenericRwacPlayerVoice> lRwacVoice = mphVoice[luVoice];
             const u32 lu32PlugInCount = lRwacVoice->GetPluginCount();
-            for (u32 lu32PlugIn = 0; lu32PlugIn < lu32PlugInCount; ++lu32PlugIn)
+            u32 lu32PlugIn;
+            for (lu32PlugIn = 0; lu32PlugIn < lu32PlugInCount; ++lu32PlugIn)
             {
                 if (lRwacVoice->GetPlugin(lu32PlugIn) == lpPlugin)
                 {

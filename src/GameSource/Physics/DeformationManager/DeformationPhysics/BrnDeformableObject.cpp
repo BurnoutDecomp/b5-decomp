@@ -3552,7 +3552,8 @@ namespace Deformation
         Matrix44Affine lRot = lTransform;   // DWARF :3302; nothing reads it
         lRot.SetW(Vector3(0.0f, 0.0f, 0.0f));
 
-        for (s32 i = 0; i < mpDeformationSpec->GetNumDeformationSensors(); ++i)
+        s32 i;
+        for (i = 0; i < mpDeformationSpec->GetNumDeformationSensors(); ++i)
         {
             lSensorPosition = maDeformationSensors[i].GetLocalPosition();
             lSensorTransform = lTransform;
@@ -3577,7 +3578,7 @@ namespace Deformation
             {
                 f32 lfDefAmount = rw::math::vpu::Magnitude(maDeformationSensors[i].GetLocalPosition()
                                                            - mpDeformationSpec->GetSensorSpec(static_cast<u8>(i))->GetInitialOffset());
-                lfDefAmount = rw::math::fpu::Clamp(lfDefAmount, 0.0f, 0.2f) * 5.0f;
+                lfDefAmount = rw::math::vpu::Clamp(lfDefAmount, 0.0f, 0.2f) * 5.0f;
                 lpDisplay->DrawBox(Vector3(-lfRadius, -lfRadius, -lfRadius), Vector3(lfRadius, lfRadius, lfRadius), lSensorTransform,
                                    rw::RGBA(static_cast<u8>(lfDefAmount * 255.0f), 0, 0, 255));
             }

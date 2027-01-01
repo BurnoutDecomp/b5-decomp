@@ -119,7 +119,10 @@ void sLSABinItem::MarkZone(u32 aSize)
 // guard zones, :475 .. :479 the merge. Locals: i, lSize, lpBin, lMerge (D20).
 void sLSAPage::Init(u32 aSize)
 {
-    for (u32 i = 0; i < 255; ++i)
+    u32 i;
+    s32 lSize;
+
+    for (i = 0; i < 255; ++i)
     {
         mpFreeBins[i] = 0;
     }
@@ -151,7 +154,7 @@ void sLSAPage::Init(u32 aSize)
 
     // Carve everything between the two guards into free bins.
     sLSAMerge lMerge;
-    s32 lSize = mPageSize - 16;
+    lSize = mPageSize - 16;
     // Cast: sLSAMerge::Init takes sLSAPage::sLSABinItem* (DWARF :99), mpData is U8* (:92); ARTIST 0x8290F074 addi r10,r10,8.
     lMerge.Init(reinterpret_cast<sLSABinItem*>(mpData + 8), this);
     lMerge.mSize = lSize;

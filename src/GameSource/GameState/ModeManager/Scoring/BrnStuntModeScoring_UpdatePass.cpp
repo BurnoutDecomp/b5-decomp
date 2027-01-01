@@ -391,7 +391,8 @@ namespace BrnGameState
             mStuntRollInProgress.SetZero();
             muStuntTypesInProgress        = 0;
             muAwesomeStuntTypesInProgress = 0;
-            for (s32 liIndex = 0; liIndex < 18; ++liIndex)
+            s32 liIndex;
+            for (liIndex = 0; liIndex < 18; ++liIndex)
             {
                 mStuntTypeInfo[liIndex].mfScore = 0.0f;
             }

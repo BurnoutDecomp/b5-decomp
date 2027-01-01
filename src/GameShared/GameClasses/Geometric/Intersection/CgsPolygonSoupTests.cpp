@@ -673,15 +673,14 @@ namespace CgsGeometric
         VecFloat lT2Result;
         VecFloat lT3Result;
 
+        MaskScalar lTrueResult(VecNor(VecGetZero(), VecGetZero())), lFalseResult(VecGetZero());
+
         u16 luQuadCount = lPolygonSoup.GetNumQuads();
         u16 luTriCount = lPolygonSoup.GetNumTriangles();
         u16 luQuad2Count = luQuadCount / 2;
         u16 luTri4Count = luTriCount / 4;
         u16 luQuadRemaining = luQuadCount - luQuad2Count * 2;
         u16 luTriRemaining = luTriCount - luTri4Count * 4;
-
-        MaskScalar lTrueResult(VecNor(VecGetZero(), VecGetZero()));
-        MaskScalar lFalseResult(VecGetZero());
 
         Vector3 laVectors[256];
         UnpackPolygonSoupVertices(laVectors, lPolygonSoup);
