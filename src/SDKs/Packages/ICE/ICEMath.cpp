@@ -186,10 +186,10 @@ void InvertTransformationMatrix(Matrix4* lpDst, const Matrix4* lpSrc)
 {
     using namespace rw::math::vpu;
     Matrix44Affine lRotation;
-    lRotation.xAxis.mV = lpSrc->xAxis.mV;
-    lRotation.yAxis.mV = lpSrc->yAxis.mV;
-    lRotation.zAxis.mV = lpSrc->zAxis.mV;
-    lRotation.wAxis.Set(0.0f, 0.0f, 0.0f);
+    lRotation.SetX(Vector3(lpSrc->xAxis.mV));
+    lRotation.SetY(Vector3(lpSrc->yAxis.mV));
+    lRotation.SetZ(Vector3(lpSrc->zAxis.mV));
+    lRotation.SetW(Vector3(0.0f, 0.0f, 0.0f));
     lRotation = Transpose(lRotation);
 
     Matrix44Affine lTranslation;

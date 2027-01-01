@@ -21,7 +21,10 @@ namespace vpu
         typedef const Matrix33& InParam;        typedef Matrix33& OutParam;
         typedef Matrix33& InOutParam;
 
-        Matrix33() {}
+        // matrix33_type_inline.h:340 (DWARF), no body; always_inline as the file's other members. ARTIST needs it: a matrix built by a plain
+        // inline constructor counts as known to other code, and its rows go through memory. IsOrthogonal3x3's matrix product stays in
+        // registers (VehicleDriver::UpdateVehicle 0x825D7290, DetachedPartManager::MakePartPhysical 0x82626E30).
+        __forceinline Matrix33() {}
         // DWARF matrix33_type_inline.h:345 (PS3 lines :349..:351): the rows are assigned in the body.
         Matrix33(const Matrix33& m)
         {

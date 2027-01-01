@@ -162,10 +162,8 @@ namespace Deformation
         void GetCylinder(CgsGeometric::Cylinder& lCylinderOut) const
         {
             Matrix44Affine lTransform;
-            lTransform.GetX() = -mRenderTransform.GetZ();
-            lTransform.GetY() = mRenderTransform.GetY();
-            lTransform.GetZ() = mRenderTransform.GetX();
-            lTransform.GetW() = mRenderTransform.GetW();
+            // One statement (PS3 line :402): the four rows through SetRow, matrix44affine_type_inline.h:349.
+            lTransform.Set(-mRenderTransform.GetZ(), mRenderTransform.GetY(), mRenderTransform.GetX(), mRenderTransform.GetW());
             lCylinderOut.Set(lTransform, mfRadius, mfHalfHeight);
         }
 

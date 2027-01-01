@@ -335,7 +335,9 @@ namespace vpu
         Vector3 xAxis, yAxis, zAxis, wAxis;
         // DecFIGS matrix44affine.h:61/63/64. ARTIST 822B33B8 receives
         // this value through r5; the explicit copy preserves all four raw rows.
-        Matrix44Affine() {}
+        // matrix44affine_type_inline.h:383 (DWARF), no body; always_inline as its other members. ARTIST needs it: a matrix built by a plain inline constructor counts as known
+        // to other code. BoxRegion::ComputeTransform 0x821F2FD0 writes its result without reading the sine tables and `this` again.
+        __forceinline Matrix44Affine() {}
         // DWARF matrix44affine_type_inline.h:388 (PS3 lines :392..:395): the rows are assigned in the body.
         Matrix44Affine(const Matrix44Affine& lrMatrix)
         {

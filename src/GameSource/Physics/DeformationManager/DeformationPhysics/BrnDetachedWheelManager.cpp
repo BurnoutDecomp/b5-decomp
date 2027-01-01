@@ -198,7 +198,7 @@ namespace Deformation
             lBodyId.Set(lEntId, static_cast<u16>(liWheelIndex), lu16DeformableIndex, static_cast<u16>(liSlot));
 
             maWheels[liSlot].Prepare(lBodyId, lfRadius, lfHalfHeight, lRenderTransform);
-            maWheelOwnerType[liSlot] = static_cast<BrnWorld::EEntityTypeID>(lEntId.GetOwner());
+            maWheelOwnerType[liSlot] = static_cast<BrnWorld::EEntityTypeID>(lHandlingBodyId.GetEntityIDOwner());
             mUsedWheels.SetBit(liSlot);
             maWheels[liSlot].AddToSim(lpSimInput, lVehicleTransform, lInitialLinearVelocity, lInitialAngularVelocity);
         }
