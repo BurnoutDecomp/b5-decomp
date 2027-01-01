@@ -23,6 +23,21 @@ namespace Gen
     class speechdata : private Instance
     {
     public:
+        // DWARF speechdata.h:174..:182, the class's layout: 0x188 bytes, as the constructors' default data area.
+        // SpeechEffect::Notify takes the single RefSpecs' addresses at 0x826E7EA0..0x826E7F40 and 0x826E7D40.
+        struct _LayoutStruct
+        {
+            Private _Array_OnlineVoiceOvers;    // +0x000
+            RefSpec OnlineVoiceOvers[10];       // +0x008
+            RefSpec LoseStuntRun;               // +0x0F8
+            RefSpec LoseRoadRage;               // +0x110
+            RefSpec LoseRace;                   // +0x128
+            RefSpec LoseMarkedMan;              // +0x140
+            RefSpec LoseBurningRoute;           // +0x158
+            RefSpec AtomikaFreeburn;            // +0x170
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x188), "speechdata layout 0x188 bytes");
+
         explicit speechdata(Collection* lpCollection = 0, void* lpOwner = 0);
         explicit speechdata(const RefSpec& lrRefSpec, void* lpOwner = 0);
 
@@ -49,7 +64,7 @@ namespace Gen
         // element; field layout not attested). @0x82686E38.
         const RefSpec& OnlineVoiceOvers(u32 luIndex) const;
         // DWARF speechdata.h:270: the array is the class's first private one, its length the header's.
-        unsigned int Num_OnlineVoiceOvers() const { return static_cast<const Private*>(mpAttributeData)->GetLength(); }
+        unsigned int Num_OnlineVoiceOvers() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->_Array_OnlineVoiceOvers.GetLength(); }
 
         // ---- SOUND-C 2026-09-15: the rest of the schema SpeechEffect::Notify reads ----
         // Every key below is the FULL 64-bit attribute key, read off the
@@ -64,27 +79,13 @@ namespace Gen
         const RefSpec& StuntRunIntros(u32 luIndex) const;            // Notify @0x826E887C
         const RefSpec& StuntRunIntrosShort(u32 luIndex) const;       // Notify @0x826E8814
 
-        // Five per-game-mode "you lost again" RefSpecs and the Atomika free-burn VO
-        // collection are EMBEDDED RefSpec fields, not array attributes: Notify reaches
-        // them as `mSpeechData.mpAttributeData + <byte offset>` and hands the address
-        // straight to Attrib::Instance::ChangeWithDefault / the languagestreamcollection
-        // ctor (0x826E7EA0..0x826E7F40 and 0x826E7D40).  The offsets are 24 apart, i.e.
-        // one RefSpec each, and all sit inside the 0x188-byte speechdata data area.
-        const RefSpec& StuntRunLostVoiceOvers()      const { return EmbeddedRefSpec(248); }
-        const RefSpec& RoadRageLostVoiceOvers()      const { return EmbeddedRefSpec(272); }
-        const RefSpec& RaceLostVoiceOvers()          const { return EmbeddedRefSpec(296); }
-        const RefSpec& MarkedManLostVoiceOvers()     const { return EmbeddedRefSpec(320); }
-        const RefSpec& BurningRouteLostVoiceOvers()  const { return EmbeddedRefSpec(344); }
-        const RefSpec& AtomikaFreeburnVos()          const { return EmbeddedRefSpec(368); }
-
-    private:
-        // `lwz r11, 0x74(r31)` (mSpeechData.mpAttributeData) + `addi rX, r11, <off>`.
-        const RefSpec& EmbeddedRefSpec(u32 luByteOffset) const
-        {
-            return *reinterpret_cast<const RefSpec*>(
-                static_cast<const u8*>(mpAttributeData) + luByteOffset);
-        }
-    public:
+        // DWARF :75, :98, :105, :112, :119, :126: single RefSpec attributes of the layout.
+        const RefSpec& AtomikaFreeburn() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->AtomikaFreeburn; }
+        const RefSpec& LoseBurningRoute() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LoseBurningRoute; }
+        const RefSpec& LoseMarkedMan() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LoseMarkedMan; }
+        const RefSpec& LoseRace() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LoseRace; }
+        const RefSpec& LoseRoadRage() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LoseRoadRage; }
+        const RefSpec& LoseStuntRun() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->LoseStuntRun; }
     };
 
     // X360 ctor @0x8269CAE0: chain the Instance ctor, assert the collection's class is
@@ -158,16 +159,14 @@ namespace Gen
         return static_cast<unsigned int>(Get(KU_KEY).GetLength());
     }
 
-    // X360 @0x82686E38: index the "OnlineVoiceOvers" array directly. mpAttributeData (+4)
-    // fronts an 8-byte Attrib::Private header; length = header->GetLength(); in range ->
-    // header + 8 + 24*luIndex; else the shared 0x18-byte default element.
+    // DWARF speechdata.h:133, ARTIST 0x82686E38.
     inline const RefSpec& speechdata::OnlineVoiceOvers(u32 luIndex) const
     {
-        const Private* lpArrayHeader = static_cast<const Private*>(mpAttributeData);
-        if (luIndex < lpArrayHeader->GetLength())
-            return *reinterpret_cast<const RefSpec*>(reinterpret_cast<const u8*>(lpArrayHeader) + 8 + 24 * luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_OnlineVoiceOvers.GetLength())
+            return lp->OnlineVoiceOvers[luIndex];
         else
-            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
+            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
     }
 
     // ---- SOUND-C bodies ----------------------------------------------------------

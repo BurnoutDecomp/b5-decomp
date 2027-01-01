@@ -144,7 +144,7 @@ bool EmitterEffect::Attach()
     // the array header's Num_mWorldEmitters -- see worldemitterlist.h. The assert is armed
     // only by the debug switch (`lbz r11,byte_82FFB8CB ; cmplwi ; beq`, 0x826F57EC..0x826F57FC);
     // the gate below it is unconditional.
-    const Attrib::RefSpec& lWorldEmittersRefSpec = lpLogicModule->GetGlobalData().WorldEmitterList();
+    const Attrib::RefSpec& lWorldEmittersRefSpec = lpLogicModule->GetGlobalData().mWorldEmitterList();
     Attrib::Gen::worldemitterlist lWorldEmitters(lWorldEmittersRefSpec);
     const u32 luEmitter = lEntity.GetType();
     if (KB_DEBUG_WORLD_EMITTERS)

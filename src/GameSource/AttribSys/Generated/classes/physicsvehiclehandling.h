@@ -59,35 +59,27 @@ namespace Gen
         // doubleword), and the member's offset in the class layout block.
         static const u32 KU_PHYSICSVEHICLESUSPENSIONATTRIBS_KEY           = 1360331405u;   // 0x5115028D
         static const u64 KU_PHYSICSVEHICLESUSPENSIONATTRIBS_ATTRIBUTE_KEY = 0x77E725F65115028Dull;
-        static const u32 KU_PHYSICSVEHICLESUSPENSIONATTRIBS_OFFSET        = 0x00u;
 
         static const u32 KU_PHYSICSVEHICLESTEERINGATTRIBS_KEY             = 3366941343u;   // 0xC8AF729F
         static const u64 KU_PHYSICSVEHICLESTEERINGATTRIBS_ATTRIBUTE_KEY   = 0xC94C5AA0C8AF729Full;
-        static const u32 KU_PHYSICSVEHICLESTEERINGATTRIBS_OFFSET          = 0x18u;
 
         static const u32 KU_PHYSICSVEHICLEENGINEATTRIBS_KEY               = 4157574291u;   // 0xF7CF8C93
         static const u64 KU_PHYSICSVEHICLEENGINEATTRIBS_ATTRIBUTE_KEY     = 0xCDE0C93EF7CF8C93ull;
-        static const u32 KU_PHYSICSVEHICLEENGINEATTRIBS_OFFSET            = 0x30u;
 
         static const u32 KU_PHYSICSVEHICLEDRIFTATTRIBS_KEY                = 2976508990u;   // 0xB169EC3E
         static const u64 KU_PHYSICSVEHICLEDRIFTATTRIBS_ATTRIBUTE_KEY      = 0xE7D9D500B169EC3Eull;
-        static const u32 KU_PHYSICSVEHICLEDRIFTATTRIBS_OFFSET             = 0x48u;
 
         static const u32 KU_PHYSICSVEHICLECOLLISIONATTRIBS_KEY            = 1594976127u;   // 0x5F11677F
         static const u64 KU_PHYSICSVEHICLECOLLISIONATTRIBS_ATTRIBUTE_KEY  = 0x15A0EBF95F11677Full;
-        static const u32 KU_PHYSICSVEHICLECOLLISIONATTRIBS_OFFSET         = 0x60u;
 
         static const u32 KU_PHYSICSVEHICLEBOOSTATTRIBS_KEY                = 2255794068u;   // 0x8674AF94
         static const u64 KU_PHYSICSVEHICLEBOOSTATTRIBS_ATTRIBUTE_KEY      = 0x380862108674AF94ull;
-        static const u32 KU_PHYSICSVEHICLEBOOSTATTRIBS_OFFSET             = 0x78u;
 
         static const u32 KU_PHYSICSVEHICLEBODYROLLATTRIBS_KEY             = 672897586u;    // 0x281B9A32
         static const u64 KU_PHYSICSVEHICLEBODYROLLATTRIBS_ATTRIBUTE_KEY   = 0xBE91B985281B9A32ull;
-        static const u32 KU_PHYSICSVEHICLEBODYROLLATTRIBS_OFFSET          = 0x90u;
 
         static const u32 KU_PHYSICSVEHICLEBASEATTRIBS_KEY                 = 2948255455u;   // 0xAFBACEDF
         static const u64 KU_PHYSICSVEHICLEBASEATTRIBS_ATTRIBUTE_KEY       = 0xD3089AA5AFBACEDFull;
-        static const u32 KU_PHYSICSVEHICLEBASEATTRIBS_OFFSET              = 0xA8u;
 
         // The generated class-key accessor (DWARF physicsvehiclehandling.h:15).
         static u64 ClassKey() { return KU_PHYSICSVEHICLEHANDLING_CLASS_KEY; }
@@ -139,18 +131,20 @@ namespace Gen
         const Attrib::RefSpec& PhysicsVehicleBaseAttribs() const;
         Attrib::RefSpec&       PhysicsVehicleBaseAttribs();
 
-    private:
-        // The layout block is a packed array of Attrib::RefSpec (schema Definition:
-        // mSize 24, mMaxCount 1, mAlignment log2 3). sizeof(Attrib::RefSpec) is 24 on the
-        // console ({u64, u64, 4-byte collection SLOT} padded to 8) and 24 on x64
-        // ({u64, u64, Collection*}) -- the stride does NOT change, so this is a plain
-        // offset read on both, and the serialised 4-byte slot lands inside the host
-        // pointer's 8 bytes (it is always 0 in the file; RefSpec::GetCollection fills it).
-        Attrib::RefSpec* MemberAt(u32 luOffset) const
+        // The class's layout, in the form DWARF gives the sibling classes (its dump lists none for this one): eight
+        // RefSpecs of 24 bytes, whose addresses ARTIST SetupAttribs 0x825F4CD8 takes at the offsets below.
+        struct _LayoutStruct
         {
-            return reinterpret_cast<Attrib::RefSpec*>(
-                static_cast<u8*>(GetLayoutPointer()) + luOffset);
-        }
+            RefSpec PhysicsVehicleSuspensionAttribs;    // +0x00
+            RefSpec PhysicsVehicleSteeringAttribs;      // +0x18
+            RefSpec PhysicsVehicleEngineAttribs;        // +0x30
+            RefSpec PhysicsVehicleDriftAttribs;         // +0x48
+            RefSpec PhysicsVehicleCollisionAttribs;     // +0x60
+            RefSpec PhysicsVehicleBoostAttribs;         // +0x78
+            RefSpec PhysicsVehicleBodyRollAttribs;      // +0x90
+            RefSpec PhysicsVehicleBaseAttribs;          // +0xA8
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0xC0), "physicsvehiclehandling layout 0xC0 bytes");
     };
 
     // X360 ctor @0x825BDAE0 (byte-identical in shape to the copy ctor at 0x825BDB88 that the
@@ -186,43 +180,43 @@ namespace Gen
     }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleSuspensionAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLESUSPENSIONATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleSuspensionAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleSuspensionAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLESUSPENSIONATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleSuspensionAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleSteeringAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLESTEERINGATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleSteeringAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleSteeringAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLESTEERINGATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleSteeringAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleEngineAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLEENGINEATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleEngineAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleEngineAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLEENGINEATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleEngineAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleDriftAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLEDRIFTATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleDriftAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleDriftAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLEDRIFTATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleDriftAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleCollisionAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLECOLLISIONATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleCollisionAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleCollisionAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLECOLLISIONATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleCollisionAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleBoostAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLEBOOSTATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleBoostAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleBoostAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLEBOOSTATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleBoostAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleBodyRollAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLEBODYROLLATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleBodyRollAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleBodyRollAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLEBODYROLLATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleBodyRollAttribs; }
 
     inline const Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleBaseAttribs() const
-    { return *MemberAt(KU_PHYSICSVEHICLEBASEATTRIBS_OFFSET); }
+    { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleBaseAttribs; }
     inline Attrib::RefSpec& physicsvehiclehandling::PhysicsVehicleBaseAttribs()
-    { return *MemberAt(KU_PHYSICSVEHICLEBASEATTRIBS_OFFSET); }
+    { return static_cast<_LayoutStruct*>(GetLayoutPointer())->PhysicsVehicleBaseAttribs; }
 }
 }

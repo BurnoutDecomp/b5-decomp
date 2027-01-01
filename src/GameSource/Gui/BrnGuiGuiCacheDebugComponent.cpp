@@ -162,7 +162,8 @@ namespace BrnGui
             else if (lStrStream.GetBuffer()[6] == 'E')
             {
                 lColour = lUnloadedColour;
-                lbDraw = miDisplayMode == 0 || miDisplayMode == 2;
+                // Mode 4 as well: ARTIST 0x824FD854 jumps to the test of 4 at 0x824FD86C, PS3 :265 compares with 0, 2 and 4.
+                lbDraw = miDisplayMode == 0 || miDisplayMode == 2 || miDisplayMode == 4;
             }
             else
             {

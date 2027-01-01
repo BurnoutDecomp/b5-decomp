@@ -536,7 +536,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
         }
         else if (lpMessage->mData >= BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1)
         {
-            Attrib::Gen::languagestreamcollection lAtomikaFreeburnVos(mSpeechData.AtomikaFreeburnVos());
+            Attrib::Gen::languagestreamcollection lAtomikaFreeburnVos(mSpeechData.AtomikaFreeburn());
             CGS_ASSERT_AT(lAtomikaFreeburnVos.IsValid(), "lAtomikaFreeburnVos.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 523);
             CGS_ASSERT_AT((lpMessage->mData - BrnProgression::E_TRAINING_TYPE_TIMED_TIP_1) <
                               static_cast<s32>(lAtomikaFreeburnVos.Num_Items()),
@@ -676,19 +676,19 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
                     switch (lpMessage->mData.meGameMode)
                     {
                     case E_MODE_BURNING_ROUTE:
-                        lVoiceOvers.ChangeWithDefault(mSpeechData.BurningRouteLostVoiceOvers());
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.LoseBurningRoute());
                         break;
                     case E_MODE_MARKED_MAN:
-                        lVoiceOvers.ChangeWithDefault(mSpeechData.MarkedManLostVoiceOvers());
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.LoseMarkedMan());
                         break;
                     case E_MODE_OFFLINE_RACE:
-                        lVoiceOvers.ChangeWithDefault(mSpeechData.RaceLostVoiceOvers());
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.LoseRace());
                         break;
                     case E_MODE_ROAD_RAGE:
-                        lVoiceOvers.ChangeWithDefault(mSpeechData.RoadRageLostVoiceOvers());
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.LoseRoadRage());
                         break;
                     case E_MODE_STUNT_ATTACK:
-                        lVoiceOvers.ChangeWithDefault(mSpeechData.StuntRunLostVoiceOvers());
+                        lVoiceOvers.ChangeWithDefault(mSpeechData.LoseStuntRun());
                         break;
                     default:
                         return;

@@ -4,22 +4,21 @@
 // sound/gameplay attribute table: shift patterns, reverb settings, passby bins, stream
 // mappings, HUD messages, world emitter list, etc). Reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU carries the ctor plus three indexed element-getter
-// accessors that reach directly into the instance layout block (mpAttributeData):
+// accessors over the instance layout block (_LayoutStruct):
 //   burnoutglobaldata::burnoutglobaldata @ 0x82695938  (ctor)
 //   burnoutglobaldata::mPassbyBins       @ 0x826820B8  (GetLength @+0x288, data @+0x290)
 //   burnoutglobaldata::ReverbSettings    @ 0x82682120  (GetLength @+0x178, element base 24*(i+16))
 //   burnoutglobaldata::ShiftPatterns     @ 0x82682188  (GetLength @+0,     data @+8)
 //
-// Each accessor is the generated bounds-checked array-attribute idiom: query the array
-// length via Attrib::Private::GetLength() at a per-attribute byte offset into the
-// instance's layout block (mpAttributeData, +4 in Attrib::Instance), and return either
-// the requested element (24-byte stride) or the shared 24-byte DefaultDataArea fallback
-// when the index is out of range. Field layout of the 24-byte element is NOT attested —
-// only its stride. Derives from Attrib::Instance (same generated-ctor pattern as
-// surfacelist/propscrashbinlist).
+// Each array accessor is the generated bounds-checked idiom: the array's Private header gives the
+// length; in range the element (a RefSpec, 24 bytes), else the shared default data area.
+// Derives from Attrib::Instance (same generated-ctor pattern as surfacelist/propscrashbinlist).
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "GameSource/AttribSys/Generated/attrib_private.h"   // Attrib::Private (canonical)
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"
+#include "GameSource/AttribSys/Enums/eReverbTypes.h"
+#include "GameSource/AttribSys/Enums/eSampleTags.h"
+#include "GameSource/AttribSys/Enums/eShiftTypes.h"
 
 namespace Attrib
 {
@@ -36,46 +35,80 @@ namespace Gen
         // mGlobalDataKey).
         burnoutglobaldata(u64 luKey, void* lpOwner);
 
-        // Bounds-checked accessors over generated array attributes. Each returns a
-        // pointer to element luIndex (24-byte stride) within the instance's layout
-        // block, or the shared 24-byte default block when luIndex is out of range.
-        const RefSpec& mPassbyBins(u32 luIndex) const;     // @0x826820B8 (DWARF burnoutglobaldata.h:671)
-        const RefSpec& ReverbSettings(u32 luIndex) const;  // @0x82682120
-        const RefSpec& ShiftPatterns(u32 luIndex) const;   // @0x82682188 (DWARF burnoutglobaldata.h:824)
-
-        // The EA Trax song list REFSPEC at +0x548 in this instance's data area, in the
-        // same shape as StreamMappings()/SpeechData() above. X360-attested by
-        // MusicEffect::UpdateParams @0x826FE5C8 -- 0x826FEB90..0x826FEBA8:
-        //     lwzx r11, r15, 0x1350C   ; mBurnoutGlobalData.mpAttributeData
-        //     addi r4,  r11, 0x548     ; -> Attrib::Gen::songlist::songlist(this, r4, 0)
-        // ⚠️ The console's generated ctors take a REFSPEC, not a Collection: their
-        // Attrib::Instance base ctor is sub_8280A248 @0x8280A248, whose first act is
-        // `Attrib::RefSpec::GetCollection(a2)`. Reading +0x548 as a Collection* (this
-        // accessor's first shape) walked garbage and access-violated inside
-        // Instance::GetClass. The generated accessor itself is inlined away on the
-        // console, so only the offset and the RefSpec shape are recovered.
-        const RefSpec& SongList() const
+        // DWARF burnoutglobaldata.h:288..:322, the class's layout. The offsets are ARTIST's: the arrays' headers and
+        // elements at 0x82682188 / 0x82683954 / 0x82682120 / 0x826820B8, the single RefSpecs at the Attach / Prepare
+        // functions named at their accessors, 0x5C0 bytes in all (the constructors' DefaultDataArea).
+        struct _LayoutStruct
         {
-            return *reinterpret_cast<const RefSpec*>(
-                static_cast<const u8*>(GetLayoutPointer()) + 0x548u);
-        }
+            Private _Array_ShiftPatterns;                               // +0x000
+            RefSpec ShiftPatterns[10];                                  // +0x008
+            Private _Array_SampleTags;                                  // +0x0F8
+            RefSpec SampleTags[5];                                      // +0x100
+            Private _Array_ReverbSettings;                              // +0x178
+            RefSpec ReverbSettings[11];                                 // +0x180
+            Private _Array_mPassbyBins;                                 // +0x288
+            RefSpec mPassbyBins[18];                                    // +0x290
+            RefSpec StreamSettings;                                     // +0x440
+            RefSpec StreamMappings;                                     // +0x458
+            RefSpec SpeechData;                                         // +0x470
+            RefSpec mWorldEmitterList;                                  // +0x488
+            RefSpec mPropToMaterialMappings;                            // +0x4A0
+            RefSpec mPropsCollisionBinList;                             // +0x4B8
+            RefSpec mPresentationActions;                               // +0x4D0
+            RefSpec mInAirCrashBin;                                     // +0x4E8
+            RefSpec mHudMessages;                                       // +0x500
+            RefSpec mGlobalEngineData;                                  // +0x518
+            RefSpec mCollisionBinList;                                  // +0x530
+            RefSpec EaTrax;                                             // +0x548
+            Private _Array_mNicotineProject;                            // +0x560
+            s64     mNicotineProject[5];                                // +0x568
+            AttribSys::Enums::eShiftTypes::eShiftTypes   ShiftTypes;    // +0x590
+            AttribSys::Enums::eSampleTags::eSampleTags   SampleTagsEnum; // +0x594
+            AttribSys::Enums::eReverbTypes::eReverbTypes ReverbTypes;   // +0x598
+            s32     PassbyEnum;                                         // +0x59C (DWARF: ePassbyTypes, which this tree defines in BrnPassbyStateManager.h)
+            u32     OrientationEnum;                                    // +0x5A0
+            s32     NumShiftPatterns;                                   // +0x5A4
+            s32     mNumPassbyBins;                                     // +0x5A8
+            u32     MaterialTypeEnum;                                   // +0x5AC
+            u32     ImpactTimeEnum;                                     // +0x5B0
+            u32     GameModes;                                          // +0x5B4
+            u32     FatalFlagEnum;                                      // +0x5B8
+            u32     CameraTypes;                                        // +0x5BC
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x5C0), "burnoutglobaldata layout 0x5C0 bytes");
 
-        // Named access to the three RefSpecs used by the global audio objects.
-        // The offsets are the generated _LayoutStruct positions from DecFIGS and
-        // the ARTIST call sites (Presentation +0x4d8, StreamMappings +0x458,
-        // SpeechData +0x470).
-        const RefSpec& mPresentationActions() const;     // DWARF burnoutglobaldata.h:172
-        const RefSpec& StreamSettings() const;
-        const RefSpec& StreamMappings() const;
-        const RefSpec& SpeechData() const;
-        const RefSpec& WorldEmitterList() const;
-        const RefSpec& InAirCrashBin() const;
-        const RefSpec& GlobalEngineData() const;
-        const RefSpec& HudMessages() const;
-        u64 CollisionCrashBinListKey() const;
-        u64 PropsCrashBinListKey() const;
-        u64 PropToMaterialMappingsKey() const;
+        // DWARF :86. The song list (MusicEffect::UpdateParams 0x826FEB90..0x826FEBA8, `addi r4, data, 0x548`).
+        const RefSpec& EaTrax() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->EaTrax; }
+        // DWARF :121. CollisionStateManager::Prepare 0x826F8B78 loads its collection key (+0x538).
+        const RefSpec& mCollisionBinList() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mCollisionBinList; }
+        // DWARF :128. Brn3DEffectControl::Prepare 0x82696870.
+        const RefSpec& mGlobalEngineData() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mGlobalEngineData; }
+        // DWARF :135. HUDEffect::Attach 0x8269C3C8.
+        const RefSpec& mHudMessages() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mHudMessages; }
+        // DWARF :142. InAirEffect::Attach 0x826F46F8.
+        const RefSpec& mInAirCrashBin() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mInAirCrashBin; }
+        // DWARF :164. ARTIST 0x826820B8.
+        const RefSpec& mPassbyBins(u32 luIndex) const;
+        // DWARF :172. PresentationEffect::Attach 0x8269E2F8 loads its collection key (+0x4D8).
+        const RefSpec& mPresentationActions() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mPresentationActions; }
+        // DWARF :179. CollisionStateManager::Prepare: the key at +0x4C0.
+        const RefSpec& mPropsCollisionBinList() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mPropsCollisionBinList; }
+        // DWARF :186. CollisionStateManager::Prepare: the key at +0x4A8.
+        const RefSpec& mPropToMaterialMappings() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mPropToMaterialMappings; }
+        // DWARF :193. EmitterEffect::Attach 0x826F5740.
+        const RefSpec& mWorldEmitterList() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mWorldEmitterList; }
+        // DWARF :221. ARTIST 0x82682120.
+        const RefSpec& ReverbSettings(u32 luIndex) const;
+        // DWARF :236. Expanded in SoundLogicModule::GetSampleTags 0x82683900, which asserts the index itself.
         const RefSpec& SampleTags(u32 luIndex) const;
+        // DWARF :251. ARTIST 0x82682188.
+        const RefSpec& ShiftPatterns(u32 luIndex) const;
+        // DWARF :266. SpeechEffect reads it at +0x470.
+        const RefSpec& SpeechData() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->SpeechData; }
+        // DWARF :273. SpeechEffect reads it at +0x458.
+        const RefSpec& StreamMappings() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StreamMappings; }
+        // DWARF :280. StreamingEffect::Attach 0x826EE8D0, `addi r4, data, 0x440`.
+        const RefSpec& StreamSettings() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->StreamSettings; }
 
         // BurnoutGlobalData.bin's one collection for this class, read directly from that
         // vault's CollectionLoadData export. Published here because the EA-Trax helper
@@ -112,143 +145,44 @@ namespace Gen
             mpAttributeData = DefaultDataArea(0x5C0u);
     }
 
-    // X360 @0x826820B8: mPassbyBins array accessor.
-    //   r30 = mpAttributeData (lwz r30,4(r3)); length = GetLength(mpAttributeData+0x288);
-    //   if luIndex >= length -> DefaultDataArea(0x18); else mpAttributeData + 0x290 + 24*luIndex.
-    // (slwi r11,idx,1; add r11,idx,r11 => idx*3; slwi r11,r11,3 => idx*24.)
+    // DWARF burnoutglobaldata.h:671, ARTIST 0x826820B8.
     inline const RefSpec& burnoutglobaldata::mPassbyBins(u32 luIndex) const
     {
-        u8* lpData = static_cast<u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x288)->GetLength())
-            return *reinterpret_cast<const RefSpec*>(lpData + 0x290 + luIndex * 0x18u);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_mPassbyBins.GetLength())
+            return lp->mPassbyBins[luIndex];
         else
-            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
+            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
     }
 
-    // X360 @0x82682120: ReverbSettings. length = GetLength(mpAttributeData+0x178);
-    //   element = mpAttributeData + 24*(luIndex+16)  [addi r11,idx,0x10 before the *24].
+    // DWARF burnoutglobaldata.h:221, ARTIST 0x82682120.
     inline const RefSpec& burnoutglobaldata::ReverbSettings(u32 luIndex) const
     {
-        u8* lpData = static_cast<u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x178)->GetLength())
-            return *reinterpret_cast<const RefSpec*>(lpData + (luIndex + 16u) * 0x18u);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_ReverbSettings.GetLength())
+            return lp->ReverbSettings[luIndex];
         else
-            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
+            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
     }
 
-    // X360 @0x82682188: ShiftPatterns. length = GetLength(mpAttributeData);
-    //   element = mpAttributeData + 24*luIndex + 8.
-    inline const RefSpec& burnoutglobaldata::ShiftPatterns(u32 luIndex) const
-    {
-        u8* lpData = static_cast<u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-            return *reinterpret_cast<const RefSpec*>(lpData + luIndex * 0x18u + 8);
-        else
-            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
-    }
-
-    // DWARF burnoutglobaldata.h:264 `RefSpec mPresentationActions` (the _LayoutStruct member after
-    // StreamSettings / StreamMappings / SpeechData, +0x4D0). PresentationEffect::Attach @ ARTIST
-    // 0x8269E2F8 loads only its collection key (`ld r4, 0x4d8(r11)`, the RefSpec's second qword) and
-    // hands it to presentationactionlist::ChangeWithDefault(Key), which supplies the class key itself.
-    inline const RefSpec& burnoutglobaldata::mPresentationActions() const
-    {
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x4D0u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::StreamSettings() const
-    {
-        // StreamingEffect::Attach @ ARTIST 0x826EE8D0 (an IDA export hole; read
-        // from the image with ppcdis) hands Attrib::Instance::ChangeWithDefault
-        // the address <BurnoutGlobalData layout> + 0x440:
-        //     lwz  r11, 0x28(r31)        ; mpLogicModule
-        //     lwzx r11, r11, 0x1350C     ; mBurnoutGlobalData.mpAttributeData
-        //     addi r4,  r11, 0x440       ; -> ChangeWithDefault(&mStreamSettings, r4)
-        // The DecFIGS _LayoutStruct order is `RefSpec StreamSettings; RefSpec
-        // StreamMappings;` -- one 0x18 stride before StreamMappings (+0x458).
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x440u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::StreamMappings() const
-    {
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x458u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::SpeechData() const
-    {
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x470u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::WorldEmitterList() const
-    {
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x488u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::InAirCrashBin() const
-    {
-        // InAirEffect::Attach @ ARTIST 0x826F46F8 reads the RefSpec at the
-        // BurnoutGlobalData layout's fixed +0x4E8 slot.
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x4E8u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::GlobalEngineData() const
-    {
-        // Brn3DEffectControl::Prepare @ ARTIST 0x82696870 reads this RefSpec.
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x518u);
-    }
-
-    inline const RefSpec& burnoutglobaldata::HudMessages() const
-    {
-        // HUDEffect::Attach @ ARTIST 0x8269C3C8 hands
-        // Attrib::Instance::ChangeWithDefault the address
-        // <BurnoutGlobalData layout> + 1280 (0x500) -- the mHudMessages RefSpec,
-        // which sits one 0x18 stride after mInAirCrashBin (0x4E8) and one before
-        // mGlobalEngineData (0x518) in the DWARF _LayoutStruct order.
-        return *reinterpret_cast<const RefSpec*>(
-            static_cast<const u8*>(mpAttributeData) + 0x500u);
-    }
-
-    inline u64 burnoutglobaldata::CollisionCrashBinListKey() const
-    {
-        // CollisionStateManager::Prepare @ ARTIST 0x826F8B78 loads the
-        // collection key from the global layout's +0x538 slot.
-        return *reinterpret_cast<const u64*>(
-            static_cast<const u8*>(mpAttributeData) + 0x538u);
-    }
-
-    inline u64 burnoutglobaldata::PropsCrashBinListKey() const
-    {
-        // Same call stages the props-crash list key from +0x4C0.
-        return *reinterpret_cast<const u64*>(
-            static_cast<const u8*>(mpAttributeData) + 0x4C0u);
-    }
-
-    inline u64 burnoutglobaldata::PropToMaterialMappingsKey() const
-    {
-        // Same call stages the prop-material mapping key from +0x4A8.
-        return *reinterpret_cast<const u64*>(
-            static_cast<const u8*>(mpAttributeData) + 0x4A8u);
-    }
-
+    // DWARF burnoutglobaldata.h:236, ARTIST 0x82683954..0x82683978: the in-range arm falls through.
     inline const RefSpec& burnoutglobaldata::SampleTags(u32 luIndex) const
     {
-        // SoundLogicModule::GetSampleTags @ ARTIST 0x82683900: five RefSpecs,
-        // variable-array header at +0xF8 and first 24-byte entry at +0x100.
-        // The index assert (leSampleTags < SampleTagCount) is SoundLogicModule::GetSampleTags's: ARTIST fires it
-        // once in that function (0x82683900, source line 2263 of BrnSoundLogicModule.cpp), not inside the accessor.
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        // ARTIST 0x82683954..0x82683978: the in-range arm falls through (`bge` to the default arm), the array's usual
-        // generated shape: index < length -> element, otherwise the default data area.
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x0F8u)->GetLength())
-            return *reinterpret_cast<const RefSpec*>(lpData + 0x100u + luIndex * sizeof(RefSpec)); // serialized AttribSys array
-        return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_SampleTags.GetLength())
+            return lp->SampleTags[luIndex];
+        else
+            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
+    }
+
+    // DWARF burnoutglobaldata.h:824, ARTIST 0x82682188.
+    inline const RefSpec& burnoutglobaldata::ShiftPatterns(u32 luIndex) const
+    {
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_ShiftPatterns.GetLength())
+            return lp->ShiftPatterns[luIndex];
+        else
+            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
     }
 
     inline void burnoutglobaldata::ChangeWithDefault(u64 luCollectionKey)

@@ -20,24 +20,16 @@ namespace Gen
     class propscrashbinlist : private Instance
     {
     public:
-        // The vault's serialized layout retains 32-bit text pointer slots.
-        // DecFIGS propscrashbinlist.h:99..104; ARTIST 0x826887D0..E4 reads
-        // names at +0x3D0 with four-byte stride. RefSpec remains 24 bytes.
-        struct SerializedLayout
+        // DWARF propscrashbinlist.h:99..:104, the class's layout: 0x4D8 bytes, as the constructor's default data area.
+        struct _LayoutStruct
         {
-            Private mArrayCrashBins;
-            RefSpec mCrashBins[40];
-            Private mArrayMaterialNames;
-            u32 mMaterialNamePointers[64];
-            s32 mNumCrashBins;
+            Private     _Array_CrashBins;         // +0x000
+            RefSpec     CrashBins[40];            // +0x008
+            Private     _Array_mMaterialNames;    // +0x3C8
+            const char* mMaterialNames[64];       // +0x3D0
+            s32         mNumCrashBins;            // +0x4D0
         };
-        CGS_STATIC_ASSERT((sizeof(SerializedLayout) == 0x4D8), "propscrashbinlist serialized layout");
-
-        const char* mMaterialNames(u32 luIndex) const
-        {
-            const SerializedLayout& lrData = *static_cast<const SerializedLayout*>(mpAttributeData);
-            return reinterpret_cast<const char*>(static_cast<uintptr_t>(lrData.mMaterialNamePointers[luIndex]));
-        }
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x4D8), "propscrashbinlist layout 0x4D8 bytes");
 
         static const u64 KU_CLASS_KEY = 0x963577B14F10D01Full;
         explicit propscrashbinlist(Collection* lpCollection = 0, void* lpOwner = 0);
@@ -51,30 +43,19 @@ namespace Gen
             Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
-        // GROWN for BrnSound::Logic::Collision::BinLookupCache::Build<propscrashbinlist,
-        // propscrashbin> @0x826A8710 (the crash-bin cache builder reads these two inlined
-        // accessors off the list). Both are generated Instance accessors the X360 build
-        // inlines away at the call site, so neither is its own ledger function; their
-        // bodies are the raw data-area loads the Build leaf performs.
-
-        // Live crash-bin count. X360: *(u32*)(mpAttributeData + 0x4D0) -- the scalar
-        // count field at the tail of the list's 0x4D8-byte data area. This is the value
-        // the Build assert names `lList.mNumCrashBins()`.
-        s32 mNumCrashBins() const    // DWARF propscrashbinlist.h: the Int32 member
-        {
-            return *reinterpret_cast<const s32*>(
-                reinterpret_cast<const u8*>(mpAttributeData) + 0x4D0);
-        }
-
-        // DWARF `const RefSpec & CrashBins(unsigned int) const` (h:138): past the end it reads the shared default area.
+        // DWARF :75. Past the end it reads the shared default data area.
         const RefSpec& CrashBins(u32 luIndex) const
         {
-            const u8* lp = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lp)->GetLength())
-                return reinterpret_cast<const RefSpec*>(lp + 8u)[luIndex];
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            if (luIndex < lp->_Array_CrashBins.GetLength())
+                return lp->CrashBins[luIndex];
             else
                 return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
         }
+        // DWARF :83. ARTIST reads the element without a length test (Debug_GetMaterialName 0x826887D0..0x826887E4).
+        const char* const& mMaterialNames(u32 luIndex) const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mMaterialNames[luIndex]; }
+        // DWARF :91, the Int32 member.
+        const s32& mNumCrashBins() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mNumCrashBins; }
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::propscrashbinlist,

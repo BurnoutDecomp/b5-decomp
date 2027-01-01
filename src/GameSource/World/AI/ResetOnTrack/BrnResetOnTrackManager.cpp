@@ -1420,7 +1420,13 @@ bool ResetOnTrackManager::ScanForwardsAndAlongJunction(ResetData* lpResetData)
         const AISection* lpNeighbourAISection =
             mpAISectionData->GetAISection(lpJunctionSection->GetPortal(static_cast<u8>(liPortal))->GetLinkSectionIndex());
 
-        if (lpNeighbourAISection == lpEntrySection || lpNeighbourAISection->IsShortcut())
+        // Two statements: PS3 :1933 and :1939.
+        if (lpNeighbourAISection == lpEntrySection)
+        {
+            continue;
+        }
+
+        if (lpNeighbourAISection->IsShortcut())
         {
             continue;
         }

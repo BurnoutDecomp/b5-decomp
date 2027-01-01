@@ -8,12 +8,8 @@
 //   Attrib::Gen::sampletags::LastIndices  @ 0x82682B28  (len hdr +0x88, element (i+0x48)*2)
 //   Attrib::Gen::sampletags::Volumes      @ 0x82682B88  (len hdr +0,    element (i+2)*4)
 //
-// Each accessor reads the variable-length array's element count via
-// Attrib::Private::GetLength() over the length-prefixed sub-block at a per-array byte
-// offset into the instance data (mpAttributeData, Instance +4), and returns either the
-// element at the attested stride or the shared zeroed DefaultDataArea fallback (X360-
-// faithful: the generated accessor never returns nullptr). Element field layout is not
-// attested — only the strides. Derives from Attrib::Instance.
+// Each accessor is the generated bounds-checked idiom over the array's Private header: the element, or the
+// shared zeroed default data area. Derives from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "GameSource/AttribSys/Generated/attrib_private.h"   // Attrib::Private (canonical)
 
@@ -24,6 +20,18 @@ namespace Gen
     class sampletags : private Instance
     {
     public:
+        // DWARF sampletags.h:100..:106, the class's layout (offsets: ARTIST 0x82682B88 / 0x82682B28 / 0x82682AC8).
+        struct _LayoutStruct
+        {
+            Private _Array_Volumes;         // +0x000
+            f32     Volumes[32];            // +0x008
+            Private _Array_LastIndices;     // +0x088
+            s16     LastIndices[32];        // +0x090
+            Private _Array_FirstIndices;    // +0x0D0
+            s16     FirstIndices[32];       // +0x0D8
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x118), "sampletags layout 0x118 bytes");
+
         explicit sampletags(Collection* lpCollection = 0, void* lpOwner = 0);
         explicit sampletags(const RefSpec& lrRefSpec, void* lpOwner = 0)
             : Instance(lrRefSpec, lpOwner)
@@ -58,38 +66,34 @@ namespace Gen
             mpAttributeData = DefaultDataArea(0x118u);
     }
 
-    // X360 @0x82682AC8: length = GetLength(mpAttributeData+0xD0); in range ->
-    // mpAttributeData + 2*(luIndex+108) [= +0xD8 + 2*luIndex]; else DefaultDataArea(2).
+    // ARTIST 0x82682AC8.
     inline const s16& sampletags::FirstIndices(unsigned int luIndex) const
     {
-        u8* lpData = static_cast<u8*>(GetLayoutPointer());
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0xD0)->GetLength())
-            return *reinterpret_cast<const s16*>(lpData + 2 * (luIndex + 108));
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_FirstIndices.GetLength())
+            return lp->FirstIndices[luIndex];
         else
-            return *static_cast<const s16*>(DefaultDataArea(2u));
+            return *static_cast<const s16*>(DefaultDataArea(sizeof(s16)));
     }
 
-    // X360 @0x82682B28: length = GetLength(mpAttributeData+0x88); in range -> element at
-    // byte offset (luIndex+0x48)*2 [= +0x90 + 2*luIndex]; else the shared 2-byte default.
-    // The x2 stride applies to the WHOLE (index+0x48): element 0 sits at 0x90, not 0x48.
+    // ARTIST 0x82682B28.
     inline const s16& sampletags::LastIndices(unsigned int luIndex) const
     {
-        u8* lpData = static_cast<u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x88)->GetLength())
-            return *reinterpret_cast<const s16*>(lpData + (luIndex + 0x48) * 2);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_LastIndices.GetLength())
+            return lp->LastIndices[luIndex];
         else
-            return *static_cast<const s16*>(DefaultDataArea(2u));
+            return *static_cast<const s16*>(DefaultDataArea(sizeof(s16)));
     }
 
-    // X360 @0x82682B88: length = GetLength(mpAttributeData+0); in range -> mpAttributeData
-    // + 4*(luIndex+2) [= +8 + 4*luIndex]; else DefaultDataArea(4).
+    // ARTIST 0x82682B88.
     inline const f32& sampletags::Volumes(unsigned int luIndex) const
     {
-        u8* lpData = static_cast<u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-            return *reinterpret_cast<const f32*>(lpData + 4 * (luIndex + 2));
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_Volumes.GetLength())
+            return lp->Volumes[luIndex];
         else
-            return *static_cast<const f32*>(DefaultDataArea(4u));
+            return *static_cast<const f32*>(DefaultDataArea(sizeof(f32)));
     }
 }
 }

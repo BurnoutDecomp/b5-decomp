@@ -23,6 +23,30 @@ namespace Gen
     class presentationactionlist : private Instance
     {
     public:
+        // DWARF presentationactionlist.h:148..:165, the class's layout, each array behind its Private header. The offsets
+        // are ARTIST's (CalculateDataOffsets 0x82687E04 / 0x82687E4C, Resolve 0x82687990), 0x1D48 bytes in all.
+        struct _LayoutStruct
+        {
+            Private _Array_ScreenIds;              // +0x0000
+            s64     ScreenIds[256];                // +0x0008
+            Private _Array_CustomStringIds;        // +0x0808
+            s64     CustomStringIds[256];          // +0x0810
+            Private _Array_ContentSpecNames;       // +0x1010
+            u32     ContentSpecNames[256];         // +0x1018
+            Private _Array_Actions;                // +0x1418
+            AttribSys::Enums::PresentationAction::PresentationAction Actions[256];   // +0x1420
+            Private _Array_SpliceIndicies;         // +0x1820
+            u16     SpliceIndicies[256];           // +0x1828
+            Private _Array_MixerOutputs;           // +0x1A28
+            u8      MixerOutputs[256];             // +0x1A30
+            Private _Array_ChokeGroups;            // +0x1B30
+            u8      ChokeGroups[256];              // +0x1B38
+            Private _Array_Behaviours;             // +0x1C38
+            u8      Behaviours[256];               // +0x1C40
+            u16     NumOfActions;                  // +0x1D40
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x1D48), "presentationactionlist layout 0x1D48 bytes");
+
         explicit presentationactionlist(Collection* lpCollection = 0, void* lpOwner = 0);
         explicit presentationactionlist(const RefSpec& lrRefSpec, void* lpOwner = 0)
             : Instance(lrRefSpec, lpOwner) {}
@@ -82,90 +106,85 @@ namespace Gen
 
     inline u32 presentationactionlist::Num_Actions() const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        return reinterpret_cast<const Private*>(lpData + 0x1418u)->GetLength();
+        return static_cast<const _LayoutStruct*>(GetLayoutPointer())->_Array_Actions.GetLength();
     }
 
     inline const u16& presentationactionlist::NumOfActions() const
     {
-        return *reinterpret_cast<const u16*>(static_cast<const u8*>(mpAttributeData) + 0x1D40u);
+        return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumOfActions;
     }
 
-    // ARTIST CalculateDataOffsets 0x82687E4C..0x82687E70: GetLength(+0x1418), `cmplw index, length`,
-    // element = data + 0x1420 + 4 * index, else Attrib::DefaultDataArea(4).
-    inline const AttribSys::Enums::PresentationAction::PresentationAction&
-    presentationactionlist::Actions(u32 luIndex) const
+    // ARTIST CalculateDataOffsets 0x82687E4C..0x82687E70: the in-range arm falls through.
+    inline const AttribSys::Enums::PresentationAction::PresentationAction& presentationactionlist::Actions(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1418u)->GetLength())
-            return *reinterpret_cast<const AttribSys::Enums::PresentationAction::PresentationAction*>(
-                lpData + 0x1420u + luIndex * 4u);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_Actions.GetLength())
+            return lp->Actions[luIndex];
         else
-            return *static_cast<const AttribSys::Enums::PresentationAction::PresentationAction*>(
-                DefaultDataArea(4u));
+            return *static_cast<const AttribSys::Enums::PresentationAction::PresentationAction*>(DefaultDataArea(sizeof(AttribSys::Enums::PresentationAction::PresentationAction)));
     }
 
     inline const s64& presentationactionlist::ScreenIds(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-            return *reinterpret_cast<const s64*>(lpData + 0x8u + luIndex * 8u);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_ScreenIds.GetLength())
+            return lp->ScreenIds[luIndex];
         else
-            return *static_cast<const s64*>(DefaultDataArea(8u));
+            return *static_cast<const s64*>(DefaultDataArea(sizeof(s64)));
     }
 
     inline const s64& presentationactionlist::CustomStringIds(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x808u)->GetLength())
-            return *reinterpret_cast<const s64*>(lpData + 0x810u + luIndex * 8u);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_CustomStringIds.GetLength())
+            return lp->CustomStringIds[luIndex];
         else
-            return *static_cast<const s64*>(DefaultDataArea(8u));
+            return *static_cast<const s64*>(DefaultDataArea(sizeof(s64)));
     }
 
     inline const u32& presentationactionlist::ContentSpecNames(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1010u)->GetLength())
-            return *reinterpret_cast<const u32*>(lpData + 4u * (luIndex + 1030u));
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_ContentSpecNames.GetLength())
+            return lp->ContentSpecNames[luIndex];
         else
-            return *static_cast<const u32*>(DefaultDataArea(4u));
+            return *static_cast<const u32*>(DefaultDataArea(sizeof(u32)));
     }
 
     inline const u16& presentationactionlist::SpliceIndicies(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1820u)->GetLength())
-            return *reinterpret_cast<const u16*>(lpData + 2u * (luIndex + 3092u));
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_SpliceIndicies.GetLength())
+            return lp->SpliceIndicies[luIndex];
         else
-            return *static_cast<const u16*>(DefaultDataArea(2u));
+            return *static_cast<const u16*>(DefaultDataArea(sizeof(u16)));
     }
 
     inline const u8& presentationactionlist::MixerOutputs(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1A28u)->GetLength())
-            return *reinterpret_cast<const u8*>(lpData + 0x1A30u + luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_MixerOutputs.GetLength())
+            return lp->MixerOutputs[luIndex];
         else
-            return *static_cast<const u8*>(DefaultDataArea(1u));
+            return *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
     }
 
     inline const u8& presentationactionlist::ChokeGroups(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1B30u)->GetLength())
-            return *reinterpret_cast<const u8*>(lpData + 0x1B38u + luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_ChokeGroups.GetLength())
+            return lp->ChokeGroups[luIndex];
         else
-            return *static_cast<const u8*>(DefaultDataArea(1u));
+            return *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
     }
 
     inline const u8& presentationactionlist::Behaviours(u32 luIndex) const
     {
-        const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1C38u)->GetLength())
-            return *reinterpret_cast<const u8*>(lpData + 0x1C40u + luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_Behaviours.GetLength())
+            return lp->Behaviours[luIndex];
         else
-            return *static_cast<const u8*>(DefaultDataArea(1u));
+            return *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
     }
 }
 }

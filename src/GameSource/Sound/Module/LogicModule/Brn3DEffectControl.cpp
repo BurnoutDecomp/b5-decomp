@@ -67,7 +67,7 @@ bool Brn3DEffectControl::Prepare(CgsSound::Logic::State* apState)
     mDrawSphere.Construct();
     BrnSound::Module::SoundLogicModule* lSoundLogic =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    mEngineDataAtrib.ChangeWithDefault(lSoundLogic->GetGlobalData().GlobalEngineData());
+    mEngineDataAtrib.ChangeWithDefault(lSoundLogic->GetGlobalData().mGlobalEngineData());
     return true;
 }
 

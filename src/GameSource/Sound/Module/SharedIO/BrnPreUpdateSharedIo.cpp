@@ -46,7 +46,7 @@ namespace Io
         CGS_ASSERT_AT(0 != mGlobalDataKey, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 135);   // cpp:135
 
         Attrib::Gen::burnoutglobaldata lGlobalData(mGlobalDataKey, 0);
-        Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);
+        Attrib::Gen::songlist lSongList(lGlobalData.EaTrax(), 0);
 
         // `lwz r31, 0x968(r11)` on the songlist's attribute data == songlist::NumSongs.
         return lSongList.NumSongs();
@@ -62,7 +62,7 @@ namespace Io
         CGS_ASSERT_AT(0 != mGlobalDataKey, "0 != mGlobalDataKey", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 181);   // cpp:181
 
         Attrib::Gen::burnoutglobaldata lGlobalData(mGlobalDataKey, 0);
-        Attrib::Gen::songlist lSongList(lGlobalData.SongList(), 0);
+        Attrib::Gen::songlist lSongList(lGlobalData.EaTrax(), 0);
 
         CGS_ASSERT_AT(liSongIndex < lSongList.NumSongs(),
                    "liSongIndex < lSongList.NumSongs()", CGS_ARTIST_BRNPREUPDATESHAREDIO_FILE, 190);         // cpp:190

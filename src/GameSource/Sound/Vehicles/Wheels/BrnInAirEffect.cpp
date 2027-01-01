@@ -224,7 +224,7 @@ bool InAirEffect::Attach()
             ->GetEnvironment().GetStateManager(5));
     CGS_ASSERT_AT(mpCollisionMgr, "mpCollisionMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 815);
     mBin.ChangeWithDefault(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
-                               ->GetGlobalData().InAirCrashBin());
+                               ->GetGlobalData().mInAirCrashBin());
     CGS_ASSERT_AT(mBin.mNumCollisionsMedium() > 0,
                "mBin.mNumCollisionsMedium() > 0", CGS_ARTIST_BRNINAIREFFECT_FILE, 818);
 

@@ -32,28 +32,33 @@ namespace Gen
             Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
-        const u32& MappingCount() const
+        // DWARF proptomaterialmappings.h:99..:104, the class's layout. Offsets: ARTIST CollisionStateManager::
+        // BuildPropToMaterialTable (the count at +0x1008, 0x826BF10C / 0x826BF120 the second array's header and bytes).
+        struct _LayoutStruct
         {
-            return *reinterpret_cast<const u32*>(static_cast<const u8*>(mpAttributeData) + 0x1008u);
-        }
+            Private _Array_CgsIds;             // +0x0000
+            s64     CgsIds[512];               // +0x0008
+            s32     MappingCount;              // +0x1008
+            Private _Array_MaterialIndices;    // +0x100C
+            u8      MaterialIndices[512];      // +0x1014
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x1218), "proptomaterialmappings layout 0x1218 bytes");
 
-        // Past the end both accessors read the shared default data area (ARTIST CollisionStateManager::
-        // BuildPropToMaterialTable 0x826BF038 / 0x826BF128). The index array's header is at +0x100C, its bytes at +0x1014
-        // (0x826BF10C, 0x826BF120).
-        const u64& CgsIds(u32 luIndex) const
+        // DWARF :75, :83, :90. Past the end the arrays read the shared default data area (0x826BF038 / 0x826BF128).
+        const s64& CgsIds(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-                return reinterpret_cast<const u64*>(lpData + 8u)[luIndex];
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            if (luIndex < lp->_Array_CgsIds.GetLength())
+                return lp->CgsIds[luIndex];
             else
-                return *static_cast<const u64*>(DefaultDataArea(sizeof(u64)));
+                return *static_cast<const s64*>(DefaultDataArea(sizeof(s64)));
         }
-
+        const s32& MappingCount() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MappingCount; }
         const u8& MaterialIndices(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData + 0x100Cu)->GetLength())
-                return lpData[0x1014u + luIndex];
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            if (luIndex < lp->_Array_MaterialIndices.GetLength())
+                return lp->MaterialIndices[luIndex];
             else
                 return *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
         }

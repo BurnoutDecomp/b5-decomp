@@ -378,9 +378,9 @@ bool CollisionStateManager::Prepare()
         // PS3 BrnCollisionStateManager.cpp:418: one statement through BrnStateManager::GetBrnLogicModule (no named
         // locals: DWARF lists only i, lbBanksLoaded and liId for this function); ARTIST 0x826F8BD4 reads the module (+0x2C)
         // and the global-data slot (+0x1350C) without an assert.
-        SetCollisionBinList(GetBrnLogicModule()->GetGlobalData().CollisionCrashBinListKey(),
-                            GetBrnLogicModule()->GetGlobalData().PropsCrashBinListKey(),
-                            GetBrnLogicModule()->GetGlobalData().PropToMaterialMappingsKey());
+        SetCollisionBinList(GetBrnLogicModule()->GetGlobalData().mCollisionBinList().GetCollectionKey(),
+                            GetBrnLogicModule()->GetGlobalData().mPropsCollisionBinList().GetCollectionKey(),
+                            GetBrnLogicModule()->GetGlobalData().mPropToMaterialMappings().GetCollectionKey());
         LoadAsset("Sound\\Splicer\\CollisionSpliceBank.bundle",
                   "CollisionSpliceBank", ResourceRegistrar::E_DATA);
         LoadAsset("SOUND\\AEMS\\SCRAPEPATCHBANK.BUNDLE", 0,
@@ -651,7 +651,7 @@ void CollisionStateManager::BuildPropToMaterialTable()
                   "(uint32_t)mPropMaterialMappings.MappingCount() < BrnPhysics::Props::KU_MAX_PROP_TYPES",
                   KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3429);
 
-    for (s32 i = 0; i < static_cast<s32>(mPropMaterialMappings.MappingCount()); ++i)
+    for (s32 i = 0; i < mPropMaterialMappings.MappingCount(); ++i)
     {
         for (u32 j = 0; j < lpPhysics->GetNumberOfPropTypes(); ++j)
         {
@@ -680,7 +680,7 @@ void CollisionStateManager::BuildPropToMaterialTable()
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         *CgsDev::Log::gpDebugPrint << "[CollisionStateMgr]: - Resolved " << luReslovedCount << " prop mappings, out of "
-                                   << lpPhysics->GetNumberOfPropTypes() << " and " << static_cast<s32>(mPropMaterialMappings.MappingCount())
+                                   << lpPhysics->GetNumberOfPropTypes() << " and " << mPropMaterialMappings.MappingCount()
                                    << " audio materials.\n";
 }
 

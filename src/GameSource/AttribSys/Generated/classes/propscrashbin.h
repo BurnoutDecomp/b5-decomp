@@ -119,8 +119,6 @@
 #include "BrnCommonTypes.h"
 #include "GameSource/AttribSys/Enums/eCollisionMixerSliders.h"
 
-#include <cstring>
-
 namespace Attrib
 {
 namespace Gen
@@ -147,18 +145,39 @@ namespace Gen
         // @0x826A87CC, which is this class's DefaultDataArea size.
         static const u32 KU_LAYOUT_SIZE = 0x190u;
 
-        // ---- the X360 layout-block offsets (DATA-format; they do NOT widen) ---------
-        static const u32 KU_OFFSET_MATERIAL_B          = 0x38u;
-        static const u32 KU_OFFSET_MATERIAL_A          = 0x40u;
-        static const u32 KU_OFFSET_ARRAY_SMALL_HEADER  = 0x48u;
-        static const u32 KU_OFFSET_ARRAY_SMALL         = 0x50u;
-        static const u32 KU_OFFSET_ARRAY_MEDIUM_HEADER = 0xA0u;
-        static const u32 KU_OFFSET_ARRAY_MEDIUM        = 0xA8u;
-        static const u32 KU_OFFSET_ARRAY_LARGE_HEADER  = 0xF8u;
-        static const u32 KU_OFFSET_ARRAY_LARGE         = 0x100u;
-        static const u32 KU_OFFSET_NUM_SMALL           = 0x160u;
-        static const u32 KU_OFFSET_NUM_MEDIUM          = 0x164u;
-        static const u32 KU_OFFSET_NUM_LARGE           = 0x168u;
+        // DWARF propscrashbin.h:248..:275, the class's layout: 0x190 bytes. ARTIST BinLookupCache::Build reads the material pair at
+        // +0x40 / +0x38 (0x826A86C4 / 0x826A86D0); the array accessors stand at 0x82682DF8.. and 0x82682F28..0x82683058.
+        struct _LayoutStruct
+        {
+            Vector3     Volumes;                            // +0x000
+            Vector3     Pitch;                              // +0x010
+            Vector3     IntensityThreshold;                 // +0x020
+            const char* mSpliceBankAsset;                   // +0x030
+            u64         mMaterialB;                         // +0x038
+            u64         mMaterialA;                         // +0x040
+            Private     _Array_mCollisionsSmall;            // +0x048
+            s32         mCollisionsSmall[20];               // +0x050
+            Private     _Array_mCollisionsMedium;           // +0x0A0
+            s32         mCollisionsMedium[20];              // +0x0A8
+            Private     _Array_mCollisionsLarge;            // +0x0F8
+            s32         mCollisionsLarge[20];               // +0x100
+            f32         Priority;                           // +0x150
+            f32         PhysicsImpulseNormalization_MIN;    // +0x154
+            f32         PhysicsImpulseNormalization_MAX;    // +0x158
+            u32         mOrientation;                       // +0x15C
+            s32         mNumCollisionsSmall;                // +0x160
+            s32         mNumCollisionsMedium;               // +0x164
+            s32         mNumCollisionsLarge;                // +0x168
+            AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders MixerSlider;   // +0x16C
+            u32         mImpactTime;                        // +0x170
+            u32         mGameModes;                         // +0x174
+            u32         mFatalityFlag;                      // +0x178
+            u32         mCameras;                           // +0x17C
+            u32         mAction;                            // +0x180
+            f32         DistanceFactor_Min;                 // +0x184
+            f32         DistanceFactor_Max;                 // +0x188
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x190), "propscrashbin layout 0x190 bytes");
 
         // The by-key overload used by GetRandomSampleID. The generated constructor
         // resolves this class's collection and then applies its 0x190-byte default
@@ -212,61 +231,28 @@ namespace Gen
         const s32& mCollisionsLarge(u32 luIndex) const;   // @0x82682F28
         const s32& mNumCollisionsSmall() const;           // @0x82683058
 
-        // ------------------------------------------------------------------------
-        // ICF-FOLDED TWINS (see the ICF note in the banner). These two are declared by
-        // the generated class (DWARF propscrashbin.h:184 / :177) and the propscrashbin
-        // code path really does call them -- but the body the X360 image carries is
-        // shared with crashbin and is named under crashbin, so they are not propscrashbin
-        // ledger functions. The slot offsets are read from those very bodies
-        // (@0x8268304C / @0x82682F1C), i.e. from the code the propscrashbin path invokes.
-        // ------------------------------------------------------------------------
-        const s32& mNumCollisionsMedium() const { return ScalarAt(KU_OFFSET_NUM_MEDIUM); }
-        const s32& mNumCollisionsLarge()  const { return ScalarAt(KU_OFFSET_NUM_LARGE); }
-
-        // ------------------------------------------------------------------------
-        // GROWN for BrnSound::Logic::Collision::BinLookupCache::Build<propscrashbinlist,
-        // propscrashbin> @0x826A8710. That leaf reads these two qwords out of every
-        // resolved bin's layout block with `ld r10,0x40(r11)` / `ld r11,0x38(r11)` and
-        // stores them into its cache entry (0x40 first, into entry+0x00; 0x38 second,
-        // into entry+0x08) -- i.e. the generated accessors DWARF declares at
-        // propscrashbin.h:163 / :170, inlined at the call site. The bin's material pair
-        // is what the cache is a lookup on.
-        // ------------------------------------------------------------------------
-        const u64& mMaterialA() const
-        {
-            return *reinterpret_cast<const u64*>(LayoutBytes() + KU_OFFSET_MATERIAL_A);
-        }
-        const u64& mMaterialB() const
-        {
-            return *reinterpret_cast<const u64*>(LayoutBytes() + KU_OFFSET_MATERIAL_B);
-        }
-
-        const Vector3& Volumes() const { return VectorAt(0x000u); }
-        const Vector3& Pitch() const { return VectorAt(0x010u); }
-        const Vector3& IntensityThreshold() const { return VectorAt(0x020u); }
-        // DWARF propscrashbin.h:205 `const Text & mSpliceBankAsset() const`: the slot by reference, so a stream site loads the pointer
-        // at the point of use (ARTIST 0x826A0838 `lwz r4, 0x30(r31)`).
-        const char* const& mSpliceBankAsset() const { return TextAt(0x030u); }
-        // DWARF crashbin.h / propscrashbin.h declare every scalar accessor as `const T& name() const` (the generated
-        // class returns the slot by reference): ARTIST's stream sites load the field at the point of use.
-        const f32& Priority() const { return FloatAt(0x150u); }
-        const f32& PhysicsImpulseNormalization_MIN() const { return FloatAt(0x154u); }
-        const f32& PhysicsImpulseNormalization_MAX() const { return FloatAt(0x158u); }
-        const u32& mOrientation() const { return DwordAt(0x15Cu); }
-        // DWARF crashbin.h:511 / propscrashbin.h:511: `const eCollisionMixerSliders& MixerSlider() const`,
-        // read straight from the layout (ARTIST `lwz r11, 0x16C(r11)`, BinLookupCache's sibling InitWork).
-        const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders& MixerSlider() const
-        {
-            return *reinterpret_cast<const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders*>(
-                LayoutBytes() + 0x16Cu);
-        }
-        const u32& mImpactTime() const { return DwordAt(0x170u); }
-        const u32& mGameModes() const { return DwordAt(0x174u); }
-        const u32& mFatalityFlag() const { return DwordAt(0x178u); }
-        const u32& mCameras() const { return DwordAt(0x17Cu); }
-        const u32& mAction() const { return DwordAt(0x180u); }
-        const f32& DistanceFactor_Min() const { return FloatAt(0x184u); }
-        const f32& DistanceFactor_Max() const { return FloatAt(0x188u); }
+        // mNumCollisionsMedium and mNumCollisionsLarge are called through crashbin's folded copies (0x8268304C / 0x82682F1C).
+        // The generated accessors (DWARF line behind each): the slot by reference, so that a caller loads it at the point of use.
+        const f32& DistanceFactor_Max() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DistanceFactor_Max; }   // :76
+        const f32& DistanceFactor_Min() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->DistanceFactor_Min; }   // :83
+        const Vector3& IntensityThreshold() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->IntensityThreshold; }   // :90
+        const u32& mAction() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mAction; }   // :97
+        const u32& mCameras() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mCameras; }   // :104
+        const u32& mFatalityFlag() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mFatalityFlag; }   // :135
+        const u32& mGameModes() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mGameModes; }   // :142
+        const u32& mImpactTime() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mImpactTime; }   // :149
+        const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders& MixerSlider() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->MixerSlider; }   // :156
+        const u64& mMaterialA() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mMaterialA; }   // :163
+        const u64& mMaterialB() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mMaterialB; }   // :170
+        const s32& mNumCollisionsLarge() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mNumCollisionsLarge; }   // :177
+        const s32& mNumCollisionsMedium() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mNumCollisionsMedium; }   // :184
+        const u32& mOrientation() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mOrientation; }   // :198
+        const char* const& mSpliceBankAsset() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mSpliceBankAsset; }   // :205
+        const f32& PhysicsImpulseNormalization_MAX() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsImpulseNormalization_MAX; }   // :212
+        const f32& PhysicsImpulseNormalization_MIN() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->PhysicsImpulseNormalization_MIN; }   // :219
+        const Vector3& Pitch() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Pitch; }   // :226
+        const f32& Priority() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Priority; }   // :233
+        const Vector3& Volumes() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->Volumes; }   // :240
 
         // The base's validity test, re-exported past the private inheritance (same
         // using-declaration precedent as boostparamsasset.h:213 / shotgroup.h). It is the
@@ -274,54 +260,6 @@ namespace Gen
         // @0x82703A78 (`lwz r11,0(instance) ; cmplwi r11,0` == mpCollection != 0).
         using Instance::IsValid;
 
-    private:
-        // The resolved layout block. Console `lwz rN, 4(this)`; on the host the same
-        // member sits at instance+0x08, which is why it is reached through the accessor.
-        const u8* LayoutBytes() const
-        {
-            return static_cast<const u8*>(GetLayoutPointer());
-        }
-
-        const u32& DwordAt(u32 luOffset) const
-        {
-            return *reinterpret_cast<const u32*>(LayoutBytes() + luOffset);
-        }
-
-        const f32& FloatAt(u32 luOffset) const
-        {
-            return *reinterpret_cast<const f32*>(LayoutBytes() + luOffset);
-        }
-
-        const Vector3& VectorAt(u32 luOffset) const
-        {
-            return *reinterpret_cast<const Vector3*>(LayoutBytes() + luOffset);
-        }
-
-        const char* const& TextAt(u32 luOffset) const
-        {
-            return *reinterpret_cast<const char* const*>(LayoutBytes() + luOffset);
-        }
-
-        // A 4-byte scalar attribute slot.
-        const s32& ScalarAt(u32 luOffset) const
-        {
-            return *reinterpret_cast<const s32*>(LayoutBytes() + luOffset);
-        }
-
-        // One element of an Int32 array attribute: bounds-check luIndex (unsigned --
-        // the asm compares with `cmplw`) against the live count in the array's 8-byte
-        // Attrib::Private header, then index the payload; on overflow hand back the
-        // shared 4-byte default block, exactly as the three bodies do.
-        const s32& ArrayElementAt(u32 luHeaderOffset, u32 luElementsOffset, u32 luIndex) const
-        {
-            const u8* lpLayout = LayoutBytes();
-            const Private* lpHeader =
-                reinterpret_cast<const Private*>(lpLayout + luHeaderOffset);
-            if (luIndex < lpHeader->GetLength())
-                return reinterpret_cast<const s32*>(lpLayout + luElementsOffset)[luIndex];
-            else
-                return *static_cast<const s32*>(DefaultDataArea(4u));
-        }
     };
 
     // ----------------------------------------------------------------------------
@@ -333,22 +271,34 @@ namespace Gen
     // definitions in the crashbin / iceanim / propscrashbinlist siblings.
     // ----------------------------------------------------------------------------
 
-    // @0x82682FE8 -- sample id [luIndex] of the SMALL-collision bin list.
+    // @0x82682FE8
     inline const s32& propscrashbin::mCollisionsSmall(u32 luIndex) const
     {
-        return ArrayElementAt(KU_OFFSET_ARRAY_SMALL_HEADER, KU_OFFSET_ARRAY_SMALL, luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_mCollisionsSmall.GetLength())
+            return lp->mCollisionsSmall[luIndex];
+        else
+            return *static_cast<const s32*>(DefaultDataArea(sizeof(s32)));
     }
 
-    // @0x82682F88 -- sample id [luIndex] of the MEDIUM-collision bin list.
+    // @0x82682F88
     inline const s32& propscrashbin::mCollisionsMedium(u32 luIndex) const
     {
-        return ArrayElementAt(KU_OFFSET_ARRAY_MEDIUM_HEADER, KU_OFFSET_ARRAY_MEDIUM, luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_mCollisionsMedium.GetLength())
+            return lp->mCollisionsMedium[luIndex];
+        else
+            return *static_cast<const s32*>(DefaultDataArea(sizeof(s32)));
     }
 
-    // @0x82682F28 -- sample id [luIndex] of the LARGE-collision bin list.
+    // @0x82682F28
     inline const s32& propscrashbin::mCollisionsLarge(u32 luIndex) const
     {
-        return ArrayElementAt(KU_OFFSET_ARRAY_LARGE_HEADER, KU_OFFSET_ARRAY_LARGE, luIndex);
+        const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        if (luIndex < lp->_Array_mCollisionsLarge.GetLength())
+            return lp->mCollisionsLarge[luIndex];
+        else
+            return *static_cast<const s32*>(DefaultDataArea(sizeof(s32)));
     }
 
     // @0x82683058 -- how many of the SMALL list's sample ids are populated. The whole
@@ -356,7 +306,7 @@ namespace Gen
     // block, just the address of the scalar slot.
     inline const s32& propscrashbin::mNumCollisionsSmall() const
     {
-        return ScalarAt(KU_OFFSET_NUM_SMALL);
+        return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mNumCollisionsSmall;
     }
 }
 }

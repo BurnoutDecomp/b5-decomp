@@ -640,7 +640,7 @@ void MusicEffect::UpdatePreviewTrack(bool lbCustomSoundtrackActive)
     {
         Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
         CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 1755);
-        const Attrib::RefSpec& lEaTraxRefSpec = lpLogicModule->GetGlobalData().SongList();
+        const Attrib::RefSpec& lEaTraxRefSpec = lpLogicModule->GetGlobalData().EaTrax();
         Attrib::Gen::songlist lSongListAttribs(lEaTraxRefSpec, 0);
         Attrib::Gen::song lSongAttribs(lSongListAttribs.Songs(static_cast<u32>(liPreviewTrack)), 0);
 
@@ -826,7 +826,7 @@ void MusicEffect::UpdateParams(f32 lf32TimeStep)
             }
             if (!mEATraxStream.IsPlaying() && !mSecondaryStream.IsPlaying() && !lbGamePaused)
             {
-                const Attrib::RefSpec& lEaTraxRefSpec = lpLogicModule->GetGlobalData().SongList();   // :688
+                const Attrib::RefSpec& lEaTraxRefSpec = lpLogicModule->GetGlobalData().EaTrax();   // :688
                 Attrib::Gen::songlist lSongListAttribs(lEaTraxRefSpec, 0);                           // :689
                 s32 liSong = mEaTraxData.SelectSong(lSongListAttribs.NumSongs(), mMusicType.GetCurrent());   // :691
                 if (liSong == -1)

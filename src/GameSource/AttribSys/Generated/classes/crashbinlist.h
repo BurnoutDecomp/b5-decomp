@@ -20,6 +20,17 @@ namespace Gen
     class crashbinlist : private Instance
     {
     public:
+        // DWARF crashbinlist.h:99..:104, the class's layout: 0x4D8 bytes, as the constructor's default data area.
+        struct _LayoutStruct
+        {
+            Private     _Array_CrashBins;         // +0x000
+            RefSpec     CrashBins[40];            // +0x008
+            Private     _Array_mMaterialNames;    // +0x3C8
+            const char* mMaterialNames[64];       // +0x3D0
+            s32         mNumCrashBins;            // +0x4D0
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x4D8), "crashbinlist layout 0x4D8 bytes");
+
         static const u64 KU_CLASS_KEY = 0xF86D8C0755C79CC2ull;
         explicit crashbinlist(Collection* lpCollection = 0, void* lpOwner = 0);
 
@@ -32,21 +43,17 @@ namespace Gen
             Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
-        s32 mNumCrashBins() const    // DWARF crashbinlist.h: the Int32 member
-        {
-            return *reinterpret_cast<const s32*>(
-                static_cast<const u8*>(mpAttributeData) + 0x4D0u);
-        }
-
-        // DWARF `const RefSpec & CrashBins(unsigned int) const` (h:138): past the end it reads the shared default area.
+        // DWARF :75. Past the end it reads the shared default data area.
         const RefSpec& CrashBins(u32 luIndex) const
         {
-            const u8* lp = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lp)->GetLength())
-                return reinterpret_cast<const RefSpec*>(lp + 8u)[luIndex];
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            if (luIndex < lp->_Array_CrashBins.GetLength())
+                return lp->CrashBins[luIndex];
             else
                 return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
         }
+        // DWARF :91, the Int32 member.
+        const s32& mNumCrashBins() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mNumCrashBins; }
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::crashbinlist,

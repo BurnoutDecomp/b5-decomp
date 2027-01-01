@@ -26,23 +26,26 @@ namespace Gen
     class songlist : private Instance
     {
     public:
+        // DWARF songlist.h:91..:94, the class's layout: 0x970 bytes, as the constructor's default data area.
+        struct _LayoutStruct
+        {
+            Private _Array_Songs;    // +0x000
+            RefSpec Songs[100];      // +0x008
+            s32     NumSongs;        // +0x968
+        };
+        CGS_STATIC_ASSERT((sizeof(_LayoutStruct) == 0x970), "songlist layout 0x970 bytes");
+
         // ctor @ 0x82697978 — chain the Attrib::Instance base ctor, assert the collection's
         // class is ClassName::songlist (skipping the assert when the class is unset/0), then
         // give the instance a default data area (0x970 bytes) if it has none.
         explicit songlist(const RefSpec& lrRefSpec, void* lpOwner = 0);
 
-        // Bounds-checked accessor for the songlist's variable-length Song array.
-        // X360 @0x82683998 (out-of-line; body in songlist.cpp). Reads mpAttributeData
-        // (Instance+4), gets the array length via Attrib::Private::GetLength; if luIndex
-        // (unsigned) >= length falls back to the shared zero-initialised default block
-        // (one Song record, 0x18 bytes); otherwise indexes the array (stride 0x18, base +8).
+        // DWARF songlist.h:82, ARTIST 0x82683998.
         const RefSpec& Songs(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(GetLayoutPointer());
-            if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-            {
-                return reinterpret_cast<const RefSpec*>(lpData + 8)[luIndex];
-            }
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            if (luIndex < lp->_Array_Songs.GetLength())
+                return lp->Songs[luIndex];
             return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
         }
 
@@ -53,7 +56,7 @@ namespace Gen
         // assert text spells the accessor ("liSongIndex < lSongList.NumSongs()").
         const s32& NumSongs() const
         {
-            return *reinterpret_cast<const s32*>(static_cast<const u8*>(GetLayoutPointer()) + 0x968u);
+            return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumSongs;
         }
     };
 }

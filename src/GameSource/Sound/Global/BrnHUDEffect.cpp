@@ -265,7 +265,7 @@ bool HUDEffect::Attach()
 
     // No null test: ARTIST loads the module (+0x28) and its global data and calls ChangeWithDefault unconditionally
     // (0x8269C400..0x8269C40C), as the PS3 body does.
-    mHudMessageData.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().HudMessages());
+    mHudMessageData.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().mHudMessages());
 
     // Component type 3 and action 7 match no real event.
     mLastPlayedEvent.ConstructHudMessage(3, 7, 0, static_cast<CgsID>(0));   // :169
