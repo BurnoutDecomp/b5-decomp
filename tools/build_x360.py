@@ -195,7 +195,10 @@ PATH_FLAGS = {
     "src/SDKs/Realmc/": ["/Os", "/GF-"],
     "vendor/lua/": ["/Od", "/Oi-"],
     "vendor/renderware/src/rw/audio/": ["/Os", "/GF-"],
-    "src/vendor/renderware/collision/": ["/Os"],
+    # /GF-: every rwcollision unit keeps its own copy of the resource lane names ("main memory" .. "disposable uninitialized") inside its
+    # constants: 0x821800F8, 0x821801B8, 0x82180260, 0x82180314, ... 0x8218096C (FindFaceEdgePrism 0x82BB83A8 reads across that one).
+    # Pooled literals would stand once.
+    "src/vendor/renderware/collision/": ["/Os", "/GF-"],
     "src/vendor/renderware/collision/gamerange/": ["/Ot"],
     "vendor/renderware/src/": ["/Os"],
     # ARTIST Formatter::Format loads the comma at 0x82BBC160 and uses +4/+8
