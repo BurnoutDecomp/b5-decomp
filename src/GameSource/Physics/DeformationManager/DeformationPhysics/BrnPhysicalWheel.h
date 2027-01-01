@@ -96,8 +96,9 @@ namespace Deformation
 
         // ----- identity ------------------------------------------------------------------
 
-        // BrnPhysicalWheel.h:154. This wheel's scene-entity id (from mWheelBodyId).
-        CgsSceneManager::EntityId GetEntityId() const;
+        // BrnPhysicalWheel.h:154. This wheel's scene-entity id (from mWheelBodyId). ARTIST expands it in
+        // DetachedWheelManager::RemoveVehicleWheels (0x82629AD0..0x82629AD8: the id's high word).
+        CgsSceneManager::EntityId GetEntityId() const { return mWheelBodyId.GetEntityId(); }
 
         // BrnPhysicalWheel.h:157. The packed wheel-body id.
         BurnoutWheelBodyID GetWheelBodyId() const { return mWheelBodyId; }   // (inlined walls leg 4)

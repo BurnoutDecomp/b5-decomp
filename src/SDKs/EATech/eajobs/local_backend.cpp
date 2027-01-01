@@ -288,8 +288,9 @@ namespace LocalBackend
             // Twelve seconds (0x82013FB0) without a free slot, and the callback gives up.
             if (TicksToSeconds(GetTicks() - startTicks) >= 12.0f)
             {
-                TimeOutCallback* const pTimeOutCallback = GetTimeOutCallback();
-                if (pTimeOutCallback && !pTimeOutCallback())
+                // Read twice, as in WaitOnYieldHelper: ARTIST copies the tested pointer before the call (0x82BCC17C). The
+                // PS3 compiler joins the two calls in both functions (0xDADB4C, 0xDA876C).
+                if (GetTimeOutCallback() && !GetTimeOutCallback()())
                     return JobInstanceHandle();
             }
         }

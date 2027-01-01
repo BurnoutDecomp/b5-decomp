@@ -254,7 +254,9 @@ namespace Deformation
         {
             if (maWheelOwnerType[liSlotLoop] == lHandlingBodyId.GetEntityIDOwner())
             {
-                if (maWheels[liSlotLoop].GetWheelBodyId().GetEntityId().GetEntityIndex()
+                // PhysicalWheel::GetEntityId is the accessor DWARF lists for this body (BrnPhysicsUnity2.cpp); a copy of the
+                // whole body id, as GetWheelBodyId() returns it, gives `this` and the assert's text each other's registers.
+                if (maWheels[liSlotLoop].GetEntityId().GetEntityIndex()
                     == lHandlingBodyId.GetEntityId().GetEntityIndex())
                 {
                     RemoveWheel(liSlotLoop, lpSimInput, lpSceneInput);

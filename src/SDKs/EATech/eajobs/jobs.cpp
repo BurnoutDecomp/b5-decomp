@@ -22,13 +22,18 @@ namespace EA
 {
 namespace Jobs
 {
-    // ---- file-scope statics (the X360 .data symbols the helpers touch) --------
-    // off_8327F280 -- the process-wide Jobs allocator, installed by SetAllocator
-    // and consumed by the rest of the job_manager SDK.
-    static Allocator* gAllocator = 0;
+    // Both stand in the unnamed namespace: the PS3's symbols are EA::Jobs::`anonymous namespace'::gAllocator and
+    // ::gTimeOutCallback (read at 0xDA26EC). It is not the same as `static`: the compiler then loads the allocator's
+    // vtable after the arguments of Alloc (ARTIST 0x82BCC3CC, 0x82BCBD88, 0x82BCBE04).
+    namespace
+    {
+        // off_8327F280 -- the process-wide Jobs allocator, installed by SetAllocator
+        // and consumed by the rest of the job_manager SDK.
+        Allocator* gAllocator = 0;
 
-    // 0x8327F284 (DecFIGS gTimeOutCallback), null until a host installs one.
-    static TimeOutCallback* gTimeOutCallback = 0;
+        // 0x8327F284 (DecFIGS gTimeOutCallback), null until a host installs one.
+        TimeOutCallback* gTimeOutCallback = 0;
+    }
 
     // @ 0x82BCC6C0 -- atomic increment of *puLocation; returns the new value (EA::Jobs::AtomicIncrement, PS3 thunk 0x82253C).
     u32 AtomicIncrement(u32* puLocation)
