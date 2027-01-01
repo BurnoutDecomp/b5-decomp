@@ -1361,6 +1361,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             break;
         }
 
+        // DWARF :3238: the arm's Showtime toggle, Sixaxis and wheel settings are the PS3's; ARTIST has no code for the id.
+        case E_EVENT_CONFIG_CONTROLLER:
+            break;
+
         case E_EVENT_ENTER_REPLAY:
             RequestPause(E_PAUSE_PLAYING_REPLAY, lpOutputActionQueue, false, false);
             break;
@@ -2148,6 +2152,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             mProgressionManager.OnMugshotSent();
             break;
 
+        // No code in either build (AchievementManagerBase::OnCreatedCustomRoute is empty on the PS3, AchievementManagerPS3.cpp:682).
+        case E_EVENT_ONLINE_CREATED_CUSTOM_ROUTE:
+            break;
+
         case E_EVENT_LEFT_ONLINE_POST_EVENT:
             mModeManager.LeftOnlinePostEvent();
             break;
@@ -2291,11 +2299,15 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             break;
         }
 
-        case E_EVENT_CONFIG_CONTROLLER:
+        // Three more ids without code of their own in either build: both jump tables send them past the default arm's
+        // assert (ARTIST 0x823A1080, PS3 0x2BC1A4). Their place among the arms is not known.
         case E_EVENT_PLAYER_CAR_PLACED_ON_TRACK:
+            break;
+
         case E_EVENT_VEHICLE_CRASHED:
+            break;
+
         case E_EVENT_REQUEST_FREE_ROAM_TRACKER:
-        case E_EVENT_ONLINE_CREATED_CUSTOM_ROUTE:
             break;
 
         default:
