@@ -6,7 +6,13 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"      // AllocationAccounting
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h"
+#include "GameSource/AttribSys/Schema/BrnAttribSchema.h"
 #include <new>
+
+// The schema's data is part of this unit: DWARF names the unit's start-up function after KAC_ATTRIB_SCHEMA_VLT_DATA_size (codegen.cpp:201),
+// and ARTIST keeps this file's count word (0x82CD53AC) between the .bin half's size and its data.
+#include "GameSource/AttribSys/Schema/X360/BrnAttribSchemaVltX360.cpp"
+#include "GameSource/AttribSys/Schema/X360/BrnAttribSchemaBinX360.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   Attrib::Attrib_RefSpec_TypeHandler::Release @ 0x821F0300
@@ -63,10 +69,7 @@ namespace Attrib
     // 0x82CDA340 are { &singleton, 0 }, and the singleton's vtable word sits at 0x82CDA348. TypeDesc::Lookup reads the
     // count and both tables from memory (0x821F00F4 / 0x821F0100 / 0x821F0148). The key type is the 64-bit
     // Attribute::Type (DWARF attribsys.h:118; ARTIST compares the whole doubleword, cmpld).
-    // Remaining difference (STUCK): ARTIST addresses the count at -0x4F94 from the handler table, because the generated
-    // schema vault data (KAC_ATTRIB_SCHEMA_VLT_DATA, 0x4F80 bytes at 0x82CD53B0, its size word at 0x82CD53A8; DWARF's
-    // _GLOBAL__I_KAC_ATTRIB_SCHEMA_VLT_DATA_size is codegen.cpp:201) sits between the count and the id table in this
-    // unit's .data. The data blob is image content that no source carries, so the displacement cannot be reproduced.
+    // The count stands behind the .bin half's size word, in front of its data, so Lookup addresses it at -0x4F94 from the handler table.
     static Attrib_RefSpec_TypeHandler Attrib_RefSpec_singleton;
     static unsigned int  kTypeHandlerCount = 1;
     static u64           kTypeHandlerIds[2] = { 0x97C5113DE9BD1AD6ull, 0 };

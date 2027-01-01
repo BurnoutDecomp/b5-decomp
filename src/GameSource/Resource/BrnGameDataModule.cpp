@@ -33,6 +33,7 @@
 #include <xbdm.h>  // DmMapDevkitDrive
 #include "GameShared/GameClasses/Module/CgsModuleIOHelper.h"
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
+#include "GameSource/AttribSys/Schema/BrnAttribSchema.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Resource/BrnGameDataModule.cpp"
 
 namespace CgsResource
@@ -531,7 +532,7 @@ namespace BrnResource
 
     // @ 0x82673258 -- the staged schema registration (Prepare stage 6 helper). X360:
     //   stage 0: push RegisterSchema(mReceiverQueue, vlt = the exe-baked schema .vlt blob
-    //            @0x82CD3D88 [size @0x82CD3D84 = 5664], bin = the .bin blob @0x82CD53AC
+    //            @0x82CD3D88 [size @0x82CD3D84 = 5664], bin = the .bin blob @0x82CD53B0
     //            [size @0x82CD53A8 = 20352]) into the attrib input, Clear the receiver,
     //            stage = 1; then the shared tail (UpdateResourceModule + a DIRECT
     //            AttribSysModule::ProcessInputs on the attrib input) and return false.
@@ -539,11 +540,6 @@ namespace BrnResource
     //            Clear + stage = 2 (still returns false through the tail).
     //   stage 2: return true (complete). stage >= 3 asserts "Invalid resource prepare stage.\n".
     //
-    extern s32 giNativeSchemaVltSize;
-    extern u8 gaNativeSchemaVlt[5664];
-    extern s32 giNativeSchemaBinSize;
-    extern u8 gaNativeSchemaBin[20352];
-
     // ARTIST82673258: stage requests and both IO-stack lifetimes are per invocation.
     bool GameDataModule::PrepareAttribSysSchemaResource(CgsModule::IOBufferStack* lpInputStack,
         CgsModule::IOBufferStack* lpOutputStack, CgsAttribSys::AttribSysIO::InputBuffer* lpAttribModuleInputBuffer)
@@ -557,8 +553,8 @@ namespace BrnResource
         case 0:
             lpAttribModuleInputBuffer->LockForWrite();
             lpAttribModuleInputBuffer->GetVaultRequestInterface()->RegisterSchema(
-                &mReceiverQueue, gaNativeSchemaVlt, giNativeSchemaVltSize,
-                gaNativeSchemaBin, giNativeSchemaBinSize);
+                &mReceiverQueue, KAC_ATTRIB_SCHEMA_VLT_DATA, KAC_ATTRIB_SCHEMA_VLT_DATA_size,
+                KAC_ATTRIB_SCHEMA_BIN_DATA, KAC_ATTRIB_SCHEMA_BIN_DATA_size);
             lpAttribModuleInputBuffer->UnlockForWrite();
             mReceiverQueue.Clear();
             miResourcePrepareStage = 1;
