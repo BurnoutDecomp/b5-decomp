@@ -21,6 +21,10 @@ namespace BrnStreetData { struct StreetData; }
 // BrnHUDMessageLogic.cpp reads BrnGameStateModule.cpp's static constants by name.
 #define BRN_GAMESTATE_UNITY
 #include "../GameState/BrnGameStateModule.cpp"
+// PLACEHOLDER, not original code. From CarSelectManager::UpdateRequestCarChangeState (0x82387AB8) on, ARTIST's functions of this unit read
+// every 0.85 through KF_CAR_DEFORMED_AMOUNT (BrnNetworkCarDeformAmount.h, 0x82029BB8). The compiler does that only when a function compiled
+// before them reads the constant; no build shows which. This one only takes its place: it is never called and does not reach the image.
+namespace BrnNetwork { f32 PlaceholderReader_KF_CAR_DEFORMED_AMOUNT_Compiled() { return KF_CAR_DEFORMED_AMOUNT; } }
 #include "../GameState/GameStateModule_GetActiveRaceCarIndexFromNetworkPlayer.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_SendSetUpAllDriveThrus.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_ProcessGameEvents.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)

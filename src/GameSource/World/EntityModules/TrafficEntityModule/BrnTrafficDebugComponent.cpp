@@ -1730,6 +1730,9 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
 
     static const rw::RGBA K_KILLZONE_COLOUR(255, 100, 0, 50);
     static const rw::RGBA K_KILLZONE_EXTENSION_COLOUR(255, 30, 0, 50);
+    // ARTIST loads 2.0f again for each use (0x8275BA94), which it does for a static constant of the function and not for a literal. DWARF lists
+    // the two constants below and no third: this one's name and place are ours.
+    static const f32 KF_CENTROID_POINTS_PER_RUNG = 2.0f;
     static const f32 KF_APPROX_MAX_VEHICLE_LENGTH = 18.0f; // 0x82009B9C, stored under the third guard bit (0x8275B738)
     static const f32 KF_EXTENSION_DISTANCE = KF_APPROX_MAX_VEHICLE_LENGTH;
 
@@ -1798,8 +1801,7 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
 
             lCentroid += lBase0;
             lCentroid += lTop0;
-            // ARTIST reads 2.0f (0x820C0F6C) after the last call (0x8275BA94), as it does for a named constant; no build names one here.
-            lfCentroidDivisor += 2.0f;
+            lfCentroidDivisor += KF_CENTROID_POINTS_PER_RUNG;
 
             lpRung0 = &lpHull->mpaRungs[lpSection->muRungOffset + lpRegion->GetEndRung()];
             lBase0 = lpRung0->maPoints[1];
@@ -1810,7 +1812,7 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 lId,
 
             lCentroid += lBase0;
             lCentroid += lTop0;
-            lfCentroidDivisor += 2.0f;
+            lfCentroidDivisor += KF_CENTROID_POINTS_PER_RUNG;
         }
     }
 

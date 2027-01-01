@@ -957,9 +957,9 @@ void EventInfoComponent::Update(GuiCache* lpCache)
 // ---------------------------------------------------------------------------
 void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 {
-    // The empty string (0x820046A7) the blank fields get. ARTIST loads it ahead of "increase" and "transin" (0x8242A280), which
-    // a plain literal does not give; its unit's block holds no such pointer, so the constant is the function's own (the
-    // compiler keeps those out of the block). The name is ours: no build shows one.
+    // The empty string (0x820046A7) the blank fields get. ARTIST loads it ahead of "increase" and "transin" (0x8242A280), which a plain
+    // literal does not give, and its unit's block holds no such pointer: a constant of the function (the compiler keeps those out of the
+    // block) gives both. DWARF lists none here: its name and place are ours.
     static const char* const KAC_EMPTY_STRING = "";
 
     // Locals and scopes are DWARF's (BrnEventInfo.cpp:1235..:1545). The online team states, the add-score field and the
