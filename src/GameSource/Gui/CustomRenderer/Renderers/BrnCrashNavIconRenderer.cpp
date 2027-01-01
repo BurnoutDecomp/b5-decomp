@@ -1739,8 +1739,8 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
         lfIconHalfHeight *= lfZoomFactor;
     }
 
-    Basic4dVector4 lv4DrawRect(lv2Position.x - lfIconHalfWidth, lv2Position.y - lfIconHalfHeight,
-                               lv2Position.x + lfIconHalfWidth, lv2Position.y + lfIconHalfHeight);   // DWARF cpp:1817
+    Basic4dVector4 lv4DrawRect(lv2Position.GetX() - lfIconHalfWidth, lv2Position.GetY() - lfIconHalfHeight,
+                               lv2Position.GetX() + lfIconHalfWidth, lv2Position.GetY() + lfIconHalfHeight);   // DWARF cpp:1817
     RenderQuad(lpRenderBuffer,
                Basic2dVector2(lv4DrawRect.X(), lv4DrawRect.Y()),   // TL
                Basic2dVector2(lv4DrawRect.X(), lv4DrawRect.W()),   // BL
@@ -2307,8 +2307,8 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         Vector2 lv2PositionVpu = mRivalIcons[liIndex].GetPosition();                 // DWARF cpp:2599, device pixels
         Basic2dVector2 lv2Position(lv2PositionVpu.GetX(), lv2PositionVpu.GetY());    // DWARF cpp:2600
 
-        Basic4dVector4 lv4QuadRect(lv2Position.x - lfThisIconHalfWidth, lv2Position.y - lfThisIconHalfHeight,
-                                   lv2Position.x + lfThisIconHalfWidth, lv2Position.y + lfThisIconHalfHeight);   // DWARF cpp:2603
+        Basic4dVector4 lv4QuadRect(lv2Position.GetX() - lfThisIconHalfWidth, lv2Position.GetY() - lfThisIconHalfHeight,
+                                   lv2Position.GetX() + lfThisIconHalfWidth, lv2Position.GetY() + lfThisIconHalfHeight);   // DWARF cpp:2603
 
         Basic2dVector2 lv2TopLeft;       // DWARF cpp:2608
         Basic2dVector2 lv2BottomLeft;    // DWARF cpp:2609
@@ -2332,10 +2332,10 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
                 mfPlayerIconPulseScale = 1.0f;
             }
 
-            Basic4dVector4 lv4PulseRect(lv2Position.x - mfPlayerIconPulseScale * lfThisIconHalfWidth,
-                                        lv2Position.y - mfPlayerIconPulseScale * lfThisIconHalfHeight,
-                                        lv2Position.x + mfPlayerIconPulseScale * lfThisIconHalfWidth,
-                                        lv2Position.y + mfPlayerIconPulseScale * lfThisIconHalfHeight);   // DWARF cpp:2629
+            Basic4dVector4 lv4PulseRect(lv2Position.GetX() - mfPlayerIconPulseScale * lfThisIconHalfWidth,
+                                        lv2Position.GetY() - mfPlayerIconPulseScale * lfThisIconHalfHeight,
+                                        lv2Position.GetX() + mfPlayerIconPulseScale * lfThisIconHalfWidth,
+                                        lv2Position.GetY() + mfPlayerIconPulseScale * lfThisIconHalfHeight);   // DWARF cpp:2629
 
             Vector4 lv4PulseColour = lv4TintColour;   // DWARF cpp:2634
             lv4PulseColour.SetW(2.0f - mfPlayerIconPulseScale);   // 0x82001D9C

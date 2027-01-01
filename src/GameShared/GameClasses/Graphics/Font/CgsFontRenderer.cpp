@@ -334,12 +334,11 @@ namespace CgsGraphics
     // Source facts the compile settled (each changed the bytes toward ARTIST): the glyph loop is `for (;;)` with the exits at the
     // `^^` skip and after the pointer increment (a `while (p != end)` header test is not in ARTIST); the plain-string arm is the
     // else branch of the multi-line / word-wrap test (the hoisted assert strings then come in ARTIST's order); `lbEmboss` is a
-    // bool local and the plain submit is the `!lbEmboss` arm; lfLeft is declared and unused, lCursor is the one cursor (a separate
-    // lfTop is a ninth live float); the colour scales are computed before the gradient test. STUCK at 80.3 (4,376 B against
-    // 4,388): ARTIST does not fuse `TopLeft.x + KAF[meAlignment] * (w - lw) * h` (0x827FFA70 fmuls + fadds, and 0x827FFBC8), ours
-    // emits one fmadds; toy compiles fuse every single-use product (only a second use of the product, or a double, keeps
-    // fmuls + fadds), and no source form with one use was found. The rest is register numbering (ARTIST holds the file path in
-    // r14 and liAlternateColour in r18, below the stream vtables; ours ranks liAlternateColour higher).
+    // bool local and the plain submit is the `!lbEmboss` arm; the colour scales are computed before the gradient test. The pairs are
+    // read through GetX() / GetY() (the PS3 forms the address of mv2TopLeft, mv2BottomRight, mStart and mDimensionsUV first and loads
+    // at 0 / 4 from it, 0xAD99E0, 0xAD9A3C, 0xADA588). The product of lfOffsetX and the cursor's step stand in the PS3's order
+    // (0xADA494..0xADA4C0, 0xADABAC..0xADABBC, no fast maths there). OPEN: ARTIST reloads lpFontChar before the two gradient colours and
+    // the alternate colour behind the `dcbzl` (0x82800678, 0x82801888), ours after them.
     void TextRenderer::RenderStringInternal(const TextObject& lTextObject, EImRenderingType leRenderingType)
     {
         using CgsResource::CgsUtf8;
@@ -356,12 +355,12 @@ namespace CgsGraphics
         CgsResource::SafeResourceHandle<CgsResource::Font> lpFont = lTextObject.mpFont;
         f32 lfCurrentFontHeight = *lTextObject.mpfCurrentFontHeight;
         const CgsUtf8* lpUtf8String = lTextObject.GetText();
-        f32 lfLeft = lTextObject.mv2TopLeft.x;
-        f32 lfTop = lTextObject.mv2TopLeft.y;
-        f32 lfVColourScale = rw::math::fpu::Abs((lfCurrentFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
+        f32 lfLeft = lTextObject.mv2TopLeft.GetX();
+        f32 lfTop = lTextObject.mv2TopLeft.GetY();
+        f32 lfVColourScale = rw::math::fpu::Abs((lfCurrentFontHeight / lpFont->mScaleUV.GetY()) * KF_GRADIENT_SCALE);
         Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
         Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
-        f32 lfProportionalWidth = (lTextObject.mv2BottomRight.x - lTextObject.mv2TopLeft.x) / lfCurrentFontHeight;
+        f32 lfProportionalWidth = (lTextObject.mv2BottomRight.GetX() - lTextObject.mv2TopLeft.GetX()) / lfCurrentFontHeight;
         const FontChar* lpFontChar;
         Im2dVertex* lpVerts;
         const CgsUtf8* lpUtf8StringEnd = NULL;
@@ -384,7 +383,7 @@ namespace CgsGraphics
                     {
                         if (*lpUtf8String == '\n')
                         {
-                            lCursor.SetY(lCursor.y + lfCurrentFontHeight);
+                            lCursor.SetY(lCursor.GetY() + lfCurrentFontHeight);
                             lbNewLineFound = true;
                         }
                         lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
@@ -396,10 +395,10 @@ namespace CgsGraphics
                 }
                 if (lTextObject.mbWordWrap != 0 && !lbNewLineFound)
                 {
-                    lCursor.SetY(lCursor.y + lfCurrentFontHeight);
+                    lCursor.SetY(lCursor.GetY() + lfCurrentFontHeight);
                 }
                 lbNewLineFound = false;
-                if (lCursor.y >= lTextObject.mv2BottomRight.y)
+                if (lCursor.GetY() >= lTextObject.mv2BottomRight.GetY())
                 {
                     return;
                 }
@@ -411,11 +410,11 @@ namespace CgsGraphics
                 }
                 CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
                                      "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 628);
-                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
+                f32 lfOffsetX = (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight * KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment];
+                lCursor.SetX(lTextObject.mv2TopLeft.GetX() + lfOffsetX);
                 if (*lpUtf8String != 0)
                 {
-                    lCursor.SetX(lCursor.x - lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight);
+                    lCursor.x -= lpFont->GetFontChar(lpUtf8String)->mStart.GetX() * lfCurrentFontHeight;
                 }
 
                 luLineLength = 0;
@@ -446,8 +445,8 @@ namespace CgsGraphics
                         lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
                     }
                 }
-                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
+                f32 lfOffsetX = (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight * KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment];
+                lCursor.SetX(lTextObject.mv2TopLeft.GetX() + lfOffsetX);
                 lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
             }
             if (luLineLength == 0)
@@ -527,9 +526,9 @@ namespace CgsGraphics
                 lpFontChar = lpFont->GetFontChar(lpUtf8String);
                 if (lpFontChar->IsRenderable() && lpVerts != NULL)
                 {
-                    f32 lfLeftU = lpFontChar->mTopLeftUV.x;
-                    f32 lfTopV = lpFontChar->mTopLeftUV.y;
-                    f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.x;
+                    f32 lfLeftU = lpFontChar->mTopLeftUV.GetX();
+                    f32 lfTopV = lpFontChar->mTopLeftUV.GetY();
+                    f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.GetX();
                     f32 lfBottomV = lfTopV + lpFontChar->mDimensionsUV.GetY();
 
                     lpVerts[0].mv2Tex0UV.Set(lfLeftU, lfBottomV);
@@ -545,15 +544,15 @@ namespace CgsGraphics
                     Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft;
                     lBottomRight += lScaleTimesSize;
 
-                    lpVerts[0].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
-                    lpVerts[1].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
+                    lpVerts[0].mv2Pos.Set(lTopLeft.GetX(), lBottomRight.GetY());
+                    lpVerts[1].mv2Pos.Set(lTopLeft.GetX(), lBottomRight.GetY());
                     lpVerts[2].mv2Pos = lBottomRight;
                     lpVerts[3].mv2Pos = lTopLeft;
-                    lpVerts[4].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
-                    lpVerts[5].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
+                    lpVerts[4].mv2Pos.Set(lBottomRight.GetX(), lTopLeft.GetY());
+                    lpVerts[5].mv2Pos.Set(lBottomRight.GetX(), lTopLeft.GetY());
 
-                    f32 lfTopColourScale = lpFontChar->mStart.y * lfVColourScale;
-                    f32 lfBottomColourScale = lpFontChar->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
+                    f32 lfTopColourScale = lpFontChar->mStart.GetY() * lfVColourScale;
+                    f32 lfBottomColourScale = lpFontChar->mDimensionsUV.GetY() * lfVColourScale + lfTopColourScale;
                     if (lTextObject.mbGradient)
                     {
                         {
@@ -589,13 +588,13 @@ namespace CgsGraphics
 
                     if (lTextObject.mbItalic)
                     {
-                        f32 lfBottomEdge = lCursor.y + lfCurrentFontHeight;
+                        f32 lfBottomEdge = lCursor.GetY() + lfCurrentFontHeight;
                         ItaliciseVertices(lpVerts, lfBottomEdge);
                     }
 
                     // ARTIST 0x82800660..0x82800668: `dcbzl` on the line after the next quad (the PS3 table: lpVerts + 248).
-                    uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpVerts + KU_NUM_VERTS_PER_CHARACTER);
-                    __dcbz128(128, reinterpret_cast<void*>(luAddress));
+                    // DWARF's luAddress (:864) belongs to the PS3 form of the clear, which takes one address; __dcbz128 takes offset and base.
+                    __dcbz128(128, lpVerts + KU_NUM_VERTS_PER_CHARACTER);
                     lpVerts += KU_NUM_VERTS_PER_CHARACTER;
                     luVertexCount += KU_NUM_VERTS_PER_CHARACTER;
                 }
@@ -607,7 +606,7 @@ namespace CgsGraphics
                 }
                 CGS_ASSERT_AT(lpUtf8String >= lTextObject.GetText(), "lpUtf8String >= lTextObject.GetText()", CGS_ARTIST_CGSFONTRENDERER_FILE, 903);
                 CGS_ASSERT_AT(lpUtf8String < lpUtf8StringEnd, "lpUtf8String < lpUtf8StringEnd", CGS_ARTIST_CGSFONTRENDERER_FILE, 904);
-                lCursor.x += lpFontChar->mfAdvance * lTextObject.mfCharSpacingMultiplier * lUVScale.x;
+                lCursor.x += lUVScale.x * lpFontChar->mfAdvance * lTextObject.mfCharSpacingMultiplier;
             }
 
             if (lpVerts != NULL)
@@ -675,12 +674,12 @@ namespace CgsGraphics
         CgsResource::SafeResourceHandle<CgsResource::Font> lpFont = lTextObject.mpFont;
         f32 lfCurrentFontHeight = *lTextObject.mpfCurrentFontHeight;
         const CgsUtf8* lpUtf8String = lTextObject.GetText();
-        f32 lfLeft = lTextObject.mv2TopLeft.x;
-        f32 lfTop = lTextObject.mv2TopLeft.y;
-        f32 lfVColourScale = rw::math::fpu::Abs((lfCurrentFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
+        f32 lfLeft = lTextObject.mv2TopLeft.GetX();
+        f32 lfTop = lTextObject.mv2TopLeft.GetY();
+        f32 lfVColourScale = rw::math::fpu::Abs((lfCurrentFontHeight / lpFont->mScaleUV.GetY()) * KF_GRADIENT_SCALE);
         Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
         Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
-        f32 lfProportionalWidth = (lTextObject.mv2BottomRight.x - lTextObject.mv2TopLeft.x) / lfCurrentFontHeight;
+        f32 lfProportionalWidth = (lTextObject.mv2BottomRight.GetX() - lTextObject.mv2TopLeft.GetX()) / lfCurrentFontHeight;
         const FontChar* lpFontChar;
         Im2dVertex* lpVerts;
         const CgsUtf8* lpUtf8StringEnd = NULL;
@@ -703,7 +702,7 @@ namespace CgsGraphics
                     {
                         if (*lpUtf8String == '\n')
                         {
-                            lCursor.SetY(lCursor.y + lfCurrentFontHeight);
+                            lCursor.SetY(lCursor.GetY() + lfCurrentFontHeight);
                             lbNewLineFound = true;
                         }
                         lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
@@ -715,10 +714,10 @@ namespace CgsGraphics
                 }
                 if (lTextObject.mbWordWrap != 0 && !lbNewLineFound)
                 {
-                    lCursor.SetY(lCursor.y + lfCurrentFontHeight);
+                    lCursor.SetY(lCursor.GetY() + lfCurrentFontHeight);
                 }
                 lbNewLineFound = false;
-                if (lCursor.y >= lTextObject.mv2BottomRight.y)
+                if (lCursor.GetY() >= lTextObject.mv2BottomRight.GetY())
                 {
                     return;
                 }
@@ -730,11 +729,11 @@ namespace CgsGraphics
                 }
                 CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
                                      "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 1101);
-                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
+                f32 lfOffsetX = (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight * KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment];
+                lCursor.SetX(lTextObject.mv2TopLeft.GetX() + lfOffsetX);
                 if (*lpUtf8String != 0)
                 {
-                    lCursor.SetX(lCursor.x - lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight);
+                    lCursor.x -= lpFont->GetFontChar(lpUtf8String)->mStart.GetX() * lfCurrentFontHeight;
                 }
 
                 luLineLength = 0;
@@ -757,8 +756,8 @@ namespace CgsGraphics
                 {
                     lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
                 }
-                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
-                lCursor.SetX(lTextObject.mv2TopLeft.x + lfOffsetX);
+                f32 lfOffsetX = (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight * KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment];
+                lCursor.SetX(lTextObject.mv2TopLeft.GetX() + lfOffsetX);
                 lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
             }
             if (luLineLength == 0)
@@ -784,8 +783,8 @@ namespace CgsGraphics
                 continue;
             }
 
-            bool lbOutOfBox = lCursor.y > lfBottomFadeEnd || lCursor.y + lfCurrentFontHeight < lfTopFadeStart;
-            CGS_ASSERT_AT(mapaVertices[EImRenderingType_Buffered] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 1195);
+            bool lbOutOfBox = lCursor.GetY() > lfBottomFadeEnd || (lCursor.GetY() + lfCurrentFontHeight) < lfTopFadeStart;
+            CGS_ASSERT_AT(mapaVertices[EImRenderingType_Buffered] == NULL, "mapaVertices[EImRenderingType_Buffered] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 1195);
             if (!lbOutOfBox)
             {
                 lpVerts = RenderBufferRenderStart(KU_NUM_VERTS_PER_CHARACTER * luLineLength, EImRenderingType_Buffered);
@@ -852,42 +851,42 @@ namespace CgsGraphics
                     Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft + lScaleTimesSize;
 
                     f32 lfTopVInterp = 0.0f;
-                    if (lTopLeft.y < lfTopFadeStart)
+                    if (lTopLeft.GetY() < lfTopFadeStart)
                     {
-                        lfTopVInterp = (lfTopFadeStart - lTopLeft.y) / lScaleTimesSize.y;
-                        lTopLeft.y = lfTopFadeStart;
+                        lfTopVInterp = (lfTopFadeStart - lTopLeft.GetY()) / lScaleTimesSize.GetY();
+                        lTopLeft.SetY(lfTopFadeStart);
                     }
                     f32 lfBottomVInterp = 1.0f;
-                    if (lBottomRight.y > lfBottomFadeEnd)
+                    if (lBottomRight.GetY() > lfBottomFadeEnd)
                     {
-                        lfBottomVInterp = (lfBottomFadeEnd - lTopLeft.y) / lScaleTimesSize.y;
-                        lBottomRight.y = lfBottomFadeEnd;
+                        lfBottomVInterp = (lfBottomFadeEnd - lTopLeft.GetY()) / lScaleTimesSize.GetY();
+                        lBottomRight.SetY(lfBottomFadeEnd);
                     }
                     f32 lfTopFade = 1.0f;
-                    if (lTopLeft.y >= lfTopFadeStart && lTopLeft.y <= lfTopFadeEnd)
+                    if (lTopLeft.GetY() >= lfTopFadeStart && lTopLeft.GetY() <= lfTopFadeEnd)
                     {
-                        lfTopFade = (lTopLeft.y - lfTopFadeStart) / (lfTopFadeEnd - lfTopFadeStart);
+                        lfTopFade = (lTopLeft.GetY() - lfTopFadeStart) / (lfTopFadeEnd - lfTopFadeStart);
                     }
                     f32 lfBottomFade = 1.0f;
-                    if (lBottomRight.y >= lfBottomFadeStart && lBottomRight.y <= lfBottomFadeEnd)
+                    if (lBottomRight.GetY() >= lfBottomFadeStart && lBottomRight.GetY() <= lfBottomFadeEnd)
                     {
-                        lfBottomFade = (lBottomRight.y - lfBottomFadeEnd) / (lfBottomFadeStart - lfBottomFadeEnd);
+                        lfBottomFade = (lBottomRight.GetY() - lfBottomFadeEnd) / (lfBottomFadeStart - lfBottomFadeEnd);
                     }
-                    if (lTopLeft.y > lfBottomFadeEnd || lBottomRight.y < lfTopFadeStart)
+                    if (lTopLeft.GetY() > lfBottomFadeEnd || lBottomRight.GetY() < lfTopFadeStart)
                     {
                         lTopLeft = lBottomRight;
                     }
 
-                    lpVerts[0].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
-                    lpVerts[1].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
+                    lpVerts[0].mv2Pos.Set(lTopLeft.GetX(), lBottomRight.GetY());
+                    lpVerts[1].mv2Pos.Set(lTopLeft.GetX(), lBottomRight.GetY());
                     lpVerts[2].mv2Pos = lBottomRight;
                     lpVerts[3].mv2Pos = lTopLeft;
-                    lpVerts[4].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
-                    lpVerts[5].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
+                    lpVerts[4].mv2Pos.Set(lBottomRight.GetX(), lTopLeft.GetY());
+                    lpVerts[5].mv2Pos.Set(lBottomRight.GetX(), lTopLeft.GetY());
 
-                    f32 lfLeftU = lpFontChar->mTopLeftUV.x;
-                    f32 lfTopV = lpFontChar->mTopLeftUV.y;
-                    f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.x;
+                    f32 lfLeftU = lpFontChar->mTopLeftUV.GetX();
+                    f32 lfTopV = lpFontChar->mTopLeftUV.GetY();
+                    f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.GetX();
                     f32 lfBottomV = lfTopV + lpFontChar->mDimensionsUV.GetY();
                     f32 lfCorrectedTopV = lfTopV + (lfBottomV - lfTopV) * lfTopVInterp;
                     f32 lfCorrectedBottomV = lfTopV + (lfBottomV - lfTopV) * lfBottomVInterp;
@@ -899,8 +898,8 @@ namespace CgsGraphics
                     lpVerts[4].mv2Tex0UV.Set(lfRightU, lfCorrectedTopV);
                     lpVerts[5].mv2Tex0UV.Set(lfRightU, lfCorrectedTopV);
 
-                    f32 lfTopColourScale = lpFontChar->mStart.y * lfVColourScale;
-                    f32 lfBottomColourScale = lpFontChar->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
+                    f32 lfTopColourScale = lpFontChar->mStart.GetY() * lfVColourScale;
+                    f32 lfBottomColourScale = lpFontChar->mDimensionsUV.GetY() * lfVColourScale + lfTopColourScale;
                     if (lTextObject.mbGradient)
                     {
                         renderengine::RGBA8 lTopColour(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
@@ -943,13 +942,12 @@ namespace CgsGraphics
 
                     if (lTextObject.mbItalic)
                     {
-                        f32 lfBottomEdge = lCursor.y + lfCurrentFontHeight;
+                        f32 lfBottomEdge = lCursor.GetY() + lfCurrentFontHeight;
                         ItaliciseVertices(lpVerts, lfBottomEdge);
                     }
 
-                    // ARTIST 0x82801870..0x82801878: the same `dcbzl` on the line after the next quad as RenderStringInternal's.
-                    uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpVerts + KU_NUM_VERTS_PER_CHARACTER);
-                    __dcbz128(128, reinterpret_cast<void*>(luAddress));
+                    // ARTIST 0x82801870..0x82801878: the same `dcbzl` on the line after the next quad as RenderStringInternal's (luAddress, :1385: as there).
+                    __dcbz128(128, lpVerts + KU_NUM_VERTS_PER_CHARACTER);
                     lpVerts += KU_NUM_VERTS_PER_CHARACTER;
                     luVertexCount += KU_NUM_VERTS_PER_CHARACTER;
                 }
@@ -961,7 +959,7 @@ namespace CgsGraphics
                 }
                 CGS_ASSERT_AT(lpUtf8String >= lTextObject.GetText(), "lpUtf8String >= lTextObject.GetText()", CGS_ARTIST_CGSFONTRENDERER_FILE, 1424);
                 CGS_ASSERT_AT(lpUtf8String < lpUtf8StringEnd, "lpUtf8String < lpUtf8StringEnd", CGS_ARTIST_CGSFONTRENDERER_FILE, 1425);
-                lCursor.x += lpFontChar->mfAdvance * lTextObject.mfCharSpacingMultiplier * lUVScale.x;
+                lCursor.x += lUVScale.GetX() * lpFontChar->mfAdvance * lTextObject.mfCharSpacingMultiplier;
             }
 
             if (lpVerts != NULL)
@@ -1000,7 +998,7 @@ namespace CgsGraphics
             }
         }
 
-        CGS_ASSERT_AT(mapaVertices[EImRenderingType_Buffered] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 1491);
+        CGS_ASSERT_AT(mapaVertices[EImRenderingType_Buffered] == NULL, "mapaVertices[EImRenderingType_Buffered] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 1491);
     }
 
     // -------------------------------------------------------------------------------------
