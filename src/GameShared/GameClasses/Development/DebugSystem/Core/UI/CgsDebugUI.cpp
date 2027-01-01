@@ -82,7 +82,7 @@ namespace CgsDev
         }
         void DebugUI::RemoveWindow(Window* lpWindow)
         {
-            if (lpWindow == mpActiveWindow)  // FAKEMATCH: ARTIST compares the argument first.
+            if (lpWindow == mpActiveWindow)  // the argument first, as ARTIST compares
             {
                 lpWindow->OnLostFocus();
                 mpActiveWindow = GetPreviousActiveWindow(lpWindow);

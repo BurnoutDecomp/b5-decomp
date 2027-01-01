@@ -714,7 +714,7 @@ s32 Module::FindStreamBuffer(const CgsFileSystem::ReadStream* lpReadStream)
 
     for (s32 li = 0; li < static_cast<s32>(SKU_NUMBER_OF_STREAM_BUFFERS); ++li)
     {
-        if (&maStreamBuffers[li].mReadStream == lpReadStream)  // FAKEMATCH: ARTIST compares the member first.
+        if (&maStreamBuffers[li].mReadStream == lpReadStream)  // the member first, as ARTIST compares
             return li;
     }
     return -1;

@@ -246,13 +246,10 @@ void CryptRSAInitMaster(CryptRSAT* pState, const u8* pMaster, s32 iMasterLen)
     }
     pState->EncryptBlock[0] = 0;
     pState->EncryptBlock[1] = 2;
-    // FAKEMATCH: DWARF lists no local for this tail; CryptRSAInitMaster was exact (0x82B42230, 220 B) on x360 c3aaa1011 only with this offset temporary, and the plain form scores 85.0 (232 B). Kept until a faithful form passes both checks.
-    {
-        s32 offset = pState->iKeyModSize - iMasterLen;
-
-        pState->EncryptBlock[offset - 1] = 0;
-        memcpy(pState->EncryptBlock + offset, pMaster, iMasterLen);
-    }
+    // The place of the secret goes into DWARF's iIndex (cryptrsa.c:464): ARTIST forms it once (0x82B42230).
+    iIndex = pState->iKeyModSize - iMasterLen;
+    pState->EncryptBlock[iIndex - 1] = 0;
+    memcpy(&pState->EncryptBlock[iIndex], pMaster, iMasterLen);
 }
 
 // cryptrsa.c:515

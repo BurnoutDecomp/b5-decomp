@@ -68,20 +68,17 @@ Attrib::Class* VecHashMap_Attrib_Class_TablePolicy_0_16::RemoveIndex(u32 luIndex
     if (!ValidIndex(luIndex))
         return NULL;
 
-    Node& lrNode = mpTable[luIndex];
-    Attrib::Class* lpRemoved = lrNode.Get();
-    // FAKEMATCH: ARTIST reloads the bucket pointer when reading its key.
-    Attrib::Class* const volatile& lrpBucket = lrNode.mpPtr;
-    const u64 luKey = lrpBucket != reinterpret_cast<Attrib::Class*>(&lrNode) ? lrNode.mKey : 0;
-    lrNode.mpPtr = reinterpret_cast<Attrib::Class*>(&lrNode);
-    lrNode.mKey = 0;
+    // The entry is read from the table each time: DWARF lists result, key and freedIndex only (vechashmap.h:216, :217, :224), and ARTIST
+    // loads the pointer again for the key.
+    Attrib::Class* result = mpTable[luIndex].Get();
+    const u64 key = mpTable[luIndex].Key();
+    mpTable[luIndex].Invalidate();
     --muNumEntries;
 
-    const u32 luHome = static_cast<u32>(luKey) % muTableSize;
-    u32 luProbe = UpdateSearchLength(luHome, luIndex);
-    while (luProbe < muTableSize)
-        luProbe = UpdateSearchLength(luProbe, luProbe);
-    return lpRemoved;
+    u32 freedIndex = UpdateSearchLength(static_cast<u32>(key) % muTableSize, luIndex);
+    while (freedIndex < muTableSize)
+        freedIndex = UpdateSearchLength(freedIndex, freedIndex);
+    return result;
 }
 
 namespace
@@ -373,28 +370,22 @@ Collection* CollectionHashMap::RemoveIndex(u32 luIndex)
     if (!lbValid)
         return NULL;
 
-    Node* lpNode = &mTable[luIndex];
-    Collection* lpRemoved = lpNode->Get();
-    // FAKEMATCH: ARTIST reloads the bucket pointer when reading its key.
-    Collection* const volatile& lrpBucket = lpNode->mPtr;
-    const u64 luKey = lrpBucket != reinterpret_cast<Collection*>(lpNode) ? lpNode->mKey : 0;
+    // The entry is read from the table each time: DWARF lists result, key and freedIndex only (vechashmap.h:216, :217, :224), and ARTIST
+    // loads the pointer again for the key.
+    Collection* result = mTable[luIndex].Get();
+    const u64 key = mTable[luIndex].Key();
 
-    // Vacate: the payload slot points back at the node (the X360 free sentinel) and the
-    // key word is zeroed.
-    lpNode->mPtr = reinterpret_cast<Collection*>(lpNode);
-    lpNode->mKey = 0;
+    // Vacate: the entry's pointer is its own address (the X360 free sentinel), its key zero.
+    mTable[luIndex].Invalidate();
     mNumEntries  = static_cast<u16>(mNumEntries - 1);
 
     // Repair the probe-run invariant from the removed key's home bucket, then keep
     // compacting while UpdateSearchLength keeps reporting an in-range relocated slot.
-    const u32 luTableSize = mTableSize;
-    const u32 luHome      = static_cast<u32>(luKey) % luTableSize;
+    u32 freedIndex = UpdateSearchLength(static_cast<u32>(key) % mTableSize, luIndex);
+    while (freedIndex < mTableSize)
+        freedIndex = UpdateSearchLength(freedIndex, freedIndex);
 
-    u32 luProbe = UpdateSearchLength(luHome, luIndex);
-    while (luProbe < mTableSize)
-        luProbe = UpdateSearchLength(luProbe, luProbe);
-
-    return lpRemoved;
+    return result;
 }
 
 // @ 0x82806320 (Attrib::Class::Ta... Find wrapper) -- resolve the slot via

@@ -72,7 +72,7 @@ void AptLoadAnimation(const char* pName, const char* pTargetPath)
 // AptCallFunction and AptCallMemberFunctionV are further callers; ARTIST's image has no other caller of either, so those would be
 // unreferenced functions the linker dropped). ARTIST's two Internal functions are called out of line (0x82B07DA0 from VOpti,
 // 0x82B07D48 from AptCallFunctionInternal) with one caller each. With `static` and a single caller the XDK inlines Internal into
-// VOpti (200 B, VOpti 92 B exact -> 32.9), so the extern form stays as the verified baseline (FAKEMATCH: records the conflict,
+// VOpti (200 B, VOpti 92 B exact -> 32.9), so AptCallFunctionInternal stays extern (FAKEMATCH: records the conflict,
 // grants no exception). Round 52 wrote the four dead callers (AptCallFunctionV / AptCallFunction / AptCallMemberFunctionV /
 // AptCallMemberFunction, string and member variants, no lock, no assert as in ARTIST's chain) with both Internal functions
 // `static`, once before VOpti and once after Opti: VOpti stayed at 200 B / 32.9 in both placements (the XDK still inlines the
@@ -84,7 +84,7 @@ void AptLoadAnimation(const char* pName, const char* pTargetPath)
 // interpreter's operand stack, look szName up on pThis (0 = the _level0 root), run it in a
 // fresh register frame, hand back its result as a string when szReturnValue asks for it, and
 // drop the result from the stack.
-void AptCallMemberFunctionInternal(const char* szName, char* szReturnValue, AptValue* pThis, int nNumParams, AptValue** apArguments)
+static void AptCallMemberFunctionInternal(const char* szName, char* szReturnValue, AptValue* pThis, int nNumParams, AptValue** apArguments)
 {
     if (pThis == 0)
     {

@@ -62,9 +62,8 @@ namespace BrnWorldIO
         // landing the producer, NOT a memset here (per the base-only-Construct policy in
         // CgsIOBufferStack.h). Modelled explicitly rather than left to inheritance so the next
         // reader of this header does not have to re-derive that from the binary.
-        // FAKEMATCH: CreateIOBuffer calls the folded 12-byte initializer at 0x823AEB7C.
         void Destruct();   // DecFIGS BrnWorldModuleIO.cpp:203, out of line (ARTIST DestroyIOBuffer 0x823AEB98 calls it)
-        __declspec(noinline) void Construct() { CgsModule::IOBuffer::Construct(); }
+        void Construct();  // DecFIGS BrnWorldModuleIO.cpp:188, out of line (ARTIST CreateIOBuffer calls it at 0x823AEB7C)
 
         // --- accessors bodied in BrnWorldModuleIO_DispatchOutputBuffer.cpp --------------
         // Getters read-lock (status bit 4); setters write-lock (status bit 3, "Not locked for

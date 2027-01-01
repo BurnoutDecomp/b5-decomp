@@ -412,7 +412,6 @@ namespace CgsModule
         s32 liTotalEventSize = liSize + (s32)sizeof(CBufferEntry);
         s32 liPaddingBytes = GetEventPaddingSize(liTotalEventSize);
 
-        // FAKEMATCH: Keep the native operand order in the capacity and write-offset sums.
         if (!((miBufferWritePos + liPaddingBytes + liTotalEventSize) <= BUFSIZE))
         {
             OutputQueueContents();

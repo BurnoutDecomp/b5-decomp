@@ -1150,8 +1150,7 @@ namespace PropEntityIO
     class OutputBuffer_PostScene : public CgsModule::IOBuffer
     {
     public:
-        // FAKEMATCH: CreateIOBuffer calls the folded 12-byte initializer at 0x827B6C54.
-        __declspec(noinline) void Construct() { CgsModule::IOBuffer::Construct(); }
+        void Construct();  // DecFIGS BrnPropEntityModuleIO.cpp:206, out of line (ARTIST CreateIOBuffer calls it at 0x827B6C54)
         void Destruct();   // DecFIGS BrnPropEntityModuleIO.cpp:221, out of line (ARTIST DestroyIOBuffer 0x827B6E18 calls it) (decl :670)
     };
 }

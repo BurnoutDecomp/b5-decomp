@@ -114,8 +114,7 @@ public:
     // that hands back this instance, so only mbHasAllocator is asserted here). The exact
     // vendor symbol name is not independently attested; FreeSized names the reconstructed
     // inline. FLAG.
-    // FAKEMATCH: ARTIST inlines the guard and byte accounting at the EASTL free sites.
-    __forceinline void FreeSized(void* lpBlock, size_t lnSize)
+    void FreeSized(void* lpBlock, size_t lnSize)
     {
         CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h",
