@@ -3840,10 +3840,10 @@ WorldModule::GenerateShadowMapDispatchLists(
             luMeshFrontFaceCullList = luShadowMapIndex;
         }
 
-        // :4358, an `s` static: ARTIST reads a .data byte (0x82F30E34, value 1) at 0x827C9CD0.
-        static bool sbCullHack = true;
-
         PerfMonCpu::StartMonitor( miRaceCarGenerateDispListClearPM );
+
+        // :4358, behind the monitor (PS3 0xA7182C, :4356), an `s` static: ARTIST reads a .data byte (0x82F30E34, value 1) at 0x827C9CD0.
+        static bool sbCullHack = true;
         if ( lbRenderRaceCars )
         {
             // The fog vectors are rw::math::vpu::GetVector4_Zero() (DWARF constants_operation_inline.h:184, a

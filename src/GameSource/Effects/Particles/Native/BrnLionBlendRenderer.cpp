@@ -199,8 +199,7 @@ namespace BrnGraphics
 
         const cParticleBehaviour& behaviour = *apEmitter->GetCurrentBehaviour();
 
-        Vector3 lvPivot;
-        lvPivot = reinterpret_cast<const Vector3&>(behaviour.mPivotPoint);
+        Vector3 lvPivot(reinterpret_cast<const rw::math::vpu::VectorIntrinsic&>(behaviour.mPivotPoint));   // PS3 0xEDF5C: the register constructor (vector3_type_inline.h:263)
 
         for (i = 0; i < aParticleCount; ++i)
         {
@@ -286,8 +285,7 @@ namespace BrnGraphics
 
         const cParticleBehaviour& behaviour = *apEmitter->GetCurrentBehaviour();
 
-        Vector3 lvPivot;
-        lvPivot = reinterpret_cast<const Vector3&>(behaviour.mPivotPoint);
+        Vector3 lvPivot(reinterpret_cast<const rw::math::vpu::VectorIntrinsic&>(behaviour.mPivotPoint));   // PS3 0xED56C: the register constructor (vector3_type_inline.h:263)
 
         for (i = 0; i < aParticleCount; ++i)
         {
@@ -375,8 +373,7 @@ namespace BrnGraphics
 
         const cParticleBehaviour& behaviour = *apEmitter->GetCurrentBehaviour();
 
-        Vector3 lvPivot;
-        lvPivot = reinterpret_cast<const Vector3&>(behaviour.mPivotPoint);
+        Vector3 lvPivot(reinterpret_cast<const rw::math::vpu::VectorIntrinsic&>(behaviour.mPivotPoint));   // PS3 0xEC860: the register constructor (vector3_type_inline.h:263)
 
         const cVector lViewMatW = mCameraTransform.GetAxisW();
         const Vector3 lvCameraPosition = reinterpret_cast<const Vector3&>(lViewMatW);

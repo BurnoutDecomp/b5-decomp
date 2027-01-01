@@ -755,20 +755,13 @@ __forceinline void DrawRenderableMesh::Prefetch(DispatchCommand* lpCommand1, Dis
 
     DrawRenderableMesh* lpCmd1 = static_cast<DrawRenderableMesh*>(lpCommand1);
     DrawRenderableMesh* lpCmd2 = static_cast<DrawRenderableMesh*>(lpCommand2);
-    // CgsDispatcherCommands.cpp:2130 / :2133 / :2134 each hold their own luAddress.
-    {
-        uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpCmd2);
-        __dcbt(0, reinterpret_cast<const void*>(luAddress));
-    }
+    // DWARF's three block-scoped luAddress (:2130, :2133, :2134) belong to the PS3 form of the prefetch, which takes one
+    // address; __dcbt takes offset and base. ARTIST: 0x827F2A7C (the command), 0x827F2A84
+    // and 0x827F2A8C (the mesh and the line behind it: `li r10, 0x80`, `dcbt r10, r11`).
+    __dcbt(0, lpCmd2);
     const RenderableMesh* lpMesh = reinterpret_cast<const RenderableMesh*>(lpCmd1->GetCustomSection()[1]);
-    {
-        uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpMesh);
-        __dcbt(0, reinterpret_cast<const void*>(luAddress));
-    }
-    {
-        uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpMesh);
-        __dcbt(128, reinterpret_cast<const void*>(luAddress));
-    }
+    __dcbt(0, lpMesh);
+    __dcbt(128, lpMesh);
 }
 
 // =============================================================================
