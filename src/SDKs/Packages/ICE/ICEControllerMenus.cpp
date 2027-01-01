@@ -166,7 +166,9 @@ const char* KPC_ICE_INFO_MODE = "MODE: %s";   // 0x82F28018 -> 0x8207A7BC
 
 // The overlay names the overlay read-out prints: three 40-byte rows in .data at ARTIST 0x82F286A0 (the same row
 // size as the info list's text cells). PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F286A0.
-char gacICEOverlayNames[3][40] = { "None", "Red Tint", "Blue Tint" };
+// Static: the table lies directly in front of ICEWrapper.cpp's file-local converters (0x82F28718), and RefreshMenu forms its address
+// ahead of the string's (0x82532248..0x8253225C), which the compiler does for a static alone.
+static char gacICEOverlayNames[3][40] = { "None", "Red Tint", "Blue Tint" };
 
 void ICEController::RefreshInfoList()
 {

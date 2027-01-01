@@ -364,15 +364,17 @@ namespace BrnGame
                 Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_ROTATION_WIDTH, KF_HALF_ROTATION_HEIGHT);
                 Basic2dColouredVertex::Vector2 lOffset(KF_ROTATION_CENTRE_X, KF_ROTATION_CENTRE_Y);
 
-                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_ROTATION_SCALE;
-                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_ROTATION_SCALE;
-                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_ROTATION_SCALE;
-                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_ROTATION_SCALE;
+                // ARTIST adds the offset to the rotated corner in the corner's own statement and copies the sum into the vertex: with the sum
+                // in the vertex's statement 0x823E8468..0x823E84E8 come out in another order.
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_ROTATION_SCALE + lOffset;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_ROTATION_SCALE + lOffset;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_ROTATION_SCALE + lOffset;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_ROTATION_SCALE + lOffset;
 
-                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
-                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
-                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
-                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
+                lWVertexList[0].mv2Pos = lXMinYMin;
+                lWVertexList[1].mv2Pos = lXMinYMax;
+                lWVertexList[2].mv2Pos = lXMaxYMin;
+                lWVertexList[3].mv2Pos = lXMaxYMax;
 
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
                 lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_ARROW_MAX_V);
@@ -404,15 +406,15 @@ namespace BrnGame
                 Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_BOX_WIDTH, KF_HALF_BOX_HEIGHT);
                 Basic2dColouredVertex::Vector2 lOffset(KF_BOX_CENTRE_X, KF_BOX_CENTRE_Y);
 
-                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_BOX_SCALE;
-                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_BOX_SCALE;
-                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_BOX_SCALE;
-                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_BOX_SCALE;
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_BOX_SCALE + lOffset;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_BOX_SCALE + lOffset;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_BOX_SCALE + lOffset;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_BOX_SCALE + lOffset;
 
-                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
-                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
-                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
-                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
+                lWVertexList[0].mv2Pos = lXMinYMin;
+                lWVertexList[1].mv2Pos = lXMinYMax;
+                lWVertexList[2].mv2Pos = lXMaxYMin;
+                lWVertexList[3].mv2Pos = lXMaxYMax;
 
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
                 lWVertexList[1].mv2Tex0UV.Set(0.0f, KF_BOX_MAX_V);
@@ -453,15 +455,15 @@ namespace BrnGame
                 Basic2dColouredVertex::Vector2 lPreRotateOffset(KF_ARROW_BOX_OFFSET_X, KF_ARROW_BOX_OFFSET_Y - mfArrowTranslation);
                 Basic2dColouredVertex::Vector2 lOffset(KF_BOX_CENTRE_X, KF_BOX_CENTRE_Y);
 
-                lXMinYMin = RotatePointAroundAngle(lXMinYMin + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
-                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
-                lXMinYMax = RotatePointAroundAngle(lXMinYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
-                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE;
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE + lOffset;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE + lOffset;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE + lOffset;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax + lPreRotateOffset, lfSin, lfCos) * KF_ARROW_SCALE + lOffset;
 
-                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
-                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
-                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
-                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
+                lWVertexList[0].mv2Pos = lXMinYMin;
+                lWVertexList[1].mv2Pos = lXMinYMax;
+                lWVertexList[2].mv2Pos = lXMaxYMin;
+                lWVertexList[3].mv2Pos = lXMaxYMax;
 
                 // ARTIST 0x823E84D8 / 0x823E84E4 reads the box's share here, not the arrow's.
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
@@ -490,15 +492,15 @@ namespace BrnGame
                 Basic2dColouredVertex::Vector2 lXMaxYMax(KF_HALF_TEXT_WIDTH, KF_HALF_TEXT_HEIGHT);
                 Basic2dColouredVertex::Vector2 lOffset(KF_TEXT_OFFSET_FROM_ARROW_X + KF_BOX_CENTRE_X, KF_TEXT_OFFSET_FROM_ARROW_Y + KF_BOX_CENTRE_Y);
 
-                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_TEXT_SCALE;
-                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_TEXT_SCALE;
-                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_TEXT_SCALE;
-                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_TEXT_SCALE;
+                lXMinYMin = RotatePointAroundAngle(lXMinYMin, lfSin, lfCos) * KF_TEXT_SCALE + lOffset;
+                lXMaxYMin = RotatePointAroundAngle(lXMaxYMin, lfSin, lfCos) * KF_TEXT_SCALE + lOffset;
+                lXMinYMax = RotatePointAroundAngle(lXMinYMax, lfSin, lfCos) * KF_TEXT_SCALE + lOffset;
+                lXMaxYMax = RotatePointAroundAngle(lXMaxYMax, lfSin, lfCos) * KF_TEXT_SCALE + lOffset;
 
-                lWVertexList[0].mv2Pos = lXMinYMin + lOffset;
-                lWVertexList[1].mv2Pos = lXMinYMax + lOffset;
-                lWVertexList[2].mv2Pos = lXMaxYMin + lOffset;
-                lWVertexList[3].mv2Pos = lXMaxYMax + lOffset;
+                lWVertexList[0].mv2Pos = lXMinYMin;
+                lWVertexList[1].mv2Pos = lXMinYMax;
+                lWVertexList[2].mv2Pos = lXMaxYMin;
+                lWVertexList[3].mv2Pos = lXMaxYMax;
 
                 lWVertexList[0].mv2Tex0UV.Set(0.0f, KAF_TEXT_MIN_V[meLanguage]);
                 lWVertexList[1].mv2Tex0UV.Set(0.0f, KAF_TEXT_MIN_V[meLanguage] + KF_TEXT_MAX_V);
