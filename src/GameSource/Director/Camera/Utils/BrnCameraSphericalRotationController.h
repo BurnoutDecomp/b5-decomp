@@ -47,13 +47,10 @@ namespace Utils
         //   mPitchMover.mfCurrentValue (controller +0x2C) is the one worth re-checking if a
         //   second witness ever disagrees.
         bool    IsLookback() const { return mbIsLookback; }                       // +0x20
-        f32     GetYawRotationAngleDegs() const { return mfYawDegs; }             // +0x10
-        f32     GetPitchRotationAngleDegs() const { return mPitchMover.GetCurrentValue(); } // +0x2C
         Vector2 GetRawStickVector() const { return mStickVector; }                // +0x00
 
-        // ⭐⭐ THE RADIANS PAIR IS BODIED AS OF 2026-08-02 (final-helpers wave), and NOT by
-        // assuming it is "the Degs one times pi/180" -- the LOOKBACK SPECIAL CASE lives
-        // inside these two and would have been lost by that assumption.
+        // THE ANGLE PAIRS. The lookback case lives inside the Degs pair (DWARF :82 and :88, the lines the PS3 gives its test
+        // and its load of mbIsLookback); the Rads pair scales what the Degs pair returns.
         // Attested from BehaviourGameplayExternal::ApplySlideyEffects, which inlines both:
         //   X360 @0x82226650  lbz this+0x40 (== controller +0x20, mbIsLookback)
         //        @0x8222665C  lookback  -> 0.0f
@@ -70,15 +67,11 @@ namespace Utils
         // PI outright, pitch's folds to zero), which is the same source read two ways.
         // ⇒ lookback flips the camera to look BACKWARDS (180 degs of yaw) and levels the
         //   pitch, and it does so for every consumer of these two, not just the chase cam.
-        f32 GetYawRotationAngleRads() const
-        {
-            return (mbIsLookback ? 180.0f : mfYawDegs) * rw::math::fpu::DEGREES_TO_RADIANS;
-        }
-
-        f32 GetPitchRotationAngleRads() const
-        {
-            return (mbIsLookback ? 0.0f : mPitchMover.GetCurrentValue()) * rw::math::fpu::DEGREES_TO_RADIANS;
-        }
+        // DWARF :82..:91; the Rads pair calls the Degs pair (its dump prints each Degs body right behind its Rads).
+        f32 GetYawRotationAngleDegs() const   { return mbIsLookback ? 180.0f : mfYawDegs; }
+        f32 GetYawRotationAngleRads() const   { return GetYawRotationAngleDegs() * rw::math::fpu::DEGREES_TO_RADIANS; }
+        f32 GetPitchRotationAngleDegs() const { return mbIsLookback ? 0.0f : mPitchMover.GetCurrentValue(); }
+        f32 GetPitchRotationAngleRads() const { return GetPitchRotationAngleDegs() * rw::math::fpu::DEGREES_TO_RADIANS; }
 
         // ⭐⭐ THE LOOKBACK EDGE PAIR + IsRotated ARE BODIED AS OF 2026-08-02 (final-camera
         // wave). All three are inlined at every console call site -- they have NO standalone

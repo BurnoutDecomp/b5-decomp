@@ -308,7 +308,7 @@ public:
     {
         CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < GetOpponentCount(),
                    "liOpponentIndex>=0 && liOpponentIndex<GetOpponentCount()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h", 1154);   // BrnGameModeParams.h:1154
-        return &maOpponentData.GetItem(static_cast<u32>(liOpponentIndex));
+        return &maOpponentData[liOpponentIndex];
     }
 
     void SetFlag(u64 luFlags)                           { muFlags |= luFlags; }

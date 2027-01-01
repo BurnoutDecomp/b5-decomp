@@ -1303,7 +1303,7 @@ inline f32 Profile::GetPlayerBaseDeformAmount(CgsID lCarId) const
 {
     const CarData* lpCarData = FindCar(lCarId);
     if (lpCarData)
-        return lpCarData->mfUnlockDeformedAmount;
+        return lpCarData->GetUnlockDeformationAmount();
 
     return 0.0f;
 }

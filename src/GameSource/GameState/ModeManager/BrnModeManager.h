@@ -416,7 +416,7 @@ public:
     // six sites, each a fresh load of mpCurrentGameMode: `lwz 0x28 ; addi -2 ; cntlzw ; extrwi`).
     bool IsInProgress() const
     {
-        if (mpCurrentGameMode != 0)
+        if (IsInGameMode())
         {
             return mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS;
         }
@@ -477,8 +477,7 @@ public:
     // mode == 16` (StopModeIntro 0x82343F80, StartModeIntro 0x823430E8).
     bool IsOnlineFreeBurnLobby() const
     {
-        return meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-               meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
+        return GameStateModuleIO::IsOnlineFreeBurnLobby(meCurrentGameModeType);   // DWARF has GetCurrentGameModeType() here; with it four ARTIST matches go (82320808, 82337C38 ..)
     }
     void OnDriveThruRepairAvailable();                             // FLAG: X360 vtbl+0x64 hook; name is conservative (DriveThruManager TU)
 
