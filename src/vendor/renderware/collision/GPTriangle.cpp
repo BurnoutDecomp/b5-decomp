@@ -403,7 +403,7 @@ s32 TriangleNearestPointRegion(rw::math::vpu::Vector3* lpNearest, f32* lpfParamS
 
     default:
     {
-        const f32 lfInvDet = Reciprocal(VecFloat(lfDet));
+        const f32 lfInvDet = Reciprocal(lfDet);
         lfS = lfInvDet * lfSNum;
         lfT = lfInvDet * lfTNum;
         liRegion = 6;               // face interior
@@ -495,10 +495,11 @@ u32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 //
 // It shares its unit with TriangleNearestPointRegion: ARTIST keeps |det| in f3, a register a call may change, across that call (0x82BBB1D4).
 // result.normal holds the triangle's unit normal on entry. The console tests |det| against zero there, so the turn of the normal never happens.
-// No build at hand has the locals; their names are ours.
-// OPEN: ARTIST reloads lSegment, lPoint and the normal after that call, so the compiler did not know what TriangleNearestPointRegion writes, though
-// it knew its registers. A store through a pointer to a local in that function has this effect and leaves its bytes alone (27 -> 581 of 647 words
-// here); no build shows which of its statements it is.
+// The names of the locals are ours. Which values share one is the PS3's (0xDDD7B8): the start point is the point that walks (0xF0 of its frame), one
+// temporary holds the margin of U and the place along the edge (0xA8), one the plane distance, the margin of V and the squared axis (0xAC).
+// Both functions hand Reciprocal the float itself. The conversion in the call makes its temporary before the other operands (0x82BBAFC0), and the
+// compiler then no longer knows what TriangleNearestPointRegion writes: lSegment, lPoint and the normal are loaded again behind its call
+// (0x82BBB118, 0x82BBB3F0). An explicit VecFloat(x) does neither.
 // ===========================================================================
 
 // 0x82180A24 (.rdata, 0x00200000, a quarter of FLT_MIN): no line parameter is taken from a smaller denominator. Our name: no build has one.
@@ -516,15 +517,16 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
 
     // One of each for the whole function: 0x98, 0xA0 and 0x80 of the frame hold them in every arm (0x82BBB52C, 0x82BBB2D8, 0x82BBB108).
     f32 lfTime;
+    f32 lfTemp1;   // the margin of U, later the place along the edge
+    f32 lfTemp2;   // the plane distance, the margin of V, later the squared axis
     Fraction lPlane;
-    Vector3 lPoint;
     u32 luSteps = 5;   // set in front of everything else, 0x82BBADD0
 
     lpResult->lineParam = 0.0f;
 
     const Vector3 lEdge1 = aV1 - aV0;
     const Vector3 lEdge2 = aV2 - aV0;
-    Vector3 lStart = aLineStart - aV0;
+    Vector3 lPoint = aLineStart - aV0;
     Vector3 lSegment = aLineDelta;
 
     // The determinant and its sign; the tests below run against its magnitude.
@@ -538,32 +540,32 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     }
 
     // Behind the far offset plane: no hit.
-    lfTime = Dot(lpResult->normal, lStart);
-    lfTime *= lfSign;
-    if (lfTime < -afFatness)
+    lfTemp2 = Dot(lpResult->normal, lPoint);
+    lfTemp2 *= lfSign;
+    if (lfTemp2 < -afFatness)
     {
         return 0;
     }
 
     // Outside the three edge planes, moved out by the fatness: no hit.
-    f32 lfU = Dot(lStart, lP);
+    f32 lfU = Dot(lPoint, lP);
     lfU *= lfSign;
     const Vector3 lAbsP = Abs(lP);
-    const f32 lfMarginU = (lAbsP.GetX().GetFloat() + lAbsP.GetY().GetFloat() + lAbsP.GetZ().GetFloat()) * afFatness;
-    if (lfU < -lfMarginU || lfU > lfMarginU + lfDeterminant)
+    lfTemp1 = (lAbsP.GetX().GetFloat() + lAbsP.GetY().GetFloat() + lAbsP.GetZ().GetFloat()) * afFatness;
+    if (lfU < -lfTemp1 || lfU > lfTemp1 + lfDeterminant)
     {
         return 0;
     }
     const Vector3 lQ = Cross(lEdge1, aLineDelta);
-    f32 lfV = Dot(lStart, lQ);
+    f32 lfV = Dot(lPoint, lQ);
     lfV *= lfSign;
     const Vector3 lAbsQ = Abs(lQ);
-    const f32 lfMarginV = (lAbsQ.GetX().GetFloat() + lAbsQ.GetY().GetFloat() + lAbsQ.GetZ().GetFloat()) * afFatness;
-    if (lfV < -lfMarginV || lfV > lfMarginV + lfDeterminant)
+    lfTemp2 = (lAbsQ.GetX().GetFloat() + lAbsQ.GetY().GetFloat() + lAbsQ.GetZ().GetFloat()) * afFatness;
+    if (lfV < -lfTemp2 || lfV > lfTemp2 + lfDeterminant)
     {
         return 0;
     }
-    if (lfV + lfU > lfMarginU + lfMarginV + lfDeterminant)
+    if (lfV + lfU > lfTemp1 + lfTemp2 + lfDeterminant)
     {
         return 0;
     }
@@ -573,7 +575,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     {
         // The near offset plane.
         const Vector3 lNormal = Cross(lEdge2, lEdge1);
-        lNearest = lStart - lpResult->normal * VecFloat(lfSign * afFatness);
+        lNearest = lPoint - lpResult->normal * VecFloat(lfSign * afFatness);
         lfTime = Dot(lNearest, lNormal);
         lfTime = -(lfTime * lfSign);
         if (lfTime > lfDeterminant)
@@ -582,7 +584,7 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
         }
         if (lfTime >= 0.0f)
         {
-            const f32 lfReciprocal = Reciprocal(VecFloat(lfDeterminant));
+            const f32 lfReciprocal = Reciprocal(lfDeterminant);
             lfU = Dot(lNearest, lP);
             lfU *= lfSign;
             lpResult->lineParam = lfReciprocal * lfTime;
@@ -598,12 +600,12 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                     return 1;
                 }
             }
-            lStart += aLineDelta * VecFloat(lpResult->lineParam);
+            lPoint += aLineDelta * VecFloat(lpResult->lineParam);
             lSegment = aLineDelta * VecFloat(1.0f - lpResult->lineParam);
         }
     }
 
-    lPoint = lStart + aV0;
+    lPoint += aV0;
     s32 liRegion = TriangleNearestPointRegion(&lNearest, &lfU, &lfV, lPoint, aV0, aV1, aV2);
     const Vector3 lOffset = lPoint - lNearest;
     const f32 lfDistanceSquare = MagnitudeSquared(lOffset);
@@ -722,11 +724,10 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
             lPlane.den = Dot(lSegment, lAxis);
             if (lPlane.den > KF_MINIMUM_LINE_DENOMINATOR)
             {
-                const Vector3 lFarVertex = lNearest + lAxis;
-                lPlane.num = Dot(lFarVertex - lPoint, lAxis);
+                lPlane.num = Dot(lNearest + lAxis - lPoint, lAxis);
                 if (lPlane.num > 0.0f && (liHit == 0 || lPlane.den * lDistance.num >= lPlane.num * lDistance.den))
                 {
-                    lNearest = lFarVertex;
+                    lNearest += lAxis;
                     lDistance = lPlane;
                     liRegion = liRegion / 2;
                     lbFarVertex = 1;
@@ -755,22 +756,22 @@ u32 FatTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                 lfTime = lDistance.num / lDistance.den;
                 lpResult->lineParam += lfTime;
                 lPoint += lSegment * VecFloat(lfTime);
-                const f32 lfSquare = MagnitudeSquared(lAxis);
-                const f32 lfAlong = Dot(lPoint - lNearest, lAxis) * Reciprocal(VecFloat(lfSquare));
-                lpResult->normal = lPoint - (lNearest + lAxis * VecFloat(lfAlong));
+                lfTemp2 = MagnitudeSquared(lAxis);
+                lfTemp1 = Dot(lPoint - lNearest, lAxis) * Reciprocal(VecFloat(lfTemp2));
+                lpResult->normal = lPoint - (lNearest + lAxis * VecFloat(lfTemp1));
                 lpResult->normal *= Reciprocal(VecFloat(afFatness));
                 lpResult->position = lPoint;
                 if (liRegion == 3)
                 {
-                    lpResult->volParam = Vector3(lfAlong, 0.0f, 0.0f);
+                    lpResult->volParam = Vector3(lfTemp1, 0.0f, 0.0f);
                 }
                 else if (liRegion == 4)
                 {
-                    lpResult->volParam = Vector3(0.0f, lfAlong, 0.0f);
+                    lpResult->volParam = Vector3(0.0f, lfTemp1, 0.0f);
                 }
                 else
                 {
-                    lpResult->volParam = Vector3(1.0f - lfAlong, lfAlong, 0.0f);
+                    lpResult->volParam = Vector3(1.0f - lfTemp1, lfTemp1, 0.0f);
                 }
                 break;
             }

@@ -1,5 +1,5 @@
 #include "rw/math/fpu/constants.h"
-#include "rw/rwcore_structs.h"
+#include "rw/core/resource/resourcetarget.h"   // the unit holds the lane names (0x8218096C), but not the rest of rwcore
 #include "vendor/renderware/collision/GPInstance.hpp"
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"   // rw::collision::VEC_EPSILON (DWARF volume.h:37), filled by 0x82C73DF0 (slot 0x82CD3C7C)
 
@@ -445,15 +445,14 @@ RwBool FindFaceEdgePrism(rwc_FeatureIntersectionPrism& arRes, rw::math::vpu::Vec
 
     if (lfT1 - lfT0 > krGPMinimumAllowedClippingAngle)
     {
-        const f32 lfSpan = lfT1 - lfT0;
         // The edge runs along a wall: that stretch, moved onto the wall and into the prism.
         arRes.m_numpts = 2;
         Vector3 lPoint = arEdgeFeature.edges[0].base + arSepDir * Dot(arSepDir, arFaceFeature.edges[0].base - arEdgeFeature.edges[0].base);
         lPoint += lCrossDir * Dot(lCrossDir, lCrossPoint - lPoint);
-        const Vector3 lStart = lPoint + arEdgeFeature.edges[0].dir * VecFloat(lfT0);
-        const Vector3 lEnd = lStart + arEdgeFeature.edges[0].dir * VecFloat(lfSpan);
-        lapPtsOnF[0] = lStart;
-        lapPtsOnF[1] = lEnd;
+        // The stretch is an edge of its own: its length is converted in the constructor's call, before everything else (0x82BB8530).
+        FeatureEdge lEdge(lPoint + arEdgeFeature.edges[0].dir * VecFloat(lfT0), arEdgeFeature.edges[0].dir, lfT1 - lfT0);
+        lapPtsOnF[0] = lEdge.base;
+        lapPtsOnF[1] = lEdge.endpoint();
         u32 luRegion0 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[0]);
         u32 luRegion1 = FaceConstrainPoint(arFaceFeature, arSepDir, lapPtsOnF[1]);
         arFaceFeature.region += (luRegion0 > luRegion1 ? luRegion0 : luRegion1) & ~1u;
