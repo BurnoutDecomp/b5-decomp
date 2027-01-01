@@ -2636,7 +2636,7 @@ namespace Vehicle
             RemoveRaceCarDeformationModel(lpDeformationInterface, leActiveRaceCarIndex);
 
             maRaceCarEntityIDs[leActiveRaceCarIndex] = CgsSceneManager::K_INVALID_ENTITY_ID;   // 0x826164C0 lwz 0x82F2A3A4
-            CgsPhysics::RigidBodyId lRigidBodyID;   // DWARF :1212; ARTIST shows no use of it
+            CgsPhysics::RigidBodyId lRigidBodyID;
 
             {
                 // The simulation knows the car's body by its entity id under the dummy-car owner (0x826164D4..0x826164E4).
@@ -2644,8 +2644,10 @@ namespace Vehicle
                 CgsSceneManager::EntityId lDummyRaceCarEntityId = lRaceCarEvent.mVolumeInstanceID.GetEntityId();
                 lDummyRaceCarEntityId.SetOwner(BrnWorld::E_ENTITYTYPE_PROP_COLLISION_RACECAR);
                 lDummyRaceCarRigidBodyId.Set(lDummyRaceCarEntityId, 0, 0);
-                lpOutputInterface->RemoveRigidBody(lDummyRaceCarRigidBodyId, false);
+                lRigidBodyID = lDummyRaceCarRigidBodyId;
             }
+            // DWARF lists RemoveRigidBody behind the block, where lRigidBodyID (:1212) is the only id in scope.
+            lpOutputInterface->RemoveRigidBody(lRigidBodyID, false);
 
             maRaceCarVehicles[leActiveRaceCarIndex].Release();
             mUsedRaceCars.UnSetBit(leActiveRaceCarIndex);

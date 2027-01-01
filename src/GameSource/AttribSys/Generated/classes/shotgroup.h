@@ -133,7 +133,8 @@ namespace Gen
         const Attrib::RefSpec& ShotList(u32 luIndex) const
         {
             const Attrib::RefSpec* resultptr = static_cast<const Attrib::RefSpec*>(GetAttributePointer(KU_SHOTLIST_ATTRIBUTE_KEY, luIndex));
-            return *(resultptr ? resultptr : static_cast<const Attrib::RefSpec*>(DefaultDataArea(sizeof(Attrib::RefSpec))));
+            // The references are chosen, not the pointers: ARTIST 0x8226F398 keeps the shot in r30 and its camera handle in r28.
+            return resultptr ? *resultptr : *static_cast<const Attrib::RefSpec*>(DefaultDataArea(sizeof(Attrib::RefSpec)));
         }
 
         // ADDITIVE GROW (BrnArbStateCarSelect): the SAME indexed element resolve as
