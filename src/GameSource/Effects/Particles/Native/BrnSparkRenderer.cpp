@@ -135,7 +135,9 @@ void SparkFrameDataSet::Update(rw::math::vpu::Matrix44Affine::InParam lCurrentVi
             const rw::math::vpu::Matrix44Affine lInverseView = rw::math::vpu::Inverse(maFrames[luCount].mViewMatrixCopyForDebugBuildsOnly);
             rw::math::vpu::Matrix44Affine lReconstructedInvViewMatrix = lInverseView * lBaseView * lInverseCurrView;
             const rw::math::vpu::Vector3 lLinearVelocity = lInverseBaseView.wAxis - lInverseView.wAxis;
-            lReconstructedInvViewMatrix.wAxis = lInverseCurrView.wAxis - lLinearVelocity;
+            // The PS3 build expands one SetRow here (matrix44affine_type_inline.h:349): SetW takes the row by value, which gives ARTIST
+            // its own copies in the Inverse below (0x822841E4..0x82284234).
+            lReconstructedInvViewMatrix.SetW(lInverseCurrView.wAxis - lLinearVelocity);
 
             maFrames[luCount - luBaseFrame].mViewMatrix       = rw::math::vpu::Inverse(lReconstructedInvViewMatrix);
             maFrames[luCount - luBaseFrame].mfTimeStamp       = maFrames[luCount].mfTimeStampCopyForDebugBuildsOnly;
