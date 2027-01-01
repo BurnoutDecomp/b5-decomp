@@ -127,28 +127,40 @@ namespace CgsGraphics {
     // @ 0x827EAB90. Default position Y is 0.0f (flt_82001CC0); any other value asserts.
     inline void MovieVideoRenderer::SetPositionY(float lfPositionY)
     {
-        CGS_ASSERT_AT(lfPositionY == 0.0f,
-            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 110 /* ARTIST 0x827EABB4 */);
+        if (lfPositionY != 0.0f)
+        {
+            CGS_ASSERT_AT(false,
+                "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 110 /* ARTIST 0x827EABB4 */);
+        }
     }
 
     // @ 0x827EABE0. Default position Z is 0.0f (flt_82001CC0); any other value asserts.
     inline void MovieVideoRenderer::SetPositionZ(float lfPositionZ)
     {
-        CGS_ASSERT_AT(lfPositionZ == 0.0f,
-            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 111 /* ARTIST 0x827EAC04 */);
+        if (lfPositionZ != 0.0f)
+        {
+            CGS_ASSERT_AT(false,
+                "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 111 /* ARTIST 0x827EAC04 */);
+        }
     }
 
     // @ 0x827EAD08. Default X scale is 1.0f (flt_82001C98); any other value asserts.
     inline void MovieVideoRenderer::SetScaleX(float lfScaleX)
     {
-        CGS_ASSERT_AT(lfScaleX == 1.0f,
-            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 115 /* ARTIST 0x827EAD2C */);
+        if (lfScaleX != 1.0f)
+        {
+            CGS_ASSERT_AT(false,
+                "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 115 /* ARTIST 0x827EAD2C */);
+        }
     }
 
     // @ 0x827EAD58. Default Y scale is 1.0f (flt_82001C98); any other value asserts.
     inline void MovieVideoRenderer::SetScaleY(float lfScaleY)
     {
-        CGS_ASSERT_AT(lfScaleY == 1.0f,
-            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 116 /* ARTIST 0x827EAD7C */);
+        if (lfScaleY != 1.0f)
+        {
+            CGS_ASSERT_AT(false,
+                "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_H_FILE, 116 /* ARTIST 0x827EAD7C */);
+        }
     }
 }

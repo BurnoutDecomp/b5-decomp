@@ -30,10 +30,12 @@ namespace eastl
         static const size_t kAlignment = __alignof(T);
         static const size_t kAlignmentOffset = 0;
 
-        // vector.h:345
+        // vector.h:345. The asserts of this header print a negated string literal: EASTL_FAIL_MSG under an if, whose
+        // expression is that literal (DoInsertValue 0x8280C048 is exact only so).
         T* DoAllocate(unsigned int luCount)
         {
-            CGS_ASSERT_AT(luCount < 0x80000000u,
+            if (luCount >= 0x80000000u)
+                CGS_ASSERT_AT(!"vector::DoAllocate -- improbably large request.",
                 "!\"vector::DoAllocate -- improbably large request.\"",
                 "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h", 349);
 
@@ -109,7 +111,8 @@ namespace eastl
         // vector.h:659
         T& operator[](unsigned int luIndex)
         {
-            CGS_ASSERT_AT(luIndex < static_cast<unsigned int>(mpEnd - mpBegin),
+            if (luIndex >= static_cast<unsigned int>(mpEnd - mpBegin))
+                CGS_ASSERT_AT(!"vector::operator[] -- out of range",
                 "!\"vector::operator[] -- out of range\"",
                 "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h", 663);
 
@@ -144,7 +147,8 @@ namespace eastl
         // `memcpy(first, last, mpEnd - last)`, then mpEnd -= last - first; DWARF local `position` :859).
         T* erase(T* first, T* last)
         {
-            CGS_ASSERT_AT(!((first < mpBegin) || (first > mpEnd) || (last < mpBegin) || (last > mpEnd) || (last < first)),
+            if ((first < mpBegin) || (first > mpEnd) || (last < mpBegin) || (last > mpEnd) || (last < first))
+                CGS_ASSERT_AT(!"vector::erase -- invalid position",
                 "!\"vector::erase -- invalid position\"",
                 "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h", 856);
 
@@ -185,7 +189,8 @@ namespace eastl
         // arm, nPrevSize :1244, nNewSize :1245, pNewData :1246, pNewEnd :1263 for the reallocating arm).
         void DoInsertValue(T* position, const T& value)
         {
-            CGS_ASSERT_AT(!((position < mpBegin) || (position > mpEnd)),
+            if ((position < mpBegin) || (position > mpEnd))
+                CGS_ASSERT_AT(!"vector::insert -- invalid position",
                 "!\"vector::insert -- invalid position\"",
                 "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h", 1227);
 

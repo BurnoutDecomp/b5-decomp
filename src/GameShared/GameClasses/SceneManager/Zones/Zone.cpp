@@ -130,7 +130,9 @@ namespace CgsSceneManager
         lCentre.SetZero();
         for (s32 liIndex = 0; liIndex < miNumPoints; ++liIndex)
             lCentre += mpPoints[liIndex];
-        return lCentre / rw::math::vpu::VecFloat(static_cast<f32>(miNumPoints));
+        // ARTIST 0x822BACE8 multiplies the sum (first operand) by the reciprocal of the count; operator/ takes them the other
+        // way round, and DWARF lists none here.
+        return lCentre * rw::math::vpu::Reciprocal(rw::math::vpu::VecFloat(static_cast<f32>(miNumPoints)));
     }
 
 }

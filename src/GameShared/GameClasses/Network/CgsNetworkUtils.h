@@ -47,11 +47,12 @@ namespace CgsNetwork
     {
         s32 laiIPAddress[4];
 
-        // PS3 lines :131 to :135 of this header: the top byte is taken last.
+        // PS3 lines :131 to :135: the top byte is shifted down first and masked last, after the other three.
+        laiIPAddress[0] = static_cast<u32>(liIPAddress) >> 24;
         laiIPAddress[1] = (liIPAddress >> 16) & 0xFF;
         laiIPAddress[2] = (liIPAddress >>  8) & 0xFF;
         laiIPAddress[3] =  liIPAddress        & 0xFF;
-        laiIPAddress[0] = static_cast<u32>(liIPAddress) >> 24;
+        laiIPAddress[0] &= 0xFF;
 
         CGS_ASSERT_AT(laiIPAddress[0] >= 0,   "laiIPAddress[0] >= 0",
                       "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkUtils.h", 150);

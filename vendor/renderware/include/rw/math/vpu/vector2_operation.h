@@ -236,31 +236,28 @@ namespace vpu
         return v;
     }
 
-    // DecFIGS vector2_operation_inline.h:602 `Vector2 operator/(Vector2, VecFloat)`: the Vector3 form's body (detail/
-    // vector3_operation_inline.h:620): the divisor's reciprocal by vrefp plus two Newton steps (vnmsubfp / vmaddfp pairs),
-    // multiplied INTO the vector (`vmulfp v, reciprocal`, the vector first: the assigning /= above multiplies reciprocal
-    // first). A float divisor reaches it through VecFloat's `const float&` constructor (`vspltw(lvlx(&v), 0)`). ARTIST
-    // Zone::CalculateCentre 0x822BACE8 (lvlx splat of the point count at 0x822BAD64, vmulfp128 vA = the summed centre).
+    // DecFIGS vector2_operation_inline.h:386 `Vector2 operator/(Vector2, VecFloat)`: DWARF's blocks (:388 result, :389 the
+    // reciprocal's) and the PS3's product `vmaddfp reciprocal, vector, zero`: the divisor's reciprocal by vrefp plus two Newton
+    // steps (vnmsubfp / vmaddfp pairs), the reciprocal first. ARTIST RacingLineGenerator::GetIterativeHermite 0x827772B0.
     __forceinline Vector2 operator / (Vector2::InParam v, VecFloat::InParam s)
     {
-        VectorIntrinsic ret;
+        VectorIntrinsic result;
         {
             VectorIntrinsic reciprocal;
             {
-                VectorIntrinsic secondEstimate;
+                VectorIntrinsic secondEstimate, vOne;
                 {
                     VectorIntrinsic estimate, vOne;
                     estimate = __vrefp(s.mV);
                     vOne = __vcfsx(__vspltisw(1), 0);
                     secondEstimate = __vmaddfp(estimate, __vnmsubfp(estimate, s.mV, vOne), estimate);
                 }
-                VectorIntrinsic vOne;
                 vOne = __vcfsx(__vspltisw(1), 0);
                 reciprocal = __vmaddfp(secondEstimate, __vnmsubfp(secondEstimate, s.mV, vOne), secondEstimate);
             }
-            ret = __vmulfp(v.mV, reciprocal);
+            result = __vmulfp(reciprocal, v.mV);
         }
-        return Vector2(ret);
+        return Vector2(result);
     }
 
     // DecFIGS vector2_operation_inline.h:446 `Vector2 operator/(Vector2, float)`: operator/=(Vector2&, float) above into a new
