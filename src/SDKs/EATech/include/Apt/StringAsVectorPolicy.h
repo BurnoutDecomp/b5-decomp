@@ -136,12 +136,18 @@ public:
             Policy::ReAlloc(mpData, 0, 0);
     }
 
-    DbgIterator Begin() const { return DbgIterator(mpData, mpData, mpData + mnSize); }
-    // The end pointer is computed once (0x82AF515C, shifted for both iterators at 0x82AF5160 and 0x82AF5168). The name is ours.
+    // Both are made from an iterator over the whole string: ARTIST builds the first argument before the second and the
+    // position before the begin pointer (Reserve 0x82AF5160..0x82AF5174, Insert 0x82AF8500 / 0x82AF8508), which it does only
+    // when the members come from such an object. The local's name is ours.
+    DbgIterator Begin() const
+    {
+        const DbgIterator whole(mpData, mpData, mpData + mnSize);
+        return DbgIterator(whole.mpBegin, whole.mpBegin, whole.mpEnd);
+    }
     DbgIterator End() const
     {
-        CharType* const pEnd = mpData + mnSize;
-        return DbgIterator(pEnd, mpData, pEnd);
+        const DbgIterator whole(mpData, mpData, mpData + mnSize);
+        return DbgIterator(whole.mpEnd, whole.mpBegin, whole.mpEnd);
     }
     int32_t Size() const { return mnSize; }
 
