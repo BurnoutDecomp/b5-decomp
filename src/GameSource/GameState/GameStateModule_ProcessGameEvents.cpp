@@ -348,17 +348,23 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_COMPLETED_STUNT:
         {
+            CompletedStuntAction lCompletedStuntAction;
+            s32 liCompletedBarrelRolls;
+            f32 lfCompletedAirSpins;
+            f32 lfCompletedHandbrakeTurnAngle;
+            f32 lfCompletedDriftDistance;
+            const CompletedStuntEvent* lpCompletedStuntEvent;
+            BrnProgression::Profile* lpProfile;
+
             // Not while the junkyard or the online car select owns the player car.
             if (mCarSelectManager.IsInJunkyard() || mOnlineCarSelectManager.IsInOnlineCarSelect())
             {
                 break;
             }
 
-            const CompletedStuntEvent* lpCompletedStuntEvent =
-                reinterpret_cast<const CompletedStuntEvent*>(lpEvent);
+            lpCompletedStuntEvent = reinterpret_cast<const CompletedStuntEvent*>(lpEvent);
             CGS_ASSERT_AT(lpCompletedStuntEvent, "lpCompletedStuntEvent", CGS_ARTIST_FILE, 2134);
 
-            CompletedStuntAction lCompletedStuntAction;
             lCompletedStuntAction.muStuntActionComplete         = lpCompletedStuntEvent->muStuntActionComplete;
             lCompletedStuntAction.mfCompletedBarrelRollAngle    = lpCompletedStuntEvent->mfCompletedBarrelRollAngle;
             lCompletedStuntAction.mfCompletedAirSpinAngle       = lpCompletedStuntEvent->mfCompletedAirSpinAngle;
@@ -372,13 +378,13 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             mModeManager.ProcessEvent(E_EVENT_COMPLETED_STUNT, lpEvent, mfSimTimeStep);
             mDeveloperChallengeManager.OnStuntOffenceComplete(reinterpret_cast<const u8*>(lpEvent));
 
-            BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
+            lpProfile = mProgressionManager.GetProfile();
             CGS_ASSERT_AT(lpProfile != 0, "lpProfile != NULL", CGS_ARTIST_FILE, 2156);
 
-            s32       liCompletedBarrelRolls = 0;
-            f32       lfCompletedAirSpins      = 0.0f;
-            f32       lfCompletedHandbrakeTurnAngle   = 0.0f;
-            f32       lfCompletedDriftDistance        = 0.0f;
+            liCompletedBarrelRolls = 0;
+            lfCompletedAirSpins = 0.0f;
+            lfCompletedHandbrakeTurnAngle = 0.0f;
+            lfCompletedDriftDistance = 0.0f;
 
             if ((lpCompletedStuntEvent->muStuntActionComplete & 0x1u) == 0x1u)
             {
@@ -515,7 +521,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
             if (IsOnlineFreeBurnLobby(lpStartNetworkGameEvent->meGameMode))
             {
-                const BrnNetwork::NetworkPlayerID lLocalPlayerID = lpStartNetworkGameEvent->GetLocalNetworkPlayerID();
+                BrnNetwork::NetworkPlayerID lLocalPlayerID = lpStartNetworkGameEvent->GetLocalNetworkPlayerID();
                 s32 liGridPosition;
                 CGS_ASSERT_AT(lpStartNetworkGameEvent->miNumRaceCars > 0, "lpStartNetworkGameEvent->miNumRaceCars > 0", CGS_ARTIST_FILE, 2356);
 
@@ -644,16 +650,15 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
                 else if (!lpInput->GetPlayerStatusInterface()->GetLocalPlayerIsHost())
                 {
                     // The local player joined somebody else's lobby: the first join tip not seen yet.
-                    BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-                    if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE))
+                    if (!mProgressionManager.GetProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE))
                     {
                         mTrainingManager.RequestTraining(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE);
                     }
-                    else if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE_2))
+                    else if (!mProgressionManager.GetProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE_2))
                     {
                         mTrainingManager.RequestTraining(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE_2);
                     }
-                    else if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE_3))
+                    else if (!mProgressionManager.GetProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE_3))
                     {
                         mTrainingManager.RequestTraining(BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE_3);
                     }
@@ -833,9 +838,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             // The game state is ready once no mode runs and the player is out of the junkyard.
             if (!mModeManager.IsInGameMode() && !mCarSelectManager.IsInJunkyard())
             {
-                PreparedForInviteAction lPreparedForInviteAction;
-                lPreparedForInviteAction.meModulePreparedForInvite = E_MODULE_PREPARED_FOR_INVITE_GAME_STATE;
-                lpOutputActionQueue->AddGameAction(lPreparedForInviteAction);
+                PreparedForInvite(lpOutputActionQueue);   // PS3 :2617
             }
             break;
         }
@@ -943,11 +946,11 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_IN_AIR:
         {
+            InAirAction lAction;
             const InAirEvent* lpInAirEvent =
                 reinterpret_cast<const InAirEvent*>(lpEvent);
             CGS_ASSERT_AT(lpInAirEvent, "lpInAirEvent", CGS_ARTIST_FILE, 2878);
 
-            InAirAction lAction;
             lAction.mfCumulativeAirTime  = lpInAirEvent->mfCumulativeAirTime;
             lAction.mfCurrentJumpAirTime = lpInAirEvent->mfCurrentJumpAirTime;
             lpOutputActionQueue->AddGameAction(lAction);
@@ -995,9 +998,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             // array, count word included).
             EventStateResponseAction lAction;
             const BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
+            s32 liEventIndex;
             lAction.maEvents.Construct();
 
-            for (s32 liEventIndex = 0; liEventIndex < static_cast<s32>(lpProfile->GetEventCount()); ++liEventIndex)
+            for (liEventIndex = 0; liEventIndex < static_cast<s32>(lpProfile->GetEventCount()); ++liEventIndex)
             {
                 const BrnProgression::ProfileEvent* lpProfileEvent = lpProfile->GetEvent(liEventIndex);
                 if (lpProfileEvent->IsFlagSet(BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
@@ -1083,9 +1087,10 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             // Every unlocked member, and online every base car of the family as well.
             UnlockedLiveryResponseAction lAction;
             lAction.maCars.Construct();
-            for (u32 luLiveryCarIndex = 0; luLiveryCarIndex < lDerivedCarArray.GetLength(); ++luLiveryCarIndex)
+            u32 luLiveryCarIndex;
+            for (luLiveryCarIndex = 0; luLiveryCarIndex < lDerivedCarArray.GetLength(); ++luLiveryCarIndex)
             {
-                const CgsID lCarId = lDerivedCarArray[luLiveryCarIndex];
+                CgsID lCarId = lDerivedCarArray[luLiveryCarIndex];
                 if (mProgressionManager.IsCarUnlocked(lCarId) ||
                     (mOnlineCarSelectManager.IsInOnlineCarSelect() &&
                      mpVehicleList->GetVehicleData(lCarId)->GetParentId() == 0))
@@ -1206,7 +1211,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
 
         case E_EVENT_PLAYER_ROUTE_UPDATED:
         {
-            const UpdateGuiRouteAction lUpdateGuiRouteAction;
+            UpdateGuiRouteAction lUpdateGuiRouteAction;
             lpOutputActionQueue->AddGameAction(lUpdateGuiRouteAction);
             break;
         }
@@ -1368,12 +1373,12 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
         {
             const RemotePlayerDisconnectedEvent* lpPlayerDisconnectedEvent =
                 reinterpret_cast<const RemotePlayerDisconnectedEvent*>(lpEvent);
+            ::EActiveRaceCarIndex leActiveRaceCarIndex;
             CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 3409);
             CGS_ASSERT_AT(lpPlayerDisconnectedEvent->GetNetworkPlayerID() != CgsNetwork::K_INVALID_PLAYER_ID,
                        "lpPlayerDisconnectedEvent->GetNetworkPlayerID() != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 3410);
 
-            const ::EActiveRaceCarIndex leActiveRaceCarIndex =
-                GetActiveRaceCarIndex(lpPlayerDisconnectedEvent->GetNetworkPlayerID());
+            leActiveRaceCarIndex = GetActiveRaceCarIndex(lpPlayerDisconnectedEvent->GetNetworkPlayerID());
             if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
                 RemotePlayerDisconnectedAction lPlayerDisconnectedAction;
@@ -1715,7 +1720,7 @@ void GameStateModule::ProcessGameEvents(const GameStateModuleIO::GameEventQueue*
             else
             {
                 lRivalInfo.miRaceWins = lpCurrentRivalData->GetEventCount();
-                const f32 lfPercentageProgression =
+                f32 lfPercentageProgression =
                     lpCurrentRivalData->IsDefeated() ? 100.0f : 0.0f;
                 lRivalInfo.miProgressStatus = static_cast<s8>(static_cast<s32>(lfPercentageProgression));
             }

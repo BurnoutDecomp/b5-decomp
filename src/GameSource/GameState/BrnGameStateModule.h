@@ -320,6 +320,9 @@ public:
         E_PAUSE_GAME_TRAINING           = 64
     };
 
+    // DWARF cpp:5789; ARTIST keeps no copy, ProcessGameEvents expands it (the PS3 calls it at cpp:2617).
+    void PreparedForInvite(GameStateModuleIO::GameActionQueue* lpOutputActionQueue);
+
     // DWARF h:775: RequestPause(EPauseFlags lePauseModule, GameActionQueue* lpOutputActionQueue, bool lbStalled,
     // bool lbWasStalled). ARTIST hands the two bools to IsSimPaused untouched (`mr r5,r28`), which an s32 pair
     // re-normalised (`cntlzw / xori`).

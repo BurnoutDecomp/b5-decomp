@@ -1397,6 +1397,14 @@ void GameStateModule::BridgeRumbleToInput(CgsInput::InputIO::PreWorldInputBuffer
     mRumbleManager.BridgeRumbleToInput(lpInputInputBuffer, lpTimerStatusInterface);
 }
 
+// DWARF cpp:5789 (local :5791): the game state's own answer to an invite.
+void GameStateModule::PreparedForInvite(GameStateModuleIO::GameActionQueue* lpOutputActionQueue)
+{
+    GameStateModuleIO::PreparedForInviteAction lPreparedForInviteAction;
+    lPreparedForInviteAction.meModulePreparedForInvite = E_MODULE_PREPARED_FOR_INVITE_GAME_STATE;
+    lpOutputActionQueue->AddGameAction(lPreparedForInviteAction);
+}
+
 // --------------------------------------------------------------------------------------------
 // ⭐ [tut-ticker] RequestPause (X360 0x82382010) -- the pause twin of RequestUnpause above.
 // Samples the CHECKED pause answer before and after ORing the reason bit in; a change there
