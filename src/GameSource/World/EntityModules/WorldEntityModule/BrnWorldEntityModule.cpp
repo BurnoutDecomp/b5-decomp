@@ -1289,7 +1289,7 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
             // Sphere centre = the renderable centre through the instance transform; the radius takes the largest of the
             // three basis row lengths (ARTIST 0x822D7AB4..0x822D7B9C: vmsum3fp + vrsqrtefp per row, two vmaxfp).
             lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus();
-            lSpherePosition = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.GetVector3(), lpInstance->GetTransform() );
+            lSpherePosition = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.mV, lpInstance->GetTransform() );
 
             f32 lfSphereScale = rw::math::vpu::Max<rw::math::vpu::VecFloat>(                         // :1719
                 rw::math::vpu::Magnitude( lpInstance->GetTransform().xAxis ),
@@ -2052,7 +2052,8 @@ WorldEntityModule::AddBackdropEntity( CgsGraphics::Instance* lpInstance, s32 liP
     const Renderable* lpRenderable = lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );      // :2580
     CGS_ASSERT_AT( lpRenderable, "lpRenderable" , CGS_ARTIST_FILE, 2581);
 
-    lSpherePosition = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.GetVector3(), lpInstance->GetTransform() );
+    // The sphere's register itself: DWARF's list of this body (and of OnWorldGraphicsLoadComplete's) has no GetVector3.
+    lSpherePosition = rw::math::vpu::TransformPoint( lpRenderable->mBoundingSphere.mV, lpInstance->GetTransform() );
     lrSphereRadius = lpRenderable->mBoundingSphere.GetPlus();
 
     lWorldInstanceId.Set( KU_ENTITY_OWNER_WORLD, liPlayerZoneIndex, liInstanceIndex, 0 );

@@ -346,9 +346,9 @@ namespace Vehicle
             lpDisplay->DrawLine(lLineStart, lLineEnd, lColourBlack);
             lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetMassOnWheel() * 9.81f + mpRaceCarPhysics->GetDownForce();   // 9.81 0x8208F83C
             lfValue *= lTireAttribs.GetStaticFrictionCo();
-            lfValue *= 0.0001f;   // 9.81 0x8208F83C, 0.0001 0x82002540
+            lfValue /= 10000.0f;   // PS3 0x6CDA48: a division; the reciprocal at 0x82002540
             lpDisplay->DrawCircle(lLineStart, lfValue * 30.0f, 64, lColourBlue);   // 30.0 0x82004F5C
-            lfValue = lTireAttribs.GetAdhesiveLimit().GetFloat() * 0.0001f;   // 0.0001 0x82002540
+            lfValue = lTireAttribs.GetAdhesiveLimit().GetFloat() / 10000.0f;   // the reciprocal at 0x82002540
             lpDisplay->DrawCircle(lLineStart, lfValue * 30.0f, 64, lColourRed);   // 30.0 0x82004F5C
             lfValue = mpRaceCarPhysics->GetWheel(static_cast<EVehicleDrivenWheel>(liWheelIndex)).GetStaticLatForce() / 10000.0f;   // the reciprocal at 0x82002540
             lLineEnd = lLineStart + Vector2(lWheelLatDirection.X() * -30.0f * lfValue,   // -30.0 0x820951A8

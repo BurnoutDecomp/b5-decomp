@@ -26,9 +26,9 @@ namespace fpu
     template <class T>
     inline Vector3Template<T> TransformVector(const Vector3Template<T>& vec, const Matrix44AffineTemplate<T>& matrix)
     {
-        Vector3Template<T> transformedPoint = matrix.XAxis() * vec.X();
-        transformedPoint += matrix.YAxis() * vec.Y();
-        transformedPoint += matrix.ZAxis() * vec.Z();
+        Vector3Template<T> transformedPoint = matrix.XAxis() * vec.x;
+        transformedPoint += matrix.YAxis() * vec.y;
+        transformedPoint += matrix.ZAxis() * vec.z;
         return transformedPoint;
     }
 
@@ -37,11 +37,12 @@ namespace fpu
     inline Vector4Template<T> Mult(const Vector4Template<T>& v, const Matrix44AffineTemplate<T>& m)
     {
         // ARTIST sums the four products from the left (fmuls, fmadds, fadds, fadds at 0x82460988..0x824609A0).
-        // The rows are read as members: PS3 0x43F278 holds no line of matrix44affine.h.
-        return Vector4Template<T>(((v.X() * m.xAxis.X() + v.Y() * m.yAxis.X()) + v.Z() * m.zAxis.X()) + v.W() * m.wAxis.X(),
-                                  ((v.X() * m.xAxis.Y() + v.Y() * m.yAxis.Y()) + v.Z() * m.zAxis.Y()) + v.W() * m.wAxis.Y(),
-                                  ((v.X() * m.xAxis.Z() + v.Y() * m.yAxis.Z()) + v.Z() * m.zAxis.Z()) + v.W() * m.wAxis.Z(),
-                                  v.W());
+        // Rows and lanes are read as members: PS3 0x43F278 holds no line of matrix44affine.h, and DWARF's list of this body names the
+        // constructor alone, no X() to W() (the other fpu operations below and quaternion_operation.h likewise).
+        return Vector4Template<T>(((v.x * m.xAxis.x + v.y * m.yAxis.x) + v.z * m.zAxis.x) + v.w * m.wAxis.x,
+                                  ((v.x * m.xAxis.y + v.y * m.yAxis.y) + v.z * m.zAxis.y) + v.w * m.wAxis.y,
+                                  ((v.x * m.xAxis.z + v.y * m.yAxis.z) + v.z * m.zAxis.z) + v.w * m.wAxis.z,
+                                  v.w);
     }
 
     // :60
@@ -55,8 +56,8 @@ namespace fpu
     template <class T>
     inline Matrix44AffineTemplate<T> Mult(const Matrix44AffineTemplate<T>& m, const Matrix44AffineTemplate<T>& b)
     {
-        return Matrix44AffineTemplate<T>(TransformVector(m.XAxis(), b), TransformVector(m.YAxis(), b), TransformVector(m.ZAxis(), b),
-                                         TransformPoint(m.WAxis(), b));
+        return Matrix44AffineTemplate<T>(TransformVector(m.xAxis, b), TransformVector(m.yAxis, b), TransformVector(m.zAxis, b),
+                                         TransformPoint(m.wAxis, b));
     }
 
     // :106
@@ -72,22 +73,22 @@ namespace fpu
     {
         const T zero = static_cast<T>(0);
         const T one = static_cast<T>(1);
-        return Matrix44AffineTemplate<T>(one, zero, zero, zero, one, zero, zero, zero, one, trans.X(), trans.Y(), trans.Z());
+        return Matrix44AffineTemplate<T>(one, zero, zero, zero, one, zero, zero, zero, one, trans.x, trans.y, trans.z);
     }
 
     // :983, locals :985..:996. ARTIST 0x82459DB8.
     template <class T>
     inline Matrix44AffineTemplate<T> Matrix44AffineFromQuaternionTranslation(const QuaternionTemplate<T>& q, const Vector3Template<T>& trans)
     {
-        const T xx = q.X() * q.X();
-        const T yy = q.Y() * q.Y();
-        const T zz = q.Z() * q.Z();
-        const T xy = q.X() * q.Y();
-        const T xz = q.X() * q.Z();
-        const T yz = q.Y() * q.Z();
-        const T wx = q.W() * q.X();
-        const T wy = q.W() * q.Y();
-        const T wz = q.W() * q.Z();
+        const T xx = q.x * q.x;
+        const T yy = q.y * q.y;
+        const T zz = q.z * q.z;
+        const T xy = q.x * q.y;
+        const T xz = q.x * q.z;
+        const T yz = q.y * q.z;
+        const T wx = q.w * q.x;
+        const T wy = q.w * q.y;
+        const T wz = q.w * q.z;
 
         const T one = static_cast<T>(1);
         const T two = static_cast<T>(2);
@@ -95,7 +96,7 @@ namespace fpu
         return Matrix44AffineTemplate<T>(one - two * (yy + zz), two * (xy + wz), two * (xz - wy),
                                          two * (xy - wz), one - two * (xx + zz), two * (yz + wx),
                                          two * (xz + wy), two * (yz - wx), one - two * (xx + yy),
-                                         trans.X(), trans.Y(), trans.Z());
+                                         trans.x, trans.y, trans.z);
     }
 }
 }

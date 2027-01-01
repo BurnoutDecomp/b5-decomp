@@ -15205,7 +15205,8 @@ void TrafficEntityModule::RenderTrafficCar(CgsGraphics::DispatchFrame* lpDispatc
             {
                 Vector3 lvWheelPosition = lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mPosition;
                 VecFloat lvfRoadNoiseAmplitude = mEffectRand.RandomSignedVecFloat() * lvfMaxRoadNoiseAmplitude;
-                lvWheelPosition += rw::math::vpu::GetVector3_YAxis() * (lvfRoadNoiseAmplitude * lvfRoadNoiseAmplitude);
+                lvfRoadNoiseAmplitude *= lvfRoadNoiseAmplitude;   // operator*= of two VecFloats: DWARF's list, PS3 0x983BFC
+                lvWheelPosition += rw::math::vpu::GetVector3_YAxis() * lvfRoadNoiseAmplitude;
 
                 lWheelScaleMatrix = rw::math::vpu::Matrix44AffineFromScale(lpPhysicsSpec->GetWheelSpec(lu8Wheel)->mScale);
                 laWheelTransforms[lu8Wheel] = lWheelScaleMatrix * laWheelTransforms[lu8Wheel];

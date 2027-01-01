@@ -432,8 +432,10 @@ namespace BrnGraphics
                     MatrixConvert(pMatrices[i], lConvertedXform);
                 }
 
-                lvPos0 = TransformPoint(lPart.mPos.GetVector3(), lConvertedXform);
-                lvPos1 = TransformPoint(lPart.mPos1.GetVector3(), lConvertedXform);
+                // The registers themselves: DWARF lists GetX, GetZ and SetPlus of Vector3Plus here and no GetVector3; ARTIST 0x82283328..0x82283370
+                // ends the first point before it loads the second.
+                lvPos0 = TransformPoint(lPart.mPos.mV, lConvertedXform);
+                lvPos1 = TransformPoint(lPart.mPos1.mV, lConvertedXform);
 
                 Vector3 lvDirVec = Normalize(lvPos1 - lvPos0);
                 if (IsZero(MagnitudeSquared(lvDirVec)))
@@ -500,8 +502,8 @@ namespace BrnGraphics
                     MatrixConvert(pMatrices[i], lConvertedXform);
                 }
 
-                lvPos0 = TransformPoint(lPart.mPos.GetVector3(), lConvertedXform);
-                lvPos1 = TransformPoint(lPart.mPos1.GetVector3(), lConvertedXform);
+                lvPos0 = TransformPoint(lPart.mPos.mV, lConvertedXform);
+                lvPos1 = TransformPoint(lPart.mPos1.mV, lConvertedXform);
 
                 Vector3 lvDirVec = Normalize(lvPos1 - lvPos0);
                 if (IsZero(MagnitudeSquared(lvDirVec)))

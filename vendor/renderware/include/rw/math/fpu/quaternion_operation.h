@@ -33,7 +33,7 @@ namespace fpu
     {
         T s, c;
         SinCos(angle_radians * static_cast<T>(0.5f), s, c);
-        QuaternionTemplate<T> r(v.X() * s, v.Y() * s, v.Z() * s, c);
+        QuaternionTemplate<T> r(v.x * s, v.y * s, v.z * s, c);
         return r;
     }
 

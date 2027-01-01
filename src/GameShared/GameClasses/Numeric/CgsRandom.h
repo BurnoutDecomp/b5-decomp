@@ -351,7 +351,7 @@ __forceinline rw::math::vpu::Vector3 Random::RandomVector3()
 __forceinline rw::math::vpu::VecFloat Random::RandomSignedVecFloat()
 {
     rw::math::vpu::VecFloat lvResult = RandomVecFloat();
-    lvResult += lvResult;
+    lvResult = lvResult + lvResult;   // operator+ (PS3 0x983BD4), as RandomSignedVector3
     return lvResult - rw::math::vpu::GetVecFloat_One();
 }
 
