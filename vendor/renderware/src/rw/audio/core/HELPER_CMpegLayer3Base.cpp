@@ -828,8 +828,9 @@ void HELPER_CMpegLayer3Base::AntiAlias(u32 ch, u32 gr, f32 *samples)
 }
 
 // Three 12-point IMDCTs of one short-block sub-band, one per window, each windowed and overlap-added at row 6, 12 or 18
-// of output (PDB rw::audio::core::HELPER_Imdct12X1; ARTIST 0x82B89B60). input holds the windows' lines interleaved. Not exact yet: ARTIST scales tmp4
-// (0x82B89D10) before it subtracts tmp3 from save (0x82B89D14), which shifts the registers behind.
+// of output (PDB rw::audio::core::HELPER_Imdct12X1; ARTIST 0x82B89B60). input holds the windows' lines interleaved.
+// The temporaries are one array, as in Imdct36X1: only then the copies of tmp[2] and tmp[3] stay, as in ARTIST
+// (0x82B89CF8 and 0x82B89D3C).
 static void HELPER_Imdct12X1(f32 (*input)[4], f32 (*output)[4])
 {
     s32 i;
@@ -838,7 +839,7 @@ static void HELPER_Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         output[i][0] = output[i + 1][0] = output[i + 2][0] = output[i + 3][0] = 0.0f;
     }
 
-    f32 tmp0, tmp1, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9, tmp10, tmp11;
+    f32 tmp[12];
     f32 save;
     f32 pp1;
     f32 pp2;
@@ -861,102 +862,101 @@ static void HELPER_Imdct12X1(f32 (*input)[4], f32 (*output)[4])
         pp2 = input[12 + i][0] * 0.5f;       // 0x82001DA0
         pp1 = input[6 + i][0] * 0.8660254f;  // 0x821564CC
         sum = input[0 + i][0] + pp2;
-        tmp1 = input[0 + i][0] - input[12 + i][0];
-        tmp0 = sum + pp1;
-        tmp2 = sum - pp1;
+        tmp[1] = input[0 + i][0] - input[12 + i][0];
+        tmp[0] = sum + pp1;
+        tmp[2] = sum - pp1;
 
         // 3-point IDCT on the odd indices.
         pp2 = input[15 + i][0] * 0.5f;
         pp1 = input[9 + i][0] * 0.8660254f; // 0x821564CC
-        tmp3 = input[3 + i][0] + pp2;
-        tmp4 = input[3 + i][0] - input[15 + i][0];
-        tmp5 = tmp3 + pp1;
-        tmp3 -= pp1;
+        sum = input[3 + i][0] + pp2;
+        tmp[4] = input[3 + i][0] - input[15 + i][0];
+        tmp[5] = sum + pp1;
+        tmp[3] = sum - pp1;
 
         // Twiddle factors on the odd indices.
-        tmp3 *= 1.9318516f;  // 0x821564D0
-        tmp4 *= 0.70710677f; // 0x82157038
-        tmp5 *= 0.5176381f;  // 0x821564D4
+        tmp[3] *= 1.9318516f;  // 0x821564D0
+        tmp[4] *= 0.70710677f; // 0x82157038
+        tmp[5] *= 0.5176381f;  // 0x821564D4
 
         // Output butterflies on the two 3-point IDCTs.
-        save = tmp0;
-        tmp0 += tmp5;
-        tmp5 = save - tmp5;
-        save = tmp1;
-        tmp1 += tmp4;
-        tmp4 = save - tmp4;
-        save = tmp2;
-        tmp2 += tmp3;
-        tmp3 = save - tmp3;
+        save = tmp[0];
+        tmp[0] += tmp[5];
+        tmp[5] = save - tmp[5];
+        save = tmp[1];
+        tmp[1] += tmp[4];
+        tmp[4] = save - tmp[4];
+        save = tmp[2];
+        tmp[2] += tmp[3];
+        tmp[3] = save - tmp[3];
 
         // Twiddle factors for the 12-point IDCT.
-        tmp0 *= 0.5043145f;  // 0x821564D8
-        tmp1 *= 0.5411961f; // 0x82157030
-        tmp2 *= 0.6302362f;  // 0x821564DC
-        tmp3 *= 0.8213398f;  // 0x821564E0
-        tmp4 *= 1.306563f; // 0x82157034
-        tmp5 *= 3.830649f;   // 0x821564E4
+        tmp[0] *= 0.5043145f;  // 0x821564D8
+        tmp[1] *= 0.5411961f; // 0x82157030
+        tmp[2] *= 0.6302362f;  // 0x821564DC
+        tmp[3] *= 0.8213398f;  // 0x821564E0
+        tmp[4] *= 1.306563f; // 0x82157034
+        tmp[5] *= 3.830649f;   // 0x821564E4
 
-        // The 12-point modified IDCT times the short window, in the order in which ARTIST's constants first appear.
-        tmp8 = -tmp0 * 0.7933533f;  // 0x821564E8
-        tmp9 = -tmp0 * 0.6087614f;  // 0x821564EC
-        tmp7 = -tmp1 * 0.9238795f;  // 0x821564F0
-        tmp10 = -tmp1 * 0.38268343f;  // 0x821564F4
-        tmp6 = -tmp2 * 0.9914449f;  // 0x821564F8
-        tmp11 = -tmp2 * 0.13052619f;  // 0x821564FC
-        tmp1 = tmp4 * 0.38268343f; // 0x82156500
-        tmp4 = -tmp4 * 0.9238795f; // 0x821564F0
-        save = tmp5;
-        tmp0 = tmp3;
-        tmp3 = -tmp5 * 0.7933533f; // 0x821564E8
-        tmp5 = -tmp0 * 0.9914449f; // 0x821564F8
-        tmp2 = save * 0.6087614f; // 0x82156508
-        tmp0 *= 0.13052619f; // 0x82156504
+        // The 12-point modified IDCT times the short window.
+        tmp[8] = -tmp[0] * 0.7933533f;  // 0x821564E8
+        tmp[9] = -tmp[0] * 0.6087614f;  // 0x821564EC
+        tmp[7] = -tmp[1] * 0.9238795f;  // 0x821564F0
+        tmp[10] = -tmp[1] * 0.38268343f;  // 0x821564F4
+        tmp[6] = -tmp[2] * 0.9914449f;  // 0x821564F8
+        tmp[11] = -tmp[2] * 0.13052619f;  // 0x821564FC
+        tmp[0] = tmp[3];
+        tmp[1] = tmp[4] * 0.38268343f; // 0x82156500
+        tmp[2] = tmp[5] * 0.6087614f; // 0x82156508
+        tmp[3] = -tmp[5] * 0.7933533f; // 0x821564E8
+        tmp[4] = -tmp[4] * 0.9238795f; // 0x821564F0
+        tmp[5] = -tmp[0] * 0.9914449f; // 0x821564F8
+        tmp[0] *= 0.13052619f; // 0x82156504
 
         if (offset == 0)
         {
-            output[6][0] += tmp0;
-            output[7][0] += tmp1;
-            output[8][0] += tmp2;
-            output[9][0] += tmp3;
-            output[10][0] += tmp4;
-            output[11][0] += tmp5;
-            output[12][0] += tmp6;
-            output[13][0] += tmp7;
-            output[14][0] += tmp8;
-            output[15][0] += tmp9;
-            output[16][0] += tmp10;
-            output[17][0] += tmp11;
+            output[6][0] += tmp[0];
+            output[7][0] += tmp[1];
+            output[8][0] += tmp[2];
+            output[9][0] += tmp[3];
+            output[10][0] += tmp[4];
+            output[11][0] += tmp[5];
+            output[12][0] += tmp[6];
+            output[13][0] += tmp[7];
+            output[14][0] += tmp[8];
+            output[15][0] += tmp[9];
+            output[16][0] += tmp[10];
+            output[17][0] += tmp[11];
         }
         else if (offset == 6)
         {
-            output[12][0] += tmp0;
-            output[13][0] += tmp1;
-            output[14][0] += tmp2;
-            output[15][0] += tmp3;
-            output[16][0] += tmp4;
-            output[17][0] += tmp5;
-            output[18][0] += tmp6;
-            output[19][0] += tmp7;
-            output[20][0] += tmp8;
-            output[21][0] += tmp9;
-            output[22][0] += tmp10;
-            output[23][0] += tmp11;
+            output[12][0] += tmp[0];
+            output[13][0] += tmp[1];
+            output[14][0] += tmp[2];
+            output[15][0] += tmp[3];
+            output[16][0] += tmp[4];
+            output[17][0] += tmp[5];
+            output[18][0] += tmp[6];
+            output[19][0] += tmp[7];
+            output[20][0] += tmp[8];
+            output[21][0] += tmp[9];
+            output[22][0] += tmp[10];
+            output[23][0] += tmp[11];
         }
         else
         {
-            output[18][0] += tmp0;
-            output[19][0] += tmp1;
-            output[20][0] += tmp2;
-            output[21][0] += tmp3;
-            output[22][0] += tmp4;
-            output[23][0] += tmp5;
-            output[24][0] += tmp6;
-            output[25][0] += tmp7;
-            output[26][0] += tmp8;
-            output[27][0] += tmp9;
-            output[28][0] += tmp10;
-            output[29][0] += tmp11;
+            output[18][0] += tmp[0];
+            output[19][0] += tmp[1];
+            output[20][0] += tmp[2];
+            output[21][0] += tmp[3];
+            output[22][0] += tmp[4];
+            output[23][0] += tmp[5];
+            output[24][0] += tmp[6];
+            output[25][0] += tmp[7];
+            output[26][0] += tmp[8];
+            output[27][0] += tmp[9];
+            output[28][0] += tmp[10];
+            output[29][0] += tmp[11];
         }
         offset += 6;
     }
