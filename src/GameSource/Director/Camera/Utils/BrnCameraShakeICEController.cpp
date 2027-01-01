@@ -125,7 +125,8 @@ void CameraShakeICEController::Update(const BrnDirector::DirectorResourceManager
     Quaternion lRotationQuatInterped = SLerp(lRotationQuat, lRotationQuat2, lvfInterp);
 
     mMatrix = Matrix44AffineFromQuaternion(lRotationQuatInterped);
-    Vector3 lTargetCameraAngles = EulerAnglesZXYFromMatrix44Affine(mMatrix, 0, 0.01f) + lTargetCameraAnglesRandom;      // :301
+    Vector3 lTargetCameraAngles = EulerAnglesZXYFromMatrix44Affine(mMatrix, 0, 0.01f);      // :301, 0.01 at 0x82002138
+    lTargetCameraAngles += lTargetCameraAnglesRandom;      // DWARF lists operator+= and no operator+
 
     mMatrix.SetIdentity();
     RotateMatrix44AffineByEulerAnglesZXY(mMatrix, lTargetCameraAngles);             // :307

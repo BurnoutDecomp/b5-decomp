@@ -128,18 +128,21 @@ void JumpStateMachine::SetVapourBlend(f32 lTime,
     Vector3 lvVelocity = lEffectHelper.RaceCarState()->mLinearVelocity;
     VecFloat lvfSpeed = NormalizeReturnMagnitude(lvVelocity, lvMotionDir);
 
-    if (static_cast<f32>(lvfSpeed) > 20.0f /* 0x820054CC */ && lvVelocity.GetY() >= 0.0f)
+    if (lvfSpeed.GetFloat() > 20.0f /* 0x820054CC */ && lvVelocity.Y() >= 0.0f)
     {
         Vector3 lFacingDir = lEffectHelper.RaceCarState()->mTransform.GetZ();
         f32 lAngle = Dot(lvMotionDir, lFacingDir);
         if (lAngle > 0.0f)
         {
-            // The alignment ramps over [0.707, 1.0] (mid 0.8535), the time over [delay, ramp end] up to a half.
-            // Literals: 0x82011C14, 0x82011C10, 0x82001C98, 0x82001CC0, 0x82001DA0.
-            lAmount = Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector3(0.707f, 0.8535f, 1.0f),
-                                                   Curves::SmoothStep::Vector2(0.0f, 1.0f), lAngle);
-            lAmount = lAmount * Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector2(lVapourDelayTime, lVapourRampTime),
-                                                    Curves::SmoothStep::Vector2(0.0f, 0.5f), lTime);
+            // The time over [delay, ramp end] up to a half, then the alignment over [0.707, 1.0]: DWARF lists the two-point Evaluate
+            // (:63) for both, whose middle 0.8535 is folded at 0x82288BC0. The PS3 also takes the time first (fmuls at cpp:455).
+            // Literals: 0x82011C14, 0x82001C98, 0x82001DA0; 0x82011C10 is the folded middle.
+            // The second result goes back into lAngle: the PS3's variable locations keep lAngle in the register of that result (0xF13E8, 0xF14D8, 0xF153C).
+            lAmount = Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector2(lVapourDelayTime, lVapourRampTime),
+                                                   Curves::SmoothStep::Vector2(0.0f, 0.5f), lTime);
+            lAngle = Curves::SmoothStep::Evaluate(Curves::SmoothStep::Vector2(0.707f, 1.0f),
+                                                  Curves::SmoothStep::Vector2(0.0f, 1.0f), lAngle);
+            lAmount *= lAngle;
         }
     }
 

@@ -275,7 +275,7 @@ namespace BrnWorld
         s32 liNumRecentlyBrokenProps = maRecentlyRecycledProps.GetLength();
         for ( s32 liRecentlyRecycledPropIndex = 0; liRecentlyRecycledPropIndex < liNumRecentlyBrokenProps; ++liRecentlyRecycledPropIndex )
         {
-            PropEntityID lEntityId = maRecentlyRecycledProps[liRecentlyRecycledPropIndex];
+            PropEntityID lEntityId = maRecentlyRecycledProps.GetItem( liRecentlyRecycledPropIndex );
             PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityId );
             const BrnPhysics::Props::PropTypeData* lpType = mpPropPhysicsDataHeader->GetType( lpProp->GetTypeId() );
             PropVolumeInstanceID lVolumeInstanceId;
@@ -302,7 +302,7 @@ namespace BrnWorld
         s32 liNumRecentlyBrokenParts = maRecentlyRecycledParts.GetLength();
         for ( s32 liRecentlyRecycledPartIndex = 0; liRecentlyRecycledPartIndex < liNumRecentlyBrokenParts; ++liRecentlyRecycledPartIndex )
         {
-            PropEntityID lEntityId = maRecentlyRecycledParts[liRecentlyRecycledPartIndex];
+            PropEntityID lEntityId = maRecentlyRecycledParts.GetItem( liRecentlyRecycledPartIndex );
             lEntityId.SetPartIndex( 0 );
 
             PropEntityInstance* lpProp = mZoneManager.GetProp( lEntityId );

@@ -101,7 +101,10 @@ namespace BrnParticle
         // :247 -- inlined by PropEntityModule::PreSceneUpdate (0x8230BD74..0x8230BDC8): the clock wraps at the on + off time.
         void UpdateMasterTime(f32 lrTimeStep)
         {
-            mrMasterTime = rw::math::fpu::Modulo<f32>(mrMasterTime + lrTimeStep, GetTotalTime());
+            // One statement at h:250: the PS3 reaches neither Modulo (scalar.h:95, as in KeyAnimController::Update) nor GetTotalTime
+            // (h:202), and DWARF lists neither.
+            mrMasterTime = (mrMasterTime + lrTimeStep)
+                           - static_cast<f32>(static_cast<s32>((mrMasterTime + lrTimeStep) / (mrTimeOn + mrTimeOff))) * (mrTimeOn + mrTimeOff);
         }
 
     private:

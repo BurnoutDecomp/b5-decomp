@@ -69,6 +69,8 @@ namespace CgsGraphics
         __forceinline void Transform(const Matrix33& lMatrix, Im2dTransform& lOutTransform) const
         {
             Matrix33 lSrc;
+            Matrix33 lTrans;     // DWARF :203 and :204; nothing reads them
+            Matrix33 lInverse;
             CGS_ASSERT_AT(IsValid(lMatrix), "IsValid(lMatrix)", CGS_ARTIST_CGSIM2DTRANSFORM_H_FILE, 206);
             const float a = mRightUp.GetX();
             const float b = mRightUp.GetY();
