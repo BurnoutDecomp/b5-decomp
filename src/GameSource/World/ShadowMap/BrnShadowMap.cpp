@@ -1071,8 +1071,8 @@ namespace BrnWorld
         for (u32 luI = 0; luI < 8; ++luI)                                      // :1265
         {
             lFrustumPointsLightSpace3d[luI] = rw::math::vpu::TransformPoint(lFrustumPoints[luI], lWorldToLight);
-            lFrustumPointsLightSpace[luI] = Vector3(lFrustumPointsLightSpace3d[luI].GetX(),
-                                                    lFrustumPointsLightSpace3d[luI].GetY(),
+            lFrustumPointsLightSpace[luI] = Vector3(lFrustumPointsLightSpace3d[luI].X(),
+                                                    lFrustumPointsLightSpace3d[luI].Y(),
                                                     rw::math::vpu::GetVecFloat_Zero());
         }
 

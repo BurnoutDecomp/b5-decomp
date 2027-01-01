@@ -381,7 +381,8 @@ namespace Vehicle
                 mbAISlowMo = false;   // :241
             }
 
-            if (mbAISlowMo)   // :244
+            // DWARF emits IsInAICrashSlowMo (RaceCarPhysics.h:346) directly before Update, its first user.
+            if (IsInAICrashSlowMo())   // :244
             {
                 lfSimTimerTimeStep /= KVF_AI_CRASH_SLOWMO_FACTOR;   // :246
             }

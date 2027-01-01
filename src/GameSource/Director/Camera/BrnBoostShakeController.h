@@ -67,10 +67,10 @@
 // happen, and an empty stub would be one more armed no-op.
 
 #include "types.hpp"
-
-namespace BrnDirector { namespace Camera { struct Camera; } }
-namespace BrnPhysics { namespace Vehicle { struct RaceCarState; } }
-namespace Attrib { namespace Gen { class cameradefaults; } }
+#include "GameSource/Director/Camera/Camera.h"                                  // Camera::GetEffects
+#include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/AttribSys/Generated/classes/cameradefaults.h"
+#include "rw/math/fpu/scalar_operation.h"
 
 namespace BrnDirector
 {
@@ -78,12 +78,32 @@ namespace BrnDirector
     // stack per call and never reads it; keep it empty so that stays true.
     struct BoostShakeController
     {
-        // @0x8220E548. Map the car's speed against its boost top speed (clamped to [0,1])
-        // through the cameradefaults curve (remap into [rampStart, rampEnd], clamp to [0,1],
-        // scale by amplitude) into the camera's shake-amplitude request, and copy the shake
-        // TYPE index across as a byte. A zero boost top speed forces the amplitude to zero.
+        // @0x8220E548 (DWARF locals lfShakeThreshold, lfShakeMaximum, lfSpeedRatio, lfShakeFactor). The car's speed
+        // against its boost top speed, clamped to [0,1], remapped through the cameradefaults speed-shake window
+        // (SpeedShakeThreshold .. SpeedShakeMaximumSpeed), clamped again and scaled by SpeedShakeScale into the
+        // camera's shake amplitude, with the shake type copied across as a byte. A zero boost top speed forces the
+        // amplitude to zero (the type is not touched). The two clamps are rwmath's fpu::Clamp (`fneg ; fsel`,
+        // `fsubs 1 - x ; fsel`); the cameradefaults fields are read through its generated accessors. DWARF places
+        // the body in this header (:67..:77) and lists Camera::GetEffects, SetShakeAmplitude and SetShakeType where
+        // BehaviourGameplayExternal::Update expands it on the PS3; ARTIST calls it (0x822422B0).
         void Update(Camera::Camera* lpCamera,
                     const BrnPhysics::Vehicle::RaceCarState& lrCarState,
-                    const Attrib::Gen::cameradefaults& lrCameraDefaults) const;
+                    const Attrib::Gen::cameradefaults& lrCameraDefaults) const
+        {
+            const f32 lfShakeThreshold = lrCameraDefaults.SpeedShakeThreshold();
+            const f32 lfShakeMaximum = lrCameraDefaults.SpeedShakeMaximumSpeed();
+
+            if (lrCarState.mfMaxBoostSpeedMPH == 0.0f)
+            {
+                lpCamera->GetEffects().SetShakeAmplitude(0.0f);
+            }
+            else
+            {
+                const f32 lfSpeedRatio = rw::math::fpu::Clamp(lrCarState.mfSpeedMPH / lrCarState.mfMaxBoostSpeedMPH, 0.0f, 1.0f);
+                const f32 lfShakeFactor = rw::math::fpu::Clamp((lfSpeedRatio - lfShakeThreshold) / (lfShakeMaximum - lfShakeThreshold), 0.0f, 1.0f);
+                lpCamera->GetEffects().SetShakeAmplitude(lfShakeFactor * lrCameraDefaults.SpeedShakeScale());
+                lpCamera->GetEffects().SetShakeType(static_cast<u8>(lrCameraDefaults.SpeedShakeType()));
+            }
+        }
     };
 }
