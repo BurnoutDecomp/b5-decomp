@@ -200,7 +200,8 @@ namespace BrnTraffic
         // fsubs f0,f0,f1`, FindFirstParamAfterPos 0x82723CC4..0x82723CCC).
         f32   CalcDistanceFromEndOfSection(f32 lfParam, u32 luSegment, const f32* lpafRungLengths) const
         {
-            return mfLength - CalcDistanceAlongSection(lfParam, luSegment, lpafRungLengths);
+            // The pair of parentheses decides the order of UpdateParams_UpdatePlan's two loads at 0x827380D8 / 0x827380DC.
+            return (mfLength - CalcDistanceAlongSection(lfParam, luSegment, lpafRungLengths));
         }
     };
 

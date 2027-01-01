@@ -11237,7 +11237,8 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
                                          &lpPlan->mChangeSectionData.muNewSection,
                                          &lpPlan->mChangeSectionData.muNewHull,
                                          &lpPlan->muDirection);
-                CGS_ASSERT_STREAM_AT((lpParam->muHullIndex != lpPlan->mChangeSectionData.muNewHull) ||
+                // The plan first in both tests: ARTIST 0x827380D8..0x827380E0, PS3 :10536 (`lhz 2(lpPlan)`, `lhz 0(lpParam)`, cmpw).
+                CGS_ASSERT_STREAM_AT((lpPlan->mChangeSectionData.muNewHull != lpParam->muHullIndex) ||
                                          (lpPlan->mChangeSectionData.muNewSection != lpParam->muSectionIndex),
                                      "Param came up with a stupid plan", CGS_ARTIST_FILE, 10662);
                 luHull = lpPlan->mChangeSectionData.muNewHull;
