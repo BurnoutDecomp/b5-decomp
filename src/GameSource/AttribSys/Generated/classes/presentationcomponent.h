@@ -57,63 +57,50 @@ namespace Gen
 
         bool HasData() const { return mpAttributeData != 0; }
 
-        // Number of message->splice mappings this component carries. X360:
-        // `*(mpAttributeData + 2056)`, asserted < 256 at BrnHUDEffect.cpp:424.
-        const s32& NumMappings() const   // DWARF :271 `const _LayoutStruct::Int32 &`
+        // DWARF presentationcomponent.h:123..:134: the class's layout, each array behind its Private header.
+        struct _LayoutStruct
         {
-            return *reinterpret_cast<const s32*>(
-                static_cast<const u8*>(mpAttributeData) + 0x808u);
-        }
+            Private _Array_MessageIds;             // +0x000
+            s64     MessageIds[256];               // +0x008
+            s32     NumMappings;                   // +0x808
+            Private _Array_SpliceIndices;          // +0x80C
+            u16     SpliceIndices[256];            // +0x814
+            Private _Array_LastSpliceIndices;      // +0xA14
+            u16     LastSpliceIndices[256];        // +0xA1C
+            Private _Array_MixerOutputs;           // +0xC1C
+            u8      MixerOutputs[256];             // +0xC24
+            Private _Array_ChokeGroups;            // +0xD24
+            u8      ChokeGroups[256];              // +0xD2C
+        };
 
-        // The HUD-message CgsID this mapping row matches (DWARF :244 `const _LayoutStruct::Int64 &`; ARTIST
-        // 0x82686A74 loads the whole 8-byte element). The array accessors all return the element by reference.
+        // DWARF :107. The bound is asserted at BrnHUDEffect.cpp:424.
+        const s32& NumMappings() const { return static_cast<const _LayoutStruct*>(GetLayoutPointer())->NumMappings; }
+
+        // DWARF :91, :114, :83, :99, :75: the element, or the shared default area when luIndex is out of range.
         const s64& MessageIds(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-                return *reinterpret_cast<const s64*>(lpData + 0x8u + luIndex * 8u);
-            else
-                return *static_cast<const s64*>(DefaultDataArea(8u));
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            return luIndex < lp->_Array_MessageIds.GetLength() ? lp->MessageIds[luIndex] : *static_cast<const s64*>(DefaultDataArea(sizeof(s64)));
         }
-
-        // First splice index of the row's round-robin range.
         const u16& SpliceIndices(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData + 0x80Cu)->GetLength())
-                return *reinterpret_cast<const u16*>(lpData + 0x814u + luIndex * 2u);
-            else
-                return *static_cast<const u16*>(DefaultDataArea(2u));
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            return luIndex < lp->_Array_SpliceIndices.GetLength() ? lp->SpliceIndices[luIndex] : *static_cast<const u16*>(DefaultDataArea(sizeof(u16)));
         }
-
-        // Last splice index of the row's round-robin range (inclusive).
         const u16& LastSpliceIndices(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData + 0xA14u)->GetLength())
-                return *reinterpret_cast<const u16*>(lpData + 0xA1Cu + luIndex * 2u);
-            else
-                return *static_cast<const u16*>(DefaultDataArea(2u));
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            return luIndex < lp->_Array_LastSpliceIndices.GetLength() ? lp->LastSpliceIndices[luIndex] : *static_cast<const u16*>(DefaultDataArea(sizeof(u16)));
         }
-
-        // Dynamic-mixer output slot the row's voice plays on.
         const u8& MixerOutputs(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData + 0xC1Cu)->GetLength())
-                return *(lpData + 0xC24u + luIndex);
-            else
-                return *static_cast<const u8*>(DefaultDataArea(1u));
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            return luIndex < lp->_Array_MixerOutputs.GetLength() ? lp->MixerOutputs[luIndex] : *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
         }
-
-        // Choke group: a non-zero group steals any voice already playing it.
         const u8& ChokeGroups(u32 luIndex) const
         {
-            const u8* lpData = static_cast<const u8*>(mpAttributeData);
-            if (luIndex < reinterpret_cast<const Private*>(lpData + 0xD24u)->GetLength())
-                return *(lpData + 0xD2Cu + luIndex);
-            else
-                return *static_cast<const u8*>(DefaultDataArea(1u));
+            const _LayoutStruct* lp = static_cast<const _LayoutStruct*>(GetLayoutPointer());
+            return luIndex < lp->_Array_ChokeGroups.GetLength() ? lp->ChokeGroups[luIndex] : *static_cast<const u8*>(DefaultDataArea(sizeof(u8)));
         }
     };
 

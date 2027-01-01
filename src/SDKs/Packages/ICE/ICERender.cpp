@@ -20,7 +20,7 @@
 
 #include "SDKs/Packages/ICE/ICERender.hpp"
 #include "rw/core/stdc/stdc.h"   // rw::core::stdc::Vsnprintf (the text formatter)
-#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator- (RenderPoly's extent)
+#include "rw/math/vpu/vector3_operation.h"   // Vector3 operator- (RenderPoly's extent)
 
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"  // CgsDev::DebugInterface (+ DebugManager)
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"         // CgsDev::DebugRender / RGBA / Vector2
@@ -44,9 +44,9 @@ namespace ICE
                                const Vector4* /*lpColour1*/, const Vector4* /*lpColour2*/,
                                const Vector4* /*lpColour3*/, Matrix4* /*lpLocalWorld*/)
     {
-        const rw::math::vpu::Vector2 lv2V0(lpPoly->Vertices[0].GetVector());
-        const rw::math::vpu::Vector2 lv2V2(lpPoly->Vertices[2].GetVector());
-        rw::math::vpu::Vector2 lv2Corner(lv2V0);
+        // The vertices are Vector3 (DWARF ICERender.hpp, Poly): the size is taken from them as such (0x82533668, before the colour).
+        const rw::math::vpu::Vector2 lv2Size((lpPoly->Vertices[2] - lpPoly->Vertices[0]).GetVector());
+        rw::math::vpu::Vector2 lv2Corner(lpPoly->Vertices[0].GetVector());
         lv2Corner.X() += static_cast<f32>(KI_ICE_MENU_SHIFT_X);
         lv2Corner.Y() += static_cast<f32>(KI_ICE_MENU_SHIFT_Y);
         const f32 lfInRed   = lpColour0->mV.x;
@@ -64,7 +64,7 @@ namespace ICE
             static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfGreen))),
             static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfBlue))),
             static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfAlpha))));
-        lDebugInterface.Get2dRender().Draw2DBox(lv2Corner, lv2V2 - lv2V0, lColour);
+        lDebugInterface.Get2dRender().Draw2DBox(lv2Corner, lv2Size, lColour);
     }
 
     // ------------------------------------------------------------------------

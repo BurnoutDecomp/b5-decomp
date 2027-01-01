@@ -48,17 +48,17 @@ namespace
         const u32 luG1 = (((luColour1 >> 5) & 0x3F) * 255 + 32) / 63;
         const u32 luB1 = ((luColour1 & 0x1F) * 255 + 16) / 31;
 
-        const u32 luEntry0 = ((0xFFFF0000u | ((luR0 & 0xFF) << 8) | luG0) << 8) | luB0;
-        const u32 luEntry1 = ((0xFFFF0000u | ((luR1 & 0xFF) << 8) | luG1) << 8) | luB1;
+        const u32 luEntry0 = 0xFF000000u | (luR0 << 16) | (luG0 << 8) | luB0;
+        const u32 luEntry1 = 0xFF000000u | (luR1 << 16) | (luG1 << 8) | luB1;
         lpuPalette[0] = luEntry0;
         lpuPalette[1] = luEntry1;
 
         if (luColour0 > luColour1)
         {
-            lpuPalette[2] = ((0xFFFF0000u | ((((2 * ((luEntry0 >> 16) & 0xFF) + ((luEntry1 >> 16) & 0xFF)) / 3) & 0xFF) << 8) |
-                              ((2 * ((luEntry0 >> 8) & 0xFF) + ((luEntry1 >> 8) & 0xFF)) / 3)) << 8) | ((2 * (luEntry0 & 0xFF) + (luEntry1 & 0xFF)) / 3);
-            lpuPalette[3] = ((0xFFFF0000u | ((((2 * ((luEntry1 >> 16) & 0xFF) + ((luEntry0 >> 16) & 0xFF)) / 3) & 0xFF) << 8) |
-                              ((2 * ((luEntry1 >> 8) & 0xFF) + ((luEntry0 >> 8) & 0xFF)) / 3)) << 8) | ((2 * (luEntry1 & 0xFF) + (luEntry0 & 0xFF)) / 3);
+            lpuPalette[2] = 0xFF000000u | (((2 * ((luEntry0 >> 16) & 0xFF) + ((luEntry1 >> 16) & 0xFF)) / 3) << 16) |
+                            (((2 * ((luEntry0 >> 8) & 0xFF) + ((luEntry1 >> 8) & 0xFF)) / 3) << 8) | ((2 * (luEntry0 & 0xFF) + (luEntry1 & 0xFF)) / 3);
+            lpuPalette[3] = 0xFF000000u | (((2 * ((luEntry1 >> 16) & 0xFF) + ((luEntry0 >> 16) & 0xFF)) / 3) << 16) |
+                            (((2 * ((luEntry1 >> 8) & 0xFF) + ((luEntry0 >> 8) & 0xFF)) / 3) << 8) | ((2 * (luEntry1 & 0xFF) + (luEntry0 & 0xFF)) / 3);
         }
         else
         {
@@ -68,7 +68,7 @@ namespace
             const u32 luR1E = (luEntry1 >> 16) & 0xFF;
             const u32 luG1E = (luEntry1 >> 8) & 0xFF;
             const u32 luB1E = luEntry1 & 0xFF;
-            lpuPalette[2] = ((0xFFFF0000u | ((((luR0E + luR1E) / 2) & 0xFF) << 8) | ((luG0E + luG1E) / 2)) << 8) | ((luB0E + luB1E) / 2);
+            lpuPalette[2] = 0xFF000000u | (((luR0E + luR1E) / 2) << 16) | (((luG0E + luG1E) / 2) << 8) | ((luB0E + luB1E) / 2);
             lpuPalette[3] = 0;
         }
     }
@@ -355,25 +355,23 @@ void CreateARGBBlockFromUncompressedYUYV(u8* lpDst, const u8* lpSrc, s32 liPitch
 // A block of 16-bit 1:5:5:5 pixels to sixteen ARGB pixels (alpha always 0xFF, each 5-bit
 // channel widened by repeating its top three bits). liPitch counts pixels. ARTIST 0x82AD0818
 // reads each pixel with `lhz ; extsh` (0x82AD0834 / 0x82AD083C, a signed half-word) and writes
-// the result with a native `stw`, so the pointers are typed (the console's own byte order); it
-// advances the source row by liPitch * 2 bytes (`slwi r31,r5,1`) from base registers biased by
-// two elements (`addi r8,r3,8 ; addi r9,r4,4`), the strength-reduced form of the indexed
-// row * pitch + pixel and row * 4 + pixel accesses written here.
+// the result with a native `stw`, so the pointers are typed (the console's own byte order). The row is
+// walked by a pointer, as in the two functions above. ARTIST's chain of adds and shifts (0x82AD0840..0x82AD0884)
+// is how the compiler writes one sum of shifted fields; the constant is the alpha, -0x8000 << 9 = 0xFF000000.
 void CreateARGBBlockFromA1R5G5B5(u32* lpDst, const s16* lpSrc, s32 liPitch)
 {
+    const s16* lpRow = lpSrc;
+    u32* lpBlock = lpDst;
     for (s32 liRow = 0; liRow < 4; ++liRow)
     {
         for (s32 liPixel = 0; liPixel < 4; ++liPixel)
         {
-            const u32 luPixel = static_cast<u32>(static_cast<s32>(lpSrc[liRow * liPitch + liPixel]));
-            u32 luValue = (luPixel & 0x7C00) - 0x8000;
-            luValue = (luValue << 3) + (luPixel & 0x3E0);
-            luValue = (luValue << 2) + (luPixel & 0x7000);
-            luValue = (luValue << 1) + (luPixel & 0x1F);
-            luValue = (luValue << 2) + (luPixel & 0x380);
-            luValue = (luValue << 1) + (static_cast<u32>(static_cast<s32>(luPixel) >> 2) & 7);
-            lpDst[liRow * 4 + liPixel] = luValue;
+            const s32 liValue = lpRow[liPixel];
+            lpBlock[liPixel] = ((static_cast<u32>(liValue & 0x7C00) - 0x8000) << 9) + ((liValue & 0x3E0) << 6) + ((liValue & 0x7000) << 4)
+                             + ((liValue & 0x1F) << 3) + ((liValue & 0x380) << 1) + ((liValue >> 2) & 7);
         }
+        lpRow += liPitch;
+        lpBlock += 4;
     }
 }
 

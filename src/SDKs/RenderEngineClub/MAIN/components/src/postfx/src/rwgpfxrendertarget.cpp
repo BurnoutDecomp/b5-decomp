@@ -125,9 +125,13 @@ void Target::CreateDepth(const Parameters& params)
     {
         depthTexParams.muFlags = 1;
         depthTexParams.meFormat = static_cast<renderengine::PixelFormat>(0x18280186);
-        mpHiZTexture = AllocateAndInitializeTexture(params, depthTexParams);
-        mpHiZTexture->Format.BaseAddress = mpTexture->Format.BaseAddress;
-        mpHiZTexture->Xbox2CheckPhysicalMemoryFlags();
+        // X360 only, so the local's name is ours; ARTIST keeps the new texture in r3 over the store. The depth texture's base is made an
+        // address and taken apart again (srwi 12 at 0x82403720, rlwimi 12 behind it): the compiler folds that away for two shifts, not for a
+        // product. Both constants are the XDK's; no build shows how the line was spelled.
+        renderengine::Texture* lpHiZTexture = AllocateAndInitializeTexture(params, depthTexParams);
+        mpHiZTexture = lpHiZTexture;
+        lpHiZTexture->Format.BaseAddress = (mpTexture->Format.BaseAddress * GPU_TEXTURE_ALIGNMENT) >> GPU_TEXTURE_ADDRESS_SHIFT;
+        lpHiZTexture->Xbox2CheckPhysicalMemoryFlags();
     }
 
     renderengine::PixelBuffer::Parameters pixelBufferParams;
