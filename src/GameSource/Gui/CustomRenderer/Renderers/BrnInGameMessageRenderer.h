@@ -183,6 +183,8 @@ namespace BrnGui
         bool RequestNewRoadRulesScore();                         // 0x82468E20 (parked -- see .cpp)
 
         static const s32 K_MAX_INGAME_MESSAGES = 8;              // DWARF :290
+        static f32 K_FONT_HEIGHT;                                // DWARF, ARTIST 0x82F25818 (written by SetLanguageManager)
+        static f32 K_MESSAGE_TOP;                                // DWARF, ARTIST 0x82F2581C (written by SetLanguageManager)
         static f32 mfMessageGap;                                 // DWARF BrnInGameMessageRenderer.cpp:68 (`extern float32_t mfMessageGap`), ARTIST 0x82F25BB0
         static rw::RGBA K_BACKGROUND_COLOURS_BLACK;              // DWARF BrnInGameMessageRenderer.cpp:72, ARTIST 0x82F25BB4
         static rw::RGBA K_MARKER_COLOURS_WHITE;                  // DWARF BrnInGameMessageRenderer.cpp:75, ARTIST 0x82F25BC0

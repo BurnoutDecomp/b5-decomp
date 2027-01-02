@@ -110,10 +110,12 @@ namespace CgsNetwork
         // (CgsNetworkTexture.cpp:74, resourcetarget.h:105 at 0xC22D60); its name is that of the other overload.
         rw::ResourceDescriptor lResourceDescriptor(1, 1);
 
+        // The bit depth is asked for with the member just stored: with the parameter the size product below (0x828939D8) loads its two
+        // last factors the other way round. The PS3 build (0xC22DD8) fits both.
         miWidth        = liWidth;
         miHeight       = liHeight;
         mFormat        = lFormat;
-        miBitsPerPixel = GetBitsPerPixel(lFormat);
+        miBitsPerPixel = GetBitsPerPixel(mFormat);
         mpHeapMalloc   = lpHeapMalloc;
 
         CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(
@@ -161,7 +163,7 @@ namespace CgsNetwork
         miWidth        = liWidth;
         miHeight       = liHeight;
         mFormat        = lFormat;
-        miBitsPerPixel = GetBitsPerPixel(lFormat);
+        miBitsPerPixel = GetBitsPerPixel(mFormat);
 
         mpcTexture                 = lacTextureBuffer;
         mpHeapMalloc               = 0;

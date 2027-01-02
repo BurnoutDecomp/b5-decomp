@@ -57,12 +57,6 @@ namespace BrnGui
 
 namespace
 {
-    // ---- the shared mutable ticker layout globals (one copy per build, as on console) ----
-    // flt_82F25818 / flt_82F2581C / flt_82F25BB0 / dword_82F25BB4 -- see the file banner.
-    f32 gfTickerFontHeight = 24.0f;      // flt_82F25818 (SetLanguageManager: 28.0 for language 16)
-    f32 gfTickerTextPosY   = 631.0f;     // flt_82F2581C (SetLanguageManager: 629.0 for language 16)
-
-
     // dword_82F25BC0 / dword_82F25BC4 -- the two text colours (packed RGBA, PC byte order per
     // the lEmitVertex convention: r in the low byte). White, and the wide-glyph orange.
 
@@ -75,9 +69,14 @@ namespace
     const CgsID KID_INGAME_MESSAGE = 0x7E1706CFB9FCCCC0ULL;
 }
 
+// Font height and top of the ticker's text, statics of the class in DWARF. SetLanguageManager (0x82443FB0) writes both, so they are not
+// const here: ARTIST's 0x82F25818 and 0x82F2581C, in .data.
+f32 InGameMessageRenderer::K_FONT_HEIGHT = 24.0f;
+f32 InGameMessageRenderer::K_MESSAGE_TOP = 631.0f;
+
 // The class's constants in DWARF's order (BrnInGameMessageRenderer.h:296 .. :341, cpp:41 .. :67); ARTIST holds them back to back at
 // 0x82054F1C .. 0x82054F5F. K_MESSAGE_FADEIN_TIME, K_MESSAGE_LEFT and K_MESSAGE_RIGHT are read by no function; their values are
-// ARTIST's words at 0x82054F20, 0x82054F30 and 0x82054F34. DWARF's K_MESSAGE_TOP (:333) has no word there. The delay's readers use the
+// ARTIST's words at 0x82054F20, 0x82054F30 and 0x82054F34. K_MESSAGE_TOP is not among them. The delay's readers use the
 // pooled 0.8f (0x820573F0), DrawMessages reads the height and the start position from memory (0x82455BC0, 0x82455BE0).
 const f32 InGameMessageRenderer::K_MESSAGE_DELAY_TIME = 0.8f;
 const f32 InGameMessageRenderer::K_MESSAGE_FADEIN_TIME = 0.3f;
@@ -152,7 +151,7 @@ void InGameMessageRenderer::Construct()
     mu8BackgroundAlpha     = 0;                       // +5013
     mfTextStartPosX        = 0.0f;                    // +4840
     mu8BackgroundAlphaPeak = 0;                       // +5014
-    mfTextPosY             = gfTickerTextPosY;        // +4844 <- flt_82F2581C
+    mfTextPosY             = K_MESSAGE_TOP;        // +4844 <- flt_82F2581C
     mpCurrentMessage       = 0;                       // +4796
 
     for (s32 li = 0; li < K_MAX_INGAME_MESSAGES; ++li)
@@ -185,8 +184,8 @@ void InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpL
 
     if (lpLanguageManager->GetCurrentLanguage() == KI_WIDE_GLYPH_LANGUAGE)
     {
-        gfTickerFontHeight = 28.0f;   // flt_82F25818 <- 28.0
-        gfTickerTextPosY   = 629.0f;    // flt_82F2581C <- 629.0
+        K_FONT_HEIGHT = 28.0f;    // ARTIST 0x82038B1C
+        K_MESSAGE_TOP = 629.0f;   // ARTIST 0x8205540C
     }
 }
 
@@ -216,7 +215,7 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             mu8BackgroundAlpha     = 0;
             mu8BackgroundAlphaPeak = 0;
             mfTextStartPosX        = K_MESSAGE_START_POS_X;  // 1280.0
-            mfTextPosY             = gfTickerTextPosY;        // flt_82F2581C
+            mfTextPosY             = K_MESSAGE_TOP;        // flt_82F2581C
             miLastRoadRuleScoreReceived = -1;                 // +4836
             mRoadRulesToShow.Prepare();
             mu8NextRoadRulesMessage   = 0;
@@ -895,9 +894,9 @@ void InGameMessageRenderer::DrawBackground(CgsGraphics::Im2dRenderBuffer* lpIm2d
         lVertexList[2].mv4Colour = lBackgroundColour;
         lVertexList[3].mv4Colour = lBackgroundColour;
 
-        // 0x82001D9C is 2.0f, 0x82F25818 is gfTickerFontHeight, 0x82054F3C is 1280.0f.
+        // 0x82001D9C is 2.0f, 0x82F25818 is K_FONT_HEIGHT, 0x82054F3C is 1280.0f.
         f32 lfTop = mfTextPosY - 2.0f;
-        f32 lfBottom = mfTextPosY + gfTickerFontHeight + 2.0f;
+        f32 lfBottom = mfTextPosY + K_FONT_HEIGHT + 2.0f;
         f32 lfLeft = 0.0f;
         f32 lfRight = K_MESSAGE_START_POS_X;   // 0x82054F3C
 
@@ -941,7 +940,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
         if (true == lpMessage->GetIsPriorityMessage())
         {
             mTextObject.SetText(lpMessage->GetText());
-            mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
+            mTextObject.mfFontHeight = K_FONT_HEIGHT;                 // 0x82F25818
             mTextObject.mTextColour = lTextColour;
             mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
             mTextObject.mv2TopLeft.Set(lfThisTextStartPosX, mfTextPosY);
@@ -964,7 +963,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpIm2dRe
             while (lpMessage != 0 && lfThisTextStartPosX < K_MESSAGE_START_POS_X)
             {
                 mTextObject.SetText(lpMessage->GetText());
-                mTextObject.mfFontHeight = gfTickerFontHeight;                 // 0x82F25818
+                mTextObject.mfFontHeight = K_FONT_HEIGHT;                 // 0x82F25818
                 mTextObject.mTextColour = lTextColour;
                 mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
                 mTextObject.mv2TopLeft.Set(lfThisTextStartPosX, mfTextPosY);
@@ -1359,7 +1358,7 @@ void InGameMessageRenderer::ResetYPos()
         case E_TICKERMODE_ROADRULES:
         case E_TICKERMODE_AUTOSAVE_MESSAGE:
         case E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE:
-            mfTextPosY = gfTickerTextPosY;   // flt_82F2581C
+            mfTextPosY = K_MESSAGE_TOP;   // flt_82F2581C
             break;
 
         case E_TICKERMODE_CUSTOMMESSAGES:
