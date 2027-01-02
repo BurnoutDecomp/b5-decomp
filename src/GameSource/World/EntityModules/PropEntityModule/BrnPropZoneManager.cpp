@@ -393,11 +393,12 @@ namespace BrnWorld
     void PropZoneManager::AddPropToScene(PropEntityInstance* lpProp, const PropTypeData* lpType, PropVolumeInstanceID lPropVolumeInstanceID,
                                          InSceneUpdateInterface* lpSceneInput, BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
-        const u16 lu16ZoneId = lpProp->GetZone();
-        const s32 liPropIndexInZone = lPropVolumeInstanceID.GetEntityIndex() - GetStartIndexOfZone(lu16ZoneId);
+        const s32 liZoneId           = lpProp->GetZone();
+        const s32 liStartIndexOfZone = mauStartIndexOfZone[liZoneId];
+        const s32 liPropIndexInZone  = lPropVolumeInstanceID.GetEntityIndex() - liStartIndexOfZone;
         CGS_ASSERT_AT(liPropIndexInZone >= 0, "liPropIndexInZone >= 0", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 234);
 
-        mCellManager.AddPropToScene(lpProp, lpType, lPropVolumeInstanceID, lpSceneInput, lpSerialiser, lu16ZoneId, liPropIndexInZone);
+        mCellManager.AddPropToScene(lpProp, lpType, lPropVolumeInstanceID, lpSceneInput, lpSerialiser, liZoneId, liPropIndexInZone);
     }
 
     // ========================================================================
@@ -410,13 +411,13 @@ namespace BrnWorld
                                               PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                               BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
-        const u16 lu16ZoneId         = lpProp->mu16ZoneIndex;
-        const s32 liPropIndexInZone  =
-            lVolumeInstanceID.GetEntityIndex() - GetStartIndexOfZone(lu16ZoneId);
+        const s32 liZoneId           = lpProp->GetZone();
+        const s32 liStartIndexOfZone = mauStartIndexOfZone[liZoneId];
+        const s32 liPropIndexInZone  = lVolumeInstanceID.GetEntityIndex() - liStartIndexOfZone;
         CGS_ASSERT_AT(liPropIndexInZone >= 0, "liPropIndexInZone >= 0", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 257);
 
         mCellManager.AddPropPartsToScene(lpProp, lpType, lVolumeInstanceID, lpScene,
-                                         lpSerialiser, lu16ZoneId, liPropIndexInZone);
+                                         lpSerialiser, liZoneId, liPropIndexInZone);
     }
 
     // DWARF :255 / :269 / :276 -- pure pass-throughs.
@@ -467,13 +468,16 @@ namespace BrnWorld
                                               PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                               BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
-        const u16 lu16ZoneId         = lpProp->mu16ZoneIndex;
-        const s32 liPropIndexInZone  =
-            lVolumeInstanceID.GetEntityIndex() - GetStartIndexOfZone(lu16ZoneId);
+        // The zone is held in 32 bits and the table is read with it. With a uint16_t zone and GetStartIndexOfZone the compiler shares one value
+        // between the index and the argument, and PreSceneUpdate, which expands this body at 0x8230A8B0, gets other stack slots than ARTIST's.
+        // X360 only: the PS3's forwarders take no zone. So both names are ours, and the other three forwarders are written the same way.
+        const s32 liZoneId           = lpProp->GetZone();
+        const s32 liStartIndexOfZone = mauStartIndexOfZone[liZoneId];
+        const s32 liPropIndexInZone  = lVolumeInstanceID.GetEntityIndex() - liStartIndexOfZone;
         CGS_ASSERT_AT(liPropIndexInZone >= 0, "liPropIndexInZone >= 0", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 399);
 
         mCellManager.RemovePropFromScene(lpProp, lpType, lVolumeInstanceID, lpScene,
-                                         lpSerialiser, lu16ZoneId, liPropIndexInZone);
+                                         lpSerialiser, liZoneId, liPropIndexInZone);
     }
 
     // ========================================================================
@@ -500,13 +504,13 @@ namespace BrnWorld
                                                    PropVolumeInstanceID lVolumeInstanceID, InSceneUpdateInterface* lpScene,
                                                    BrnReplays::PropEntitySerialiser* lpSerialiser)
     {
-        const u16 lu16ZoneId         = lpProp->mu16ZoneIndex;
-        const s32 liPropIndexInZone  =
-            lVolumeInstanceID.GetEntityIndex() - GetStartIndexOfZone(lu16ZoneId);
+        const s32 liZoneId           = lpProp->GetZone();
+        const s32 liStartIndexOfZone = mauStartIndexOfZone[liZoneId];
+        const s32 liPropIndexInZone  = lVolumeInstanceID.GetEntityIndex() - liStartIndexOfZone;
         CGS_ASSERT_AT(liPropIndexInZone >= 0, "liPropIndexInZone >= 0", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 440);
 
         mCellManager.RemovePropPartsFromScene(lpProp, lpType, lVolumeInstanceID, lpScene,
-                                              lpSerialiser, lu16ZoneId, liPropIndexInZone);
+                                              lpSerialiser, liZoneId, liPropIndexInZone);
     }
 
     // DWARF :208 (park P5) -- folded into PreSceneUpdate @0x8230ADF4.
