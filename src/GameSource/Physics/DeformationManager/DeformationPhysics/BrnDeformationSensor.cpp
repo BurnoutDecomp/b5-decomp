@@ -347,19 +347,21 @@ namespace Deformation
 		Vector3 lCompressionVector;
 		lCompressionVector.SetZero();
 
+		// The limits are read through the member stored above: with the parameter in the first of each arm the code is scheduled another
+		// way (0x8260A3C0 on). The PS3 build (0x6C1AFC, 0x6C1C68) fits both.
 		if ( lDamagePoint.GetX() > rw::math::vpu::GetVecFloat_Zero() )
 		{
 			lHitDir = KV_POS_X_HIT_DIRECTION;
-			lCompressionVector.SetX(lHitDir.GetX() * lpSensorSpec->GetCompressionLimit(E_NSD_NEG_XAXIS));
+			lCompressionVector.SetX(lHitDir.GetX() * mpSpec->GetCompressionLimit(E_NSD_NEG_XAXIS));
 			lCompressionVector.SetY(rw::math::vpu::GetVecFloat_Zero());
-			lCompressionVector.SetZ(lHitDir.GetZ() * lpSensorSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS));
+			lCompressionVector.SetZ(lHitDir.GetZ() * mpSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS));
 		}
 		else
 		{
 			lHitDir = KV_NEG_X_HIT_DIRECTION;
-			lCompressionVector.SetX(lHitDir.GetX() * lpSensorSpec->GetCompressionLimit(E_NSD_POS_XAXIS));
+			lCompressionVector.SetX(lHitDir.GetX() * mpSpec->GetCompressionLimit(E_NSD_POS_XAXIS));
 			lCompressionVector.SetY(rw::math::vpu::GetVecFloat_Zero());
-			lCompressionVector.SetZ(lHitDir.GetZ() * lpSensorSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS));
+			lCompressionVector.SetZ(lHitDir.GetZ() * mpSpec->GetCompressionLimit(E_NSD_NEG_ZAXIS));
 		}
 
 		lCompressionVector = lCompressionVector * lDamageScale.GetVector3() * lvfMult;
